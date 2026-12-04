@@ -141,7 +141,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                             val adding = enqueueBusy == book.id
                             val message = enqueueMessages[book.id]
                             if (queued != null) {
-                                DownloadJobSummary(queued)
+                                DownloadJobSummary(queued, compact = true)
                                 if (engineError && queued.state == QueueStates.QUEUED) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.queue_open))

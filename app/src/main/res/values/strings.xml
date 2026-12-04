@@ -203,4 +203,7 @@
     <string name="audio_cover_stage">Preparing audiobook cover</string>
     <string name="audio_metadata_stage">Saving audiobook metadata</string>
     <string name="audio_metadata_error">Could not write audiobook metadata. Cached chapters are retained.</string>
+    <string name="queue_deleting_files">Deleting files…</string>
+    <string name="queue_deleting_record">Removing download…</string>
+    <string name="audio_chapters_unknown">Chapters: —</string>
 </resources>

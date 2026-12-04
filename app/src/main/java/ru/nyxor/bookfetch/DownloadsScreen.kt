@@ -32,6 +32,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -46,20 +47,22 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
     var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationGranted = it }
     var error by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    val busy = remember { mutableStateMapOf<String, Boolean>() }
+    val removing by queue.removing.collectAsStateWithLifecycle()
+    val removalErrors by queue.removalErrors.collectAsStateWithLifecycle()
+    fun isBusy(id: String) = busy[id] == true || id in removing
     var pendingRetry by remember { mutableStateOf<String?>(null) }
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteFiles by rememberSaveable { mutableStateOf(false) }
-    var deleteError by remember { mutableStateOf(false) }
-    fun change(action: suspend () -> Unit) {
-        if (busy) return
-        busy = true
+    fun change(id: String, action: suspend () -> Unit) {
+        if (isBusy(id)) return
+        busy[id] = true
         error = false
         scope.launch {
             try { action() }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
-            finally { busy = false }
+            finally { busy.remove(id) }
         }
     }
     pendingRetry?.let { id ->
@@ -74,9 +77,9 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { TextButton(enabled = !isBusy(id), onClick = {
                 pendingRetry = null
-                change {
+                change(id) {
                     queue.retry(id, exportAuthorized = true)
                     DownloadForegroundService.requestStart(context, queue)
                 }
@@ -106,22 +109,16 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
                         style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(enabled = !busy, onClick = {
+            confirmButton = { TextButton(enabled = !isBusy(row.id), onClick = {
                 val removeFile = canDeleteFile && deleteFiles
                 pendingDelete = null
                 deleteFiles = false
-                deleteError = false
-                change {
-                    try { queue.remove(row.id, removeFile) }
-                    catch (e: CancellationException) { throw e }
-                    catch (e: EpubFailure) { if (e.code == "delete_file") deleteError = true else throw e }
-                }
+                queue.requestRemove(row.id, removeFile)
             }) { Text(stringResource(R.string.queue_remove), color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { pendingDelete = null; deleteFiles = false }) {
                 Text(stringResource(R.string.yandex_cancel))
             } })
     }
-    if (deleteError) Text(stringResource(R.string.queue_delete_failed), color = MaterialTheme.colorScheme.error)
     val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
     val queuedCount = jobs.count { it.state == QueueStates.QUEUED }
     Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
@@ -154,31 +151,38 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
                         }
                     }
                     DownloadJobSummary(job)
-                    if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
+                    removalErrors[job.id]?.let { code ->
+                        Text(stringResource(if (code == "delete_file") R.string.queue_delete_failed else R.string.queue_error), color = MaterialTheme.colorScheme.error)
+                    }
+                    if (job.id in removing) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text(stringResource(if (removing[job.id] == true) R.string.queue_deleting_files else R.string.queue_deleting_record))
+                        }
+                    } else if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
                         QueueStates.canCancel(job) || QueueStates.canRetry(job.state) || QueueStates.canRemove(job.state)) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
-                                change { queue.pause(job.id) }
+                            if (QueueStates.canPause(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
+                                change(job.id) { queue.pause(job.id) }
                             }) { Text(stringResource(R.string.queue_pause)) }
-                            if (QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !busy, onClick = {
-                                change {
+                            if (QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
+                                change(job.id) {
                                     queue.resume(job.id)
                                     DownloadForegroundService.requestStart(context, queue)
                                 }
                             }) { Text(stringResource(R.string.queue_resume)) }
-                            if (QueueStates.canCancel(job)) OutlinedButton(enabled = !busy, onClick = {
-                                change { queue.cancel(job.id) }
+                            if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
+                                change(job.id) { queue.cancel(job.id) }
                             }) { Text(stringResource(R.string.yandex_cancel)) }
-                            if (QueueStates.canRetry(job.state)) Button(enabled = !busy, onClick = {
+                            if (QueueStates.canRetry(job.state)) Button(enabled = !isBusy(job.id), onClick = {
                                 pendingRetry = job.id
                             }) { Text(stringResource(R.string.queue_retry)) }
-                            if (QueueStates.canRemove(job.state)) TextButton(enabled = !busy, onClick = {
+                            if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {
                                 deleteFiles = false
-                                deleteError = false
                                 pendingDelete = job.id
                             }) { Text(stringResource(R.string.queue_remove)) }
                         }
@@ -219,8 +223,9 @@ private fun downloadSizeText(bytes: Long): String {
 }
 
 @Composable
-internal fun DownloadJobSummary(job: DownloadJobEntity) {
-    Text(stringResource(when(job.state) {
+internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false) {
+    val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
+    val status = stringResource(when(job.state) {
         QueueStates.QUEUED -> R.string.queue_queued
         QueueStates.RUNNING -> when(job.stage) {
             "audio_cache_check" -> R.string.audio_cache_check
@@ -243,7 +248,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         QueueStates.CANCELED -> R.string.epub_canceled
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
         else -> R.string.queue_error
-    }))
+    })
+    if (stable) Text(status, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    else Text(status)
     if (job.bookId.startsWith("AudioBook:")) {
         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
@@ -251,6 +258,26 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
     val chapterFraction = DownloadPresentation.chapterFraction(job)
+    if (stable) {
+        if (job.bookId.startsWith("AudioBook:")) {
+            Text(if (chapters != null) stringResource(R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters)
+                else stringResource(R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val fraction = chapterFraction ?: total?.takeIf { it > 0 }?.let { (job.bytesDownloaded.toFloat() / it).coerceIn(0f, 1f) }
+        if (fraction != null || job.state != QueueStates.RUNNING)
+            LinearProgressIndicator(progress = { fraction ?: 0f }, modifier = Modifier.fillMaxWidth())
+        else LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (job.bookId.startsWith("AudioBook:")) {
+            val chapter = if (chapters != null && job.chapterBytes != null && job.chapterTotalBytes != null)
+                stringResource(R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
+                    downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)) else ""
+            Text(chapter, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        val downloaded = downloadSizeText(job.bytesDownloaded)
+        Text(if (total != null) stringResource(R.string.queue_bytes_total, downloaded, downloadSizeText(total)) else stringResource(R.string.queue_bytes, downloaded),
+            style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        return
+    }
     if (chapters != null) Text(stringResource(if ((job.stage == "audio_cache_check" || job.stage == "metadata" || job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED))) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
         style = MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {

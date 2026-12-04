@@ -63,6 +63,53 @@ class ParallelQueueTest {
         }
     }
 
+    @Test fun deletingOneJobDoesNotBlockOtherJobControls() = runBlocking {
+        withTimeout(10000) {
+            val dao = FakeDao()
+            val entered = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val queue = DownloadQueue(dao, mapOf("yandex" to DownloadHandler { _, _ ->
+                error("not used")
+            }), deleteOutput = { _, _ -> entered.complete(Unit); release.await() },
+                clearPartial = {}, readPartial = { 0L to null })
+            val first = DownloadJobEntity("a","yandex","TextBook:a","A",QueueStates.COMPLETED,100,100,1,outputUri="content://fixture/a")
+            val second = DownloadJobEntity("b","yandex","TextBook:b","B",QueueStates.PAUSED,createdAt=2,exportAuthorized=true)
+            dao.upsert(first)
+            dao.upsert(second)
+            try {
+                queue.requestRemove(first.id, true)
+                entered.await()
+                assertEquals(mapOf(first.id to true), queue.removing.value)
+                queue.resume(second.id)
+                assertEquals(QueueStates.QUEUED, dao.find(second.id)?.state)
+                queue.remove(first.id, false)
+                assertNotNull(dao.find(first.id))
+            } finally { release.complete(Unit) }
+            queue.removing.first { it.isEmpty() }
+            assertNull(dao.find(first.id))
+            assertNotNull(dao.find(second.id))
+        }
+    }
+
+    @Test fun failedDeletionKeepsRecordAndReleasesReservation() = runBlocking {
+        withTimeout(10000) {
+            val dao = FakeDao()
+            val queue = DownloadQueue(dao, emptyMap(),
+                deleteOutput = { _, _ -> throw EpubFailure("delete_file") },
+                clearPartial = {}, readPartial = { 0L to null })
+            val row = DownloadJobEntity("a","yandex","TextBook:a","A",QueueStates.COMPLETED,100,100,1,outputUri="content://fixture/a")
+            dao.upsert(row)
+            queue.requestRemove(row.id, true)
+            queue.removalErrors.first { row.id in it }
+            queue.removing.first { it.isEmpty() }
+            assertEquals(row, dao.find(row.id))
+            assertEquals("delete_file", queue.removalErrors.value[row.id])
+            queue.remove(row.id)
+            assertNull(dao.find(row.id))
+            assertTrue(queue.removalErrors.value.isEmpty())
+        }
+    }
+
     @Test fun boundsAndWeightedNotification() {
         assertEquals(1, normalizeParallelism(0))
         assertEquals(4, normalizeParallelism(99))

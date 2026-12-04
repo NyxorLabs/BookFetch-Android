@@ -203,4 +203,7 @@
     <string name="audio_cover_stage">Подготовка обложки аудиокниги</string>
     <string name="audio_metadata_stage">Подготовка метаданных аудиокниги</string>
     <string name="audio_metadata_error">Не удалось записать метаданные аудиокниги. Скачанные главы сохранены в кэше.</string>
+    <string name="queue_deleting_files">Удаление файлов…</string>
+    <string name="queue_deleting_record">Удаление записи…</string>
+    <string name="audio_chapters_unknown">Главы: —</string>
 </resources>

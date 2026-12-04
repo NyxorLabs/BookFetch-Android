@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.8.3 (development; complete empty directory cleanup)
+## 1.0.0-alpha.8.4 (development; stable search progress and per-job deletion)
+- Reserve fixed text/progress slots in active search cards; show detailed stage information in Downloads without shifting adjacent search results on every chapter transition.
+- Show a per-book deletion indicator and error, keep other job controls available, and continue confirmed removal across screen changes. Reserve the deleting job while storage I/O runs outside the queue mutex; preserve output references on failure and prevent conflicting actions on that job.
+- Add queue deletion concurrency and failure regression tests. No transfer or signing configuration changes.
+
+## 1.0.0-alpha.8.3 (CI passed; complete empty directory cleanup)
 - Record the complete author/optional series/book chain, including reused parents. Explicit output deletion prunes empty folders deepest first, never the download root; rollback still uses only newly created directories.
 - Recover bounded parent chains from existing v1/v2 ledgers before deleting files, including Android external-storage document IDs when document paths are unavailable. Do not scan unrelated folders. Provider permissions and concurrent external changes may limit SAF cleanup; records already removed cannot be recovered. Add directory chain regression tests.
 

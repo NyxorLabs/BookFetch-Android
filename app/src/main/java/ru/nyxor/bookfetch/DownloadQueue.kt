@@ -67,6 +67,10 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val _engineError = MutableStateFlow(false)
     val engineError = _engineError.asStateFlow()
     val jobs = dao.observeAll()
+    private val _removing = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    val removing = _removing.asStateFlow()
+    private val _removalErrors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val removalErrors = _removalErrors.asStateFlow()
 
     // Both transfer hosts use this. Serial ownership prevents
     // overlapping workers even if Android recreates a stopping service.
@@ -155,7 +159,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         initialized.await()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
-            if (!QueueStates.canRetry(row.state)) return@withLock
+            if (id in _removing.value || !QueueStates.canRetry(row.state)) return@withLock
             clearPartial(row.id)
             dao.upsert(QueueStates.reset(row).copy(exportAuthorized = exportAuthorized))
         }
@@ -165,7 +169,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         initialized.await()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
-            if (!QueueStates.canPause(row)) return@withLock
+            if (id in _removing.value || !QueueStates.canPause(row)) return@withLock
             if (row.state == QueueStates.QUEUED) {
                 dao.upsert(retained(row, QueueStates.PAUSED))
             } else {
@@ -180,7 +184,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         initialized.await()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
-            if (!QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
+            if (id in _removing.value || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
             dao.upsert(retained(row, QueueStates.QUEUED))
         }
     }
@@ -189,7 +193,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         initialized.await()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
-            if (!QueueStates.canCancel(row)) return@withLock
+            if (id in _removing.value || !QueueStates.canCancel(row)) return@withLock
             if (row.state in setOf(QueueStates.QUEUED, QueueStates.PAUSED)) {
                 clearPartial(id)
                 dao.upsert(row.copy(state = QueueStates.CANCELED, stage = null, bytesDownloaded = 0, totalBytes = null, chaptersDone = null, chaptersTotal = null,
@@ -202,20 +206,39 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         }
     }
 
+    /** UI deletion is owned by the application queue, not the current screen. */
+    fun requestRemove(id: String, deleteFile: Boolean) {
+        scope.launch {
+            try { remove(id, deleteFile) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* remove publishes the per-job error */ }
+        }
+    }
+
     suspend fun remove(id: String, deleteFile: Boolean = false) {
         initialized.await()
-        mutex.withLock {
-            val row = dao.find(id) ?: return@withLock
-            if (!QueueStates.canRemove(row.state)) return@withLock
-            // Do not lose the saved URI if deleting the output fails. Once confirmed,
-            // finish the operation even if the screen is left.
-            withContext(NonCancellable + Dispatchers.IO) {
+        withContext(NonCancellable + Dispatchers.IO) {
+            val row = mutex.withLock {
+                val current = dao.find(id) ?: return@withLock null
+                if (id in _removing.value || !QueueStates.canRemove(current.state)) return@withLock null
+                _removalErrors.update { it - id }
+                _removing.update { it + (id to deleteFile) }
+                current
+            } ?: return@withContext
+            try {
+                // Reserve this job while doing slow storage work outside the
+                // queue mutex. Other jobs can report progress and be controlled.
                 if (deleteFile) {
                     if (!QueueStates.canDeleteFile(row)) throw EpubFailure("delete_file")
                     deleteOutput(requireNotNull(row.outputUri), row.bytesDownloaded)
                 }
                 clearPartial(row.id)
-                dao.delete(row)
+                mutex.withLock { dao.delete(row) }
+            } catch (e: Exception) {
+                _removalErrors.update { it + (id to if (e is EpubFailure && e.code == "delete_file") "delete_file" else "queue") }
+                throw e
+            } finally {
+                _removing.update { it - id }
             }
         }
     }
