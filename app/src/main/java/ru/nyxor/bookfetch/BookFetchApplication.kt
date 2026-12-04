@@ -22,7 +22,7 @@ class BookFetchApplication : Application() {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")
             epubDownloader.download(book, settings.settings.first().folderUri, job.exportAuthorized, progress)
-        }))
+        }), deleteOutput = downloadStorage::deleteSavedOutput)
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")

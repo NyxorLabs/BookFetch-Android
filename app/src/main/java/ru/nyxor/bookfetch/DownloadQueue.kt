@@ -24,6 +24,7 @@ internal object QueueStates {
 
     fun canRetry(state: String) = state in setOf(FAILED, CANCELED, INTERRUPTED)
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED
+    fun canDeleteFile(job: DownloadJobEntity) = job.state == COMPLETED && !job.outputUri.isNullOrBlank()
     fun canCancel(job: DownloadJobEntity) = job.state == QUEUED ||
         (job.state == RUNNING && job.stage != "save")
 
@@ -31,7 +32,8 @@ internal object QueueStates {
         errorCode = null, bytesDownloaded = 0, totalBytes = null, outputUri = null)
 }
 
-class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<String, DownloadHandler>) {
+class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<String, DownloadHandler>,
+    private val deleteOutput: suspend (String, Long) -> Unit) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -105,11 +107,20 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         }
     }
 
-    suspend fun remove(id: String) {
+    suspend fun remove(id: String, deleteFile: Boolean = false) {
         initialized.await()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
-            if (QueueStates.canRemove(row.state)) dao.delete(row)
+            if (!QueueStates.canRemove(row.state)) return@withLock
+            // Do not lose the saved URI if deleting the output fails. Once confirmed,
+            // finish the operation even if the screen is left.
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (deleteFile) {
+                    if (!QueueStates.canDeleteFile(row)) throw EpubFailure("delete_file")
+                    deleteOutput(requireNotNull(row.outputUri), row.bytesDownloaded)
+                }
+                dao.delete(row)
+            }
         }
     }
 

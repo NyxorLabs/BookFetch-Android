@@ -1,6 +1,10 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -19,6 +23,9 @@ fun DownloadsScreen(queue: DownloadQueue) {
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var pendingRetry by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteFiles by rememberSaveable { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf(false) }
     fun change(action: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -42,6 +49,43 @@ fun DownloadsScreen(queue: DownloadQueue) {
                 Text(stringResource(R.string.yandex_cancel))
             } })
     }
+    val deleting = jobs.firstOrNull { it.id == pendingDelete }
+    deleting?.let { row ->
+        val canDeleteFile = QueueStates.canDeleteFile(row)
+        AlertDialog(onDismissRequest = { pendingDelete = null; deleteFiles = false },
+            title = { Text(stringResource(R.string.queue_delete_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.queue_delete_confirm, row.title))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = deleteFiles && canDeleteFile, enabled = canDeleteFile,
+                            role = Role.Checkbox, onValueChange = { deleteFiles = it }),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = deleteFiles && canDeleteFile, enabled = canDeleteFile, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.queue_delete_files))
+                    }
+                    Text(stringResource(if (canDeleteFile && deleteFiles) R.string.queue_delete_file_warning
+                        else if (canDeleteFile) R.string.queue_delete_keep else R.string.queue_delete_no_file),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(enabled = !busy, onClick = {
+                val removeFile = canDeleteFile && deleteFiles
+                pendingDelete = null
+                deleteFiles = false
+                deleteError = false
+                change {
+                    try { queue.remove(row.id, removeFile) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: EpubFailure) { if (e.code == "delete_file") deleteError = true else throw e }
+                }
+            }) { Text(stringResource(R.string.queue_remove), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { pendingDelete = null; deleteFiles = false }) {
+                Text(stringResource(R.string.yandex_cancel))
+            } })
+    }
+    if (deleteError) Text(stringResource(R.string.queue_delete_failed), color = MaterialTheme.colorScheme.error)
     Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
     if (jobs.any { it.state == QueueStates.QUEUED }) {
         Button(onClick = { queue.start() }, modifier = Modifier.fillMaxWidth()) {
@@ -57,68 +101,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
                     Text(job.title, style = MaterialTheme.typography.titleMedium)
                     Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + " · EPUB" else job.providerId,
                         style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(when(job.state) {
-                        QueueStates.QUEUED -> R.string.queue_queued
-                        QueueStates.RUNNING -> when(job.stage) {
-                            "download" -> R.string.epub_transfer
-                            "validate" -> R.string.epub_validate
-                            "prepare" -> R.string.epub_prepare_stage
-                            "save" -> R.string.epub_save
-                            else -> R.string.epub_metadata
-                        }
-                        QueueStates.CANCELLING -> R.string.queue_cancelling
-                        QueueStates.COMPLETED -> R.string.epub_saved
-                        QueueStates.FAILED -> R.string.queue_failed
-                        QueueStates.CANCELED -> R.string.epub_canceled
-                        QueueStates.INTERRUPTED -> R.string.queue_interrupted
-                        else -> R.string.queue_error
-                    }))
-                    val total = job.totalBytes
-                    if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)) {
-                        if (total != null && total > 0) LinearProgressIndicator(
-                            progress = { (job.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth())
-                        else LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                    if (job.bytesDownloaded > 0 || total != null) {
-                        val downloaded = downloadSizeText(job.bytesDownloaded)
-                        Text(when {
-                            job.state == QueueStates.COMPLETED -> stringResource(R.string.queue_final_size, downloaded)
-                            total != null -> stringResource(R.string.queue_bytes_total, downloaded, downloadSizeText(total))
-                            else -> stringResource(R.string.queue_bytes, downloaded)
-                        }, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (job.state == QueueStates.FAILED && job.stage != null) {
-                        Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
-                            "download" -> R.string.epub_transfer
-                            "validate" -> R.string.epub_validate
-                            "prepare" -> R.string.epub_prepare_stage
-                            "save" -> R.string.epub_save
-                            else -> R.string.epub_metadata
-                        })), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (job.state == QueueStates.FAILED) Text(stringResource(when(job.errorCode) {
-                        "folder" -> R.string.epub_folder
-                        "auth" -> R.string.epub_auth
-                        "books_401" -> R.string.books_http_401
-                        "books_403" -> R.string.books_http_403
-                        "consent" -> R.string.books_consent_required
-                        "denied" -> R.string.epub_denied
-                        "unavailable" -> R.string.epub_unavailable
-                        "protected" -> R.string.epub_protected
-                        "epub_limit" -> R.string.epub_limit
-                        "epub_unsafe" -> R.string.epub_unsafe
-                        "epub_crc" -> R.string.epub_crc
-                        "epub_container" -> R.string.epub_container
-                        "epub_package" -> R.string.epub_package
-                        "epub_mime_missing" -> R.string.epub_mime_missing
-                        "epub_mime" -> R.string.epub_mime
-                        "epub_zip" -> R.string.epub_zip
-                        "epub_prepare" -> R.string.epub_prepare
-                        "rate" -> R.string.search_rate
-                        "network" -> R.string.search_network
-                        else -> R.string.epub_invalid
-                    }), color = MaterialTheme.colorScheme.error)
+                    DownloadJobSummary(job)
                     if (QueueStates.canCancel(job)) OutlinedButton(enabled = !busy, onClick = {
                         change { queue.cancel(job.id) }
                     }) { Text(stringResource(R.string.yandex_cancel)) }
@@ -126,7 +109,9 @@ fun DownloadsScreen(queue: DownloadQueue) {
                         pendingRetry = job.id
                     }) { Text(stringResource(R.string.queue_retry)) }
                     if (QueueStates.canRemove(job.state)) TextButton(enabled = !busy, onClick = {
-                        change { queue.remove(job.id) }
+                        deleteFiles = false
+                        deleteError = false
+                        pendingDelete = job.id
                     }) { Text(stringResource(R.string.queue_remove)) }
                 }
             }
@@ -148,4 +133,71 @@ private fun downloadSizeText(bytes: Long): String {
         DownloadSizeUnit.EB -> R.string.size_unit_eb
     })
     return stringResource(R.string.size_value, size.number, unit)
+}
+
+@Composable
+internal fun DownloadJobSummary(job: DownloadJobEntity) {
+    Text(stringResource(when(job.state) {
+        QueueStates.QUEUED -> R.string.queue_queued
+        QueueStates.RUNNING -> when(job.stage) {
+            "download" -> R.string.epub_transfer
+            "validate" -> R.string.epub_validate
+            "prepare" -> R.string.epub_prepare_stage
+            "save" -> R.string.epub_save
+            else -> R.string.epub_metadata
+        }
+        QueueStates.CANCELLING -> R.string.queue_cancelling
+        QueueStates.COMPLETED -> R.string.epub_saved
+        QueueStates.FAILED -> R.string.queue_failed
+        QueueStates.CANCELED -> R.string.epub_canceled
+        QueueStates.INTERRUPTED -> R.string.queue_interrupted
+        else -> R.string.queue_error
+    }))
+    val total = job.totalBytes
+    if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)) {
+        if (total != null && total > 0) LinearProgressIndicator(
+            progress = { (job.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth())
+        else LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    if (job.bytesDownloaded > 0 || total != null) {
+        val downloaded = downloadSizeText(job.bytesDownloaded)
+        Text(when {
+            job.state == QueueStates.COMPLETED -> stringResource(R.string.queue_final_size, downloaded)
+            total != null -> stringResource(R.string.queue_bytes_total, downloaded, downloadSizeText(total))
+            else -> stringResource(R.string.queue_bytes, downloaded)
+        }, style = MaterialTheme.typography.bodySmall)
+    }
+    if (job.state == QueueStates.FAILED && job.stage != null) {
+        Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
+            "download" -> R.string.epub_transfer
+            "validate" -> R.string.epub_validate
+            "prepare" -> R.string.epub_prepare_stage
+            "save" -> R.string.epub_save
+            else -> R.string.epub_metadata
+        })), style = MaterialTheme.typography.bodySmall)
+    }
+    if (job.state == QueueStates.FAILED) Text(stringResource(when(job.errorCode) {
+        "folder" -> R.string.epub_folder
+        "auth" -> R.string.epub_auth
+        "books_401" -> R.string.books_http_401
+        "books_403" -> R.string.books_http_403
+        "consent" -> R.string.books_consent_required
+        "denied" -> R.string.epub_denied
+        "unavailable" -> R.string.epub_unavailable
+        "protected" -> R.string.epub_protected
+        "epub_limit" -> R.string.epub_limit
+        "epub_unsafe" -> R.string.epub_unsafe
+        "epub_crc" -> R.string.epub_crc
+        "epub_container" -> R.string.epub_container
+        "epub_package" -> R.string.epub_package
+        "epub_mime_missing" -> R.string.epub_mime_missing
+        "epub_mime" -> R.string.epub_mime
+        "epub_zip" -> R.string.epub_zip
+        "epub_prepare" -> R.string.epub_prepare
+        "rate" -> R.string.search_rate
+        "network" -> R.string.search_network
+        else -> R.string.epub_invalid
+    }), color = MaterialTheme.colorScheme.error)
+
 }

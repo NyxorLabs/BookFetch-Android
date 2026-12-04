@@ -114,7 +114,7 @@
     <string name="queue_bytes">%1$s</string>
     <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Download from the beginning</string>
-    <string name="queue_remove">Remove record (keep file)</string>
+    <string name="queue_remove">Delete</string>
     <string name="storage_default">Downloads (default)</string>
     <string name="storage_default_note">Files are saved in the public Downloads folder.</string>
     <string name="storage_reset">Use Downloads folder</string>
@@ -147,4 +147,13 @@
     <string name="size_unit_pb">PB</string>
     <string name="size_unit_eb">EB</string>
     <string name="epub_prepare_stage">Preparing EPUB metadata</string>
+    <string name="queue_adding">Adding to downloads…</string>
+    <string name="queue_open">Go to downloads</string>
+    <string name="queue_delete_title">Delete download?</string>
+    <string name="queue_delete_confirm">Delete the download record for “%1$s”?</string>
+    <string name="queue_delete_files">Delete file(s)</string>
+    <string name="queue_delete_keep">The downloaded file will be kept.</string>
+    <string name="queue_delete_no_file">No saved file is associated with this record.</string>
+    <string name="queue_delete_file_warning">The saved file will also be permanently deleted.</string>
+    <string name="queue_delete_failed">Could not delete the saved file. The download record was kept; check file access or remove only the record.</string>
 </resources>

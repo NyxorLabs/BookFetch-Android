@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -18,7 +19,7 @@ import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
 @Composable
-fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue) {
+fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, onOpenDownloads: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -31,19 +32,21 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var job by remember { mutableStateOf<Job?>(null) }
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
-    var enqueueBusy by remember { mutableStateOf(false) }
-    var enqueueStatus by remember { mutableStateOf<Int?>(null) }
+    var enqueueBusy by remember { mutableStateOf<String?>(null) }
+    val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
+    val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
+    val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
     fun startDownload(book: BookReference) {
-        if (enqueueBusy) return
-        enqueueBusy = true
-        enqueueStatus = null
+        if (enqueueBusy != null) return
+        enqueueBusy = book.id
+        enqueueMessages.remove(book.id)
         scope.launch {
             try {
-                enqueueStatus = if (queue.enqueue(book, exportAuthorized = true)) R.string.queue_added else R.string.queue_duplicate
+                enqueueMessages[book.id] = if (queue.enqueue(book, exportAuthorized = true)) R.string.queue_added else R.string.queue_duplicate
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { enqueueStatus = R.string.queue_error }
-            finally { enqueueBusy = false }
+            catch (_: Exception) { enqueueMessages[book.id] = R.string.queue_error }
+            finally { enqueueBusy = null }
         }
     }
 
@@ -77,7 +80,6 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
     }
-    enqueueStatus?.let { Text(stringResource(it)) }
     OutlinedTextField(value = query, onValueChange = { query = it.take(200) },
         label = { Text(stringResource(R.string.search_hint)) }, modifier = Modifier.fillMaxWidth(),
         singleLine = true, enabled = !busy)
@@ -113,8 +115,28 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                             else -> R.string.kind_series
                         }))
                         if (book.kind == "TextBook") {
-                            Button(enabled = !enqueueBusy, onClick = { pending = book }) {
-                                Text(stringResource(R.string.epub_download))
+                            val queued = byBook[book.providerId to book.id]
+                            val adding = enqueueBusy == book.id
+                            val message = enqueueMessages[book.id]
+                            if (queued != null) {
+                                DownloadJobSummary(queued)
+                                OutlinedButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.queue_open))
+                                }
+                            } else if (adding) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                Button(enabled = enqueueBusy == null, onClick = { pending = book }) {
+                                    Text(stringResource(R.string.epub_download))
+                                }
+                                message?.let {
+                                    Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
+                                        color = if (it == R.string.queue_error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                    if (it != R.string.queue_error) TextButton(onClick = onOpenDownloads) {
+                                        Text(stringResource(R.string.queue_open))
+                                    }
+                                }
                             }
                         }
                         book.sourceUrl?.let { url ->

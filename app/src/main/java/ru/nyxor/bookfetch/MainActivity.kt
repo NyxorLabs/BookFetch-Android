@@ -93,7 +93,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYan
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
             if (page == Page.SEARCH) {
-                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue)
+                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue) { selected = Page.DOWNLOADS.name }
             }
             if (page == Page.SETTINGS) {
                 SettingsScreen(app.settings, app.downloadStorage, settings)

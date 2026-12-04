@@ -25,6 +25,14 @@ class QueueStatesTest {
         assertFalse(QueueStates.canRemove(QueueStates.RUNNING))
         assertFalse(QueueStates.canRetry(QueueStates.QUEUED))
     }
+    @Test fun onlyCompletedJobsWithSavedOutputCanDeleteFiles() {
+        assertTrue(QueueStates.canDeleteFile(job(QueueStates.COMPLETED)))
+        assertFalse(QueueStates.canDeleteFile(job(QueueStates.COMPLETED).copy(outputUri = null)))
+        assertFalse(QueueStates.canDeleteFile(job(QueueStates.COMPLETED).copy(outputUri = "")))
+        assertFalse(QueueStates.canDeleteFile(job(QueueStates.FAILED)))
+        assertFalse(QueueStates.canDeleteFile(job(QueueStates.RUNNING)))
+    }
+
     @Test fun retryClearsTransferDataButKeepsIdentity() {
         val old = job(QueueStates.FAILED)
         val reset = QueueStates.reset(old)

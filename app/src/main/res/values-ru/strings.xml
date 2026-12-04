@@ -114,7 +114,7 @@
     <string name="queue_bytes">%1$s</string>
     <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Скачать сначала</string>
-    <string name="queue_remove">Удалить запись (файл оставить)</string>
+    <string name="queue_remove">Удалить</string>
     <string name="storage_default">Загрузки (по умолчанию)</string>
     <string name="storage_default_note">Файлы сохраняются в общей системной папке Download.</string>
     <string name="storage_reset">Использовать папку «Загрузки»</string>
@@ -147,4 +147,13 @@
     <string name="size_unit_pb">ПБ</string>
     <string name="size_unit_eb">ЭБ</string>
     <string name="epub_prepare_stage">Подготовка метаданных EPUB</string>
+    <string name="queue_adding">Добавление в загрузки…</string>
+    <string name="queue_open">Перейти в загрузки</string>
+    <string name="queue_delete_title">Удалить загрузку?</string>
+    <string name="queue_delete_confirm">Удалить запись о загрузке «%1$s»?</string>
+    <string name="queue_delete_files">Удалить файл(ы)</string>
+    <string name="queue_delete_keep">Скачанный файл останется на устройстве.</string>
+    <string name="queue_delete_no_file">У этой записи нет сохранённого файла.</string>
+    <string name="queue_delete_file_warning">Сохранённый файл также будет удалён без возможности восстановления.</string>
+    <string name="queue_delete_failed">Не удалось удалить сохранённый файл. Запись оставлена; проверьте доступ к файлу или удалите только запись.</string>
 </resources>

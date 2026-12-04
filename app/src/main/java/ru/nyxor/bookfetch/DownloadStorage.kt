@@ -131,6 +131,40 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         return SavedEpub(uri.toString(), size)
     }
 
+    /** Delete only the exact persisted output reference; never search by title. */
+    @Suppress("DEPRECATION")
+    suspend fun deleteSavedOutput(reference: String, expectedBytes: Long) = withContext(Dispatchers.IO) {
+        try {
+            val uri = Uri.parse(reference)
+            when {
+                uri.scheme == "content" && uri.authority == "media" -> {
+                    val segments = uri.pathSegments
+                    if (segments.size != 3 || segments[1] != "downloads" ||
+                        segments[2].toLongOrNull() == null) throw EpubFailure("delete_file")
+                    val removed = resolver.delete(uri, null, null)
+                    if (removed != 1) throw EpubFailure("delete_file")
+                }
+                uri.scheme == "content" && DocumentsContract.isDocumentUri(app, uri) -> {
+                    if (!DocumentsContract.deleteDocument(resolver, uri)) throw EpubFailure("delete_file")
+                }
+                uri.scheme == "file" && Build.VERSION.SDK_INT <= 28 -> {
+                    val path = uri.path ?: throw EpubFailure("delete_file")
+                    val directory = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
+                    val file = File(path)
+                    val canonical = file.canonicalFile
+                    // Refuse links, changed sizes, directories and non-output paths.
+                    if (canonical != file.absoluteFile || canonical.parentFile != directory ||
+                        !file.name.endsWith(".epub", ignoreCase = true) ||
+                        !file.isFile || file.length() != expectedBytes || !file.delete())
+                        throw EpubFailure("delete_file")
+                }
+                else -> throw EpubFailure("delete_file")
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { throw EpubFailure("delete_file") }
+        Unit
+    }
+
     suspend fun probe(folder: String?) = withContext(Dispatchers.IO) {
         write(folder, "BookFetch-test-" + UUID.randomUUID() + ".txt", "text/plain", false) {
             it.write("BookFetch storage test".toByteArray(Charsets.UTF_8))
