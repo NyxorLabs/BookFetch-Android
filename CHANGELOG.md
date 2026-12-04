@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0-alpha.7.10 (development; system-managed transfer)
+## 1.0.0-alpha.7.11 (development; Android compatibility build fix)
+- Enable DownloadTransferJob only on API 34+ using a version-qualified boolean manifest resource. Mark the component's API level explicitly for lint. Keep minSdk 26 and the existing runtime-guarded legacy foreground service fallback. No database or download/cache changes.
+
+## 1.0.0-alpha.7.10 (lint failed; superseded)
 - Use Android 14+ user-initiated data transfer JobScheduler job for explicitly started downloads, with required network connectivity and ongoing notification; retain legacy foreground service for Android 8–13. One system job drains existing persistent queue. No battery exemption or network routing changes.
 - Requeue safe in-flight stages on system stop when rescheduling is permitted; final save remains interrupted for manual inspection. Explicit pause/cancel and user stop do not automatically restart. Add network blocked-state and stop reason diagnostics, queue wakeup on queued-job changes and interruption-policy tests.
 - Locked-screen behavior remains to be verified on device. No database or cache format change.
