@@ -207,4 +207,17 @@
     <string name="queue_deleting_record">Removing download…</string>
     <string name="audio_chapters_unknown">Chapters: —</string>
     <string name="audio_tags_skipped">Some chapters retain original audio tags: unsupported container or size limit.</string>
+    <string name="audio_tags_report">Original tags retained in %1$d of %2$d chapters.</string>
+    <string name="audio_tags_reason">%1$s: %2$d chapter(s), first: %3$d</string>
+    <string name="audio_tags_id3_header">Unsupported ID3 header</string>
+    <string name="audio_tags_metadata_limit">Metadata block exceeds supported size</string>
+    <string name="audio_tags_mp4_movie">Unsupported MP4 movie structure</string>
+    <string name="audio_tags_mp4_meta">Unsupported MP4 metadata layout</string>
+    <string name="audio_tags_mp4_fragmented">Fragmented or indexed MP4</string>
+    <string name="audio_tags_mp4_top">Unsupported top-level MP4 box</string>
+    <string name="audio_tags_chapter_limit">Chapter size limit</string>
+    <string name="audio_tags_book_limit">Book size limit</string>
+    <string name="audio_tags_validation">Tagged file failed audio validation</string>
+    <string name="audio_tags_validation_protected">Tagged file reported as protected</string>
+    <string name="audio_tags_structure">Unsupported audio structure</string>
 </resources>

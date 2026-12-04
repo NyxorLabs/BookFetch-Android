@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.9.2 embedded chapter tags
+## Status: 1.0.0-alpha.9.3 embedded chapter tag diagnostics
+
+When a chapter cannot be tagged, Downloads shows the affected chapter count, reason category and first affected chapter. Existing warnings from older builds remain generic. Support final size-zero MP4 media boxes by writing their explicit size without changing sample offsets.
 
 CI installs FFmpeg/ffprobe on the build host if missing for audio integrity tests; neither is bundled in the Android app.
 

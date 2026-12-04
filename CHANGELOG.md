@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.9.2 (development; MP3 track metadata correction)
+## 1.0.0-alpha.9.3 (development; tag fallback diagnostics)
+- Report skipped chapter counts, reason categories and first affected chapter in Downloads; log only chapter index, extension and reason. Preserve legacy generic warnings and original audio fallback.
+- Support non-fragmented MP4 with final size-zero mdat by writing its explicit size before appending updated metadata, preserving all sample offsets. Add regression tests for diagnostics and size-zero mdat. Actual provider failure reason is not yet known.
+
+## 1.0.0-alpha.9.2 (CI passed; live tag fallback reported)
 - Correct ID3 TRCK serialization to use the numeric chapter index and count instead of an invalid placeholder. Retain the real-media round-trip and decoded audio hash checks, with format-specific failure messages.
 
 ## 1.0.0-alpha.9.1 (CI: 82/83 tests passed; MP3 track metadata defect)

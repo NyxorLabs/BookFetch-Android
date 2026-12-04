@@ -12,8 +12,8 @@ import org.json.JSONObject
 internal object AudioTags {
     private const val MAX_TAG = 4 * 1024 * 1024
     private val latin = Charsets.ISO_8859_1
-    private class Unsupported : Exception()
-    private fun valid(value: Boolean) { if (!value) throw Unsupported() }
+    private class Unsupported(val reason: String = "structure") : Exception()
+    private fun valid(value: Boolean, reason: String = "structure") { if (!value) throw Unsupported(reason) }
     private fun int(n: Int) = ByteBuffer.allocate(4).putInt(n).array()
     private fun short(n: Int) = ByteBuffer.allocate(2).putShort(n.toShort()).array()
     private fun uint(b: ByteArray, offset: Int): Long =
@@ -54,7 +54,7 @@ internal object AudioTags {
     }
 
     /** Return false only for unsupported layouts; I/O and cancellation propagate. */
-    fun write(source: File, target: File, fields: Fields, check: () -> Unit): Boolean {
+    fun write(source: File, target: File, fields: Fields, onUnsupported: (String) -> Unit = {}, check: () -> Unit): Boolean {
         require(source.canonicalFile != target.canonicalFile && !target.exists())
         var success = false
         try {
@@ -72,7 +72,7 @@ internal object AudioTags {
             check()
             success = true
             return true
-        } catch (_: Unsupported) { return false }
+        } catch (e: Unsupported) { onUnsupported(e.reason); return false }
         finally { if (!success) target.delete() }
     }
 
@@ -98,9 +98,10 @@ internal object AudioTags {
             val h = ByteArray(10).also { input.readFully(it) }
             if (String(h, 0, 3, latin) == "ID3") {
                 version = h[3].toInt()
-                valid(version in 3..4 && h[4].toInt() == 0 && h[5].toInt() == 0)
+                valid(version in 3..4 && h[4].toInt() == 0 && h[5].toInt() == 0, "id3_header")
                 val size = unsyncSize(h, 6)
-                valid(size <= MAX_TAG && 10L + size < input.length())
+                valid(size <= MAX_TAG, "metadata_limit")
+                valid(10L + size < input.length(), "id3_header")
                 val data = ByteArray(size).also { input.readFully(it) }
                 offset = 10L + size
                 var pos = 0
@@ -149,7 +150,7 @@ internal object AudioTags {
                 byteArrayOf(0,0), f.date.toByteArray(Charsets.UTF_16))))
         }
         val payload = bytes(*((frames + old.filter { it.first !in replaced }.map { it.second }).toTypedArray()))
-        valid(payload.size in 1..MAX_TAG)
+        valid(payload.size in 1..MAX_TAG, "metadata_limit")
         out.write(bytes("ID3".toByteArray(latin), byteArrayOf(version.toByte(),0,0), sync(payload.size), payload))
         copy(input, out, offset, input.length() - offset, check)
     }
@@ -159,7 +160,8 @@ internal object AudioTags {
     }
     private fun atom(kind: String, vararg body: ByteArray): ByteArray {
         val data = bytes(*body)
-        valid(kind.toByteArray(latin).size == 4 && data.size <= MAX_TAG)
+        valid(kind.toByteArray(latin).size == 4)
+        valid(data.size <= MAX_TAG, "metadata_limit")
         return bytes(int(data.size + 8), kind.toByteArray(latin), data)
     }
     private fun atoms(data: ByteArray): List<Atom> {
@@ -191,14 +193,14 @@ internal object AudioTags {
         valid(moov.kind == "moov")
         val children = atoms(moov.body)
         valid(children.any { it.kind == "mvhd" } && children.any { it.kind == "trak" } &&
-            children.none { it.kind in setOf("mvex","cmov","rmra") })
+            children.none { it.kind in setOf("mvex","cmov","rmra") }, "mp4_movie")
         val udta = children.singleOrNull { it.kind == "udta" }?.let { atoms(it.body) }.orEmpty()
         val meta = udta.singleOrNull { it.kind == "meta" }?.body
         if (meta != null) valid(meta.size >= 4 && meta.take(4).all { it.toInt() == 0 })
         val metaChildren = if (meta == null) emptyList() else atoms(meta.copyOfRange(4, meta.size))
         val hdlr = metaChildren.singleOrNull { it.kind == "hdlr" }
-        if (hdlr != null) valid(hdlr.body.size >= 12 && String(hdlr.body,8,4,latin) == "mdir")
-        valid(metaChildren.none { it.kind == "keys" })
+        if (hdlr != null) valid(hdlr.body.size >= 12 && String(hdlr.body,8,4,latin) == "mdir", "mp4_meta")
+        valid(metaChildren.none { it.kind == "keys" }, "mp4_meta")
         val ilst = metaChildren.singleOrNull { it.kind == "ilst" }?.let { atoms(it.body) }.orEmpty()
         val values = linkedMapOf("©nam" to f.title, "©alb" to f.album, "©ART" to f.artist,
             "aART" to f.artist, "©wrt" to f.narrator, "©grp" to f.series, "©day" to f.date,
@@ -215,7 +217,7 @@ internal object AudioTags {
     }
 
     private fun mp4(input: RandomAccessFile, out: OutputStream, f: Fields, check: () -> Unit) {
-        data class Top(val kind: String, val start: Long, val size: Long)
+        data class Top(val kind: String, val start: Long, val size: Long, val toEof: Boolean)
         val top = mutableListOf<Top>()
         var pos = 0L
         while (pos < input.length()) {
@@ -226,21 +228,33 @@ internal object AudioTags {
             val kind = String(ByteArray(4).also { input.readFully(it) }, latin)
             val header = if (n == 1L) 16 else 8
             valid(input.length() - pos >= header)
-            val size = if (n == 1L) input.readLong() else n
+            val size = when (n) {
+                0L -> input.length() - pos
+                1L -> input.readLong()
+                else -> n
+            }
             valid(size in header.toLong()..(input.length() - pos))
+            // A final size-zero mdat is legal; give it an explicit length before
+            // appending the updated movie, without moving any audio bytes.
+            valid(n != 0L || (kind == "mdat" && size <= 0xffffffffL), "mp4_top")
             // Do not relocate fragmented, indexed, or unknown top-level layouts.
-            valid(kind in setOf("ftyp","free","skip","wide","mdat","moov"))
-            top.add(Top(kind,pos,size))
+            valid(kind !in setOf("moof","sidx","mfra","styp"), "mp4_fragmented")
+            valid(kind in setOf("ftyp","free","skip","wide","mdat","moov"), "mp4_top")
+            top.add(Top(kind,pos,size,n == 0L))
             pos += size
         }
         val moov = top.singleOrNull { it.kind == "moov" } ?: throw Unsupported()
-        valid(top.any { it.kind == "mdat" } && top.any { it.kind == "ftyp" } && moov.size <= MAX_TAG)
+        valid(top.any { it.kind == "mdat" } && top.any { it.kind == "ftyp" }, "mp4_movie")
+        valid(moov.size <= MAX_TAG, "metadata_limit")
         input.seek(moov.start)
         val updated = taggedMoov(ByteArray(moov.size.toInt()).also { input.readFully(it) }, f)
         // If moov precedes media, replace its old bytes with an equal-sized free
         // atom and append the new moov. All absolute sample offsets remain valid.
         for (entry in top) {
-            if (entry != moov) copy(input,out,entry.start,entry.size,check)
+            if (entry.toEof) {
+                out.write(bytes(int(entry.size.toInt()), "mdat".toByteArray(latin)))
+                copy(input,out,entry.start + 8,entry.size - 8,check)
+            } else if (entry != moov) copy(input,out,entry.start,entry.size,check)
             else if (entry != top.last()) {
                 out.write(bytes(int(entry.size.toInt()), "free".toByteArray(latin)))
                 val zeros = ByteArray(65536)

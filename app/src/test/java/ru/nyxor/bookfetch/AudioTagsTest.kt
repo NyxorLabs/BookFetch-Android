@@ -51,11 +51,37 @@ class AudioTagsTest {
         assertTrue(String(result,Charsets.UTF_8).contains("Глава"))
     }
 
+    @Test fun finalSizeZeroMdatGetsExplicitLengthWithoutMovingAudio() {
+        val ftyp = atom("ftyp","M4A ".toByteArray())
+        val moov = atom("moov",atom("mvhd",byteArrayOf(0)) + atom("trak",atom("stco",byteArrayOf(0,0,0,0))))
+        val payload = byteArrayOf(1,2,3,4,5)
+        val media = atom("mdat",payload).apply { fill(0,0,4) }
+        val source = temp.newFile("01.m4a").apply { writeBytes(ftyp+moov+media) }
+        val target = File(temp.newFolder(),"01.m4a")
+        assertTrue(AudioTags.write(source,target,fields) {})
+        val result = target.readBytes()
+        assertArrayEquals(atom("mdat",payload),result.copyOfRange(ftyp.size+moov.size,ftyp.size+moov.size+media.size))
+        assertArrayEquals(ftyp+moov+media,source.readBytes())
+    }
+
+    @Test fun diagnosticCountsAreBoundedAndRoundTrip() {
+        val value = AudioTagDiagnostics.encode(101,mapOf("mp4_fragmented" to (98 to 1),"validation" to (2 to 99)))
+        val report = requireNotNull(AudioTagDiagnostics.decode(value))
+        assertEquals(100,report.skipped)
+        assertEquals(101,report.total)
+        assertEquals(99,report.reasons.last().first)
+        assertNull(AudioTagDiagnostics.decode("audio_tags_skipped:10:validation=11=1"))
+        assertNull(AudioTagDiagnostics.decode("audio_tags_skipped:10:unknown=1=1"))
+        assertNull(AudioTagDiagnostics.decode("audio_tags_skipped"))
+    }
+
     @Test fun unsupportedLayoutLeavesSourceAndNoPartialOutput() {
         val original = atom("ftyp",byteArrayOf(0)) + atom("moof",byteArrayOf(0))
         val source = temp.newFile("01.m4a").apply { writeBytes(original) }
         val target = File(temp.newFolder(),"01.m4a")
-        assertFalse(AudioTags.write(source,target,fields) {})
+        var reason: String? = null
+        assertFalse(AudioTags.write(source,target,fields, onUnsupported = { reason = it }) {})
+        assertEquals("mp4_fragmented",reason)
         assertFalse(target.exists())
         assertArrayEquals(original,source.readBytes())
     }

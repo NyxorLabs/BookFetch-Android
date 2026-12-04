@@ -306,8 +306,31 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             else -> stringResource(R.string.queue_bytes, downloaded)
         }, style = MaterialTheme.typography.bodySmall)
     }
-    if (job.state == QueueStates.COMPLETED && job.errorCode == "audio_tags_skipped")
-        Text(stringResource(R.string.audio_tags_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    if (job.state == QueueStates.COMPLETED) {
+        val report = remember(job.errorCode) { AudioTagDiagnostics.decode(job.errorCode) }
+        if (report != null) {
+            Text(stringResource(R.string.audio_tags_report, report.skipped, report.total),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            for (reason in report.reasons) {
+                val label = stringResource(when (reason.code) {
+                    "id3_header" -> R.string.audio_tags_id3_header
+                    "metadata_limit" -> R.string.audio_tags_metadata_limit
+                    "mp4_movie" -> R.string.audio_tags_mp4_movie
+                    "mp4_meta" -> R.string.audio_tags_mp4_meta
+                    "mp4_fragmented" -> R.string.audio_tags_mp4_fragmented
+                    "mp4_top" -> R.string.audio_tags_mp4_top
+                    "chapter_limit" -> R.string.audio_tags_chapter_limit
+                    "book_limit" -> R.string.audio_tags_book_limit
+                    "validation" -> R.string.audio_tags_validation
+                    "validation_protected" -> R.string.audio_tags_validation_protected
+                    else -> R.string.audio_tags_structure
+                })
+                Text(stringResource(R.string.audio_tags_reason, label, reason.count, reason.first),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        } else if (job.errorCode == "audio_tags_skipped")
+            Text(stringResource(R.string.audio_tags_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
     if (job.state == QueueStates.FAILED && job.stage != null) {
         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
             "audio_cache_check" -> R.string.audio_cache_check

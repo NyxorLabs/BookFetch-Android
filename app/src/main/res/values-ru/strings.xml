@@ -207,4 +207,17 @@
     <string name="queue_deleting_record">Удаление записи…</string>
     <string name="audio_chapters_unknown">Главы: —</string>
     <string name="audio_tags_skipped">Часть глав сохранена с исходными тегами: неподдерживаемый контейнер или ограничение размера.</string>
+    <string name="audio_tags_report">Исходные теги сохранены в %1$d из %2$d глав.</string>
+    <string name="audio_tags_reason">%1$s: глав — %2$d, первая — %3$d</string>
+    <string name="audio_tags_id3_header">Неподдерживаемый заголовок ID3</string>
+    <string name="audio_tags_metadata_limit">Слишком большой блок метаданных</string>
+    <string name="audio_tags_mp4_movie">Неподдерживаемая структура MP4</string>
+    <string name="audio_tags_mp4_meta">Неподдерживаемая структура тегов MP4</string>
+    <string name="audio_tags_mp4_fragmented">Фрагментированный или индексированный MP4</string>
+    <string name="audio_tags_mp4_top">Неподдерживаемый блок MP4</string>
+    <string name="audio_tags_chapter_limit">Лимит размера главы</string>
+    <string name="audio_tags_book_limit">Лимит размера книги</string>
+    <string name="audio_tags_validation">Не пройдена проверка обработанного аудио</string>
+    <string name="audio_tags_validation_protected">Обработанное аудио определено как защищённое</string>
+    <string name="audio_tags_structure">Неподдерживаемая структура аудио</string>
 </resources>

@@ -315,36 +315,43 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
                 try {
                     var outputBytes = received
-                    var skipped = false
+                    val skipped = linkedMapOf<String, Pair<Int, Int>>()
                     val outputs = staged.mapIndexed { i, source ->
                         ctx.ensureActive()
                         val target = File(taggedDir,source.name)
                         progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size,
                             chaptersTotal = chapters.size, currentChapter = i+1))
                         val fields = AudioTags.fields(tagData,chapters[i].title,i+1,chapters.size)
-                        val written = try { AudioTags.write(source,target,fields) { ctx.ensureActive() } }
+                        var reason = "structure"
+                        val written = try { AudioTags.write(source,target,fields, onUnsupported = { reason = it }) { ctx.ensureActive() } }
                         catch (e: CancellationException) { throw e }
                         catch (_: IOException) { throw EpubFailure("audio_metadata") }
                         val next = outputBytes - source.length() + target.length()
-                        val usable = written && target.length() in 1..AudioExport.MAX_CHAPTER_BYTES &&
-                            next <= AudioExport.MAX_SOURCE_BYTES && try {
+                        val usable = when {
+                            !written -> false
+                            target.length() !in 1..AudioExport.MAX_CHAPTER_BYTES -> { reason = "chapter_limit"; false }
+                            next > AudioExport.MAX_SOURCE_BYTES -> { reason = "book_limit"; false }
+                            else -> try {
                                 validateAudio(target,source.extension) { ctx.ensureActive() }
                                 true
                             } catch (e: CancellationException) { throw e }
-                            catch (_: EpubFailure) { false }
+                            catch (e: EpubFailure) { reason = if (e.code == "protected") "validation_protected" else "validation"; false }
+                        }
                         if (usable) {
                             outputBytes = next
                             target
                         } else {
                             target.delete()
-                            skipped = true
+                            val old = skipped[reason]
+                            skipped[reason] = (old?.first ?: 0) + 1 to (old?.second ?: i+1)
+                            Log.w("BookFetchAudio", "Tagging skipped chapter " + (i+1) + "/" + chapters.size + " (" + source.extension + "): " + reason)
                             source
                         }
                     }
                     ctx.ensureActive()
                     progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                     storage.saveAudioFolder(folder, path, outputs, cover, tags) { ctx.ensureActive() }
-                        .copy(warning = if (skipped) "audio_tags_skipped" else null)
+                        .copy(warning = if (skipped.isEmpty()) null else AudioTagDiagnostics.encode(chapters.size,skipped))
                 } finally { taggedDir.deleteRecursively() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
