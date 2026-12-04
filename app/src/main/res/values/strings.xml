@@ -62,9 +62,20 @@
     <string name="epub_saved">EPUB saved to the selected folder.</string>
     <string name="epub_canceled">Download canceled.</string>
     <string name="epub_folder">Select a writable download folder in Settings.</string>
-    <string name="epub_auth">Sign in to Yandex in Settings.</string>
+    <string name="epub_auth">Separate book export authorization is required.</string>
     <string name="epub_denied">Export permission denied.</string>
     <string name="epub_unavailable">No explicitly authorized EPUB export is available.</string>
     <string name="epub_protected">Protected EPUB is not supported.</string>
     <string name="epub_invalid">Invalid EPUB, unsupported response or storage error.</string>
+    <string name="yandex_sdk_login">Sign in with Yandex ID</string>
+    <string name="yandex_sdk_failed">Yandex ID sign-in failed.</string>
+    <string name="yandex_id_connected">Yandex ID connected.</string>
+    <string name="yandex_profile_error">Unable to verify Yandex ID profile.</string>
+    <string name="yandex_profile_loading">Checking Yandex ID profile</string>
+    <string name="yandex_switch">Sign in again or choose account</string>
+    <string name="yandex_profile_refresh">Refresh profile</string>
+    <string name="yandex_local_logout">Disconnect on this device</string>
+    <string name="yandex_books_separate">Yandex ID profile access is separate from permission to download books. The profile token is not used by the book downloader.</string>
+    <string name="yandex_legacy_present">A separate token from the previous developer preview remains on this device.</string>
+    <string name="yandex_legacy_clear">Remove previous book token</string>
 </resources>

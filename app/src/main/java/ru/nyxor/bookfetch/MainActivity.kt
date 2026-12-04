@@ -1,6 +1,10 @@
 package ru.nyxor.bookfetch
 
 import android.os.Bundle
+import com.yandex.authsdk.YandexAuthSdk
+import com.yandex.authsdk.YandexAuthOptions
+import com.yandex.authsdk.YandexAuthLoginOptions
+import com.yandex.authsdk.YandexAuthResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,6 +39,14 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as BookFetchApplication
+        val sdk = YandexAuthSdk.create(YandexAuthOptions(this, loggingEnabled = false))
+        val login = registerForActivityResult(sdk.contract) { result ->
+            when (result) {
+                is YandexAuthResult.Success -> app.yandexId.accept(result.token.value, result.token.expiresIn)
+                is YandexAuthResult.Failure -> android.widget.Toast.makeText(this, R.string.yandex_sdk_failed, android.widget.Toast.LENGTH_LONG).show()
+                YandexAuthResult.Cancelled -> Unit
+            }
+        }
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val dark = when(settings.theme) {
@@ -44,7 +56,7 @@ class MainActivity : AppCompatActivity() {
             }
             MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B5FF))
                 else lightColorScheme(primary = Color(0xFF5635B5))) {
-                BookFetchApp(app, settings)
+                BookFetchApp(app, settings) { login.launch(YandexAuthLoginOptions()) }
             }
         }
     }
@@ -60,7 +72,7 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings) {
+private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYandexLogin: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
     val page = Page.valueOf(selected)
     val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
@@ -86,7 +98,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings) {
             if (page == Page.SETTINGS) {
                 SettingsScreen(app.settings, settings)
                 HorizontalDivider()
-                YandexAccountScreen(app.yandexVault)
+                YandexAccountScreen(app.yandexId, app.yandexVault, app.coverLoader, onYandexLogin)
             } else if (page != Page.SEARCH) Text(stringResource(page.message))
             if (page == Page.CATALOGS) Text(stringResource(R.string.saved_catalogs, catalogCount))
             if (page == Page.DOWNLOADS) Text(stringResource(R.string.saved_jobs, downloadCount))

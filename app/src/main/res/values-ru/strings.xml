@@ -62,9 +62,20 @@
     <string name="epub_saved">EPUB сохранён в выбранную папку.</string>
     <string name="epub_canceled">Загрузка отменена.</string>
     <string name="epub_folder">Выберите доступную для записи папку в настройках.</string>
-    <string name="epub_auth">Войдите в Яндекс в настройках.</string>
+    <string name="epub_auth">Требуется отдельное разрешение на экспорт книг.</string>
     <string name="epub_denied">Экспорт не разрешён.</string>
     <string name="epub_unavailable">Нет явно разрешённого экспорта EPUB.</string>
     <string name="epub_protected">Защищённые EPUB не поддерживаются.</string>
     <string name="epub_invalid">Некорректный EPUB, неподдерживаемый ответ или ошибка сохранения.</string>
+    <string name="yandex_sdk_login">Войти с Яндекс ID</string>
+    <string name="yandex_sdk_failed">Не удалось войти через Яндекс ID.</string>
+    <string name="yandex_id_connected">Яндекс ID подключён.</string>
+    <string name="yandex_profile_error">Не удалось проверить профиль Яндекс ID.</string>
+    <string name="yandex_profile_loading">Проверка профиля Яндекс ID</string>
+    <string name="yandex_switch">Войти повторно или выбрать аккаунт</string>
+    <string name="yandex_profile_refresh">Обновить профиль</string>
+    <string name="yandex_local_logout">Отключить на этом устройстве</string>
+    <string name="yandex_books_separate">Доступ к профилю Яндекс ID не даёт разрешения на скачивание книг. Токен профиля не используется загрузчиком книг.</string>
+    <string name="yandex_legacy_present">На устройстве остался отдельный токен из предыдущей тестовой версии.</string>
+    <string name="yandex_legacy_clear">Удалить прежний токен книг</string>
 </resources>

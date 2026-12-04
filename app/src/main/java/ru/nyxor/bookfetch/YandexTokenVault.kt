@@ -10,9 +10,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class YandexTokenVault(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("yandex_vault", Context.MODE_PRIVATE)
-    private val alias = "bookfetch.yandex.oauth.v1"
+class YandexTokenVault(context: Context, profileOnly: Boolean = false) {
+    private val prefs = context.applicationContext.getSharedPreferences(if (profileOnly) "yandex_id_vault" else "yandex_vault", Context.MODE_PRIVATE)
+    private val alias = if (profileOnly) "bookfetch.yandex.id.v1" else "bookfetch.yandex.oauth.v1"
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private fun key(create: Boolean): SecretKey {
         val ks = keyStore()

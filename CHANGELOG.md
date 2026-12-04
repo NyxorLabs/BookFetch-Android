@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0-alpha.5.1 (development)
+## 1.0.0-alpha.5.2 (development)
+- Official Yandex LoginSDK 3.1.3, registered BookFetch public client ID and automatic activity result.
+- Fetch and verify profile through official Yandex ID API, display name and avatar, encrypted profile-only token, local disconnect.
+- Keep profile credentials separate from existing experimental book-export credentials; no Books scope available or verified.
+- Add three profile parser tests.
+
+## 1.0.0-alpha.5.1 (CI passed; device acceptance pending)
 - Make entire theme and language settings rows selectable, including labels and empty space.
 - Share a single accessible radio target per row, with a minimum 48 dp touch height.
 
