@@ -20,7 +20,8 @@ class BookFetchApplication : Application() {
     val downloadStorage by lazy { DownloadStorage(this, settings) }
     private val partials by lazy { EpubPartialCache(java.io.File(cacheDir, "epub-partials")) }
     private val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage, partials) }
-    private val audioDownloader by lazy { YandexAudioDownloader(this, yandexId, downloadStorage) }
+    private val audioCache by lazy { AudioChapterCache(java.io.File(cacheDir, "audio-chapters")) }
+    private val audioDownloader by lazy { YandexAudioDownloader(this, yandexId, downloadStorage, audioCache) }
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val folder = settings.settings.first().folderUri
@@ -30,11 +31,12 @@ class BookFetchApplication : Application() {
                 epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress)
             }
         }), deleteOutput = downloadStorage::deleteSavedOutput,
-            clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { partials.clear(id) } },
+            clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { partials.clear(id); audioCache.clear(id) } },
             readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val part = partials.load(id)
                 if (part != null) part.bytes to part.total else { partials.clear(id); 0L to null }
-            } }, parallelism = settings.settings.map { it.parallelDownloads })
+            } }, parallelism = settings.settings.map { it.parallelDownloads },
+            readAudioCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { audioCache.snapshot(id) } })
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")

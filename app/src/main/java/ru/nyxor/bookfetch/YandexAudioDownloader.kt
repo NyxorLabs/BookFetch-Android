@@ -15,7 +15,7 @@ import org.json.JSONObject
 
 /** Authorized original chapter files; no stream reconstruction or decryption. */
 internal class YandexAudioDownloader(context: Context, private val account: YandexIdAccount,
-    private val storage: DownloadStorage) {
+    private val storage: DownloadStorage, private val cache: AudioChapterCache) {
     private val app = context.applicationContext
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .dns(object : Dns {
@@ -116,7 +116,6 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 !uid.matches(Regex("[A-Za-z0-9_-]{1,160}"))) throw EpubFailure("unavailable")
             if (!storage.hasAccess(folder)) throw EpubFailure("folder")
             val token = account.bookToken() ?: throw EpubFailure("auth")
-            val stage = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "audio-").toFile()
             val staged = mutableListOf<File>()
             try {
                 progress(EpubProgress("metadata"))
@@ -125,6 +124,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val playlist = if (book.optJSONObject("export")?.opt("allowed") == true) null
                     else metadata("audiobooks/$uid/playlists.json", token, 16 * 1048576)
                 val chapters = AudioExport.chapters(book, playlist)
+                val owner = cache.prepare(job.id, uid, token, chapters.size)
                 progress(EpubProgress("download", chaptersDone = 0, chaptersTotal = chapters.size,
                     coverUrl = DownloadPresentation.sourceCover(root)))
                 val details = EpubMetadata.fromYandex(JSONObject(root.toString()).put("book", book))
@@ -132,8 +132,18 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 var received = 0L
                 for ((index, chapter) in chapters.withIndex()) {
                         ctx.ensureActive()
-                        val tmp = File(stage, AudioOutput.chapterName(index + 1, chapters.size, chapter.extension))
-                        run {
+                        val name = AudioOutput.chapterName(index + 1, chapters.size, chapter.extension)
+                        val key = cache.identity(owner, chapter, name)
+                        val hit = cache.load(job.id, name, key) { ctx.ensureActive() }
+                        if (hit != null) {
+                            if (received + hit.length() > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("audio_limit")
+                            staged.add(hit)
+                            received += hit.length()
+                            progress(EpubProgress("download", received, chaptersDone = index+1, chaptersTotal = chapters.size))
+                            continue
+                        }
+                        val tmp = cache.temporary(job.id)
+                        try {
                             execute(request(chapter.url, token, false)) { response ->
                                 val body = response.body ?: throw EpubFailure("audio_invalid")
                                 val mime = body.contentType()?.toString()?.substringBefore(';').orEmpty()
@@ -169,10 +179,11 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                                 if (done == 0L || (length >= 0 && done != length)) throw EpubFailure("audio_invalid")
                             }
                             validateAudio(tmp, chapter.extension) { ctx.ensureActive() }
-                            staged.add(tmp)
-                            received += tmp.length()
+                            val saved = cache.commit(job.id, name, key, tmp) { ctx.ensureActive() }
+                            staged.add(saved)
+                            received += saved.length()
                             progress(EpubProgress("download", received, chaptersDone = index+1, chaptersTotal = chapters.size))
-                        }
+                        } finally { tmp.delete() }
                 }
                 progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                 ctx.ensureActive()
@@ -181,6 +192,5 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
             catch (_: Exception) { ctx.ensureActive(); throw EpubFailure("audio_invalid") }
-            finally { stage.deleteRecursively() }
         }
 }

@@ -138,7 +138,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
                         }
                     }
                     DownloadJobSummary(job)
-                    if (QueueStates.canPause(job) || QueueStates.canResume(job.state) && job.exportAuthorized ||
+                    if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
                         QueueStates.canCancel(job) || QueueStates.canRetry(job.state) || QueueStates.canRemove(job.state)) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -148,7 +148,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
                             if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
                                 change { queue.pause(job.id) }
                             }) { Text(stringResource(R.string.queue_pause)) }
-                            if (QueueStates.canResume(job.state) && job.exportAuthorized) Button(enabled = !busy, onClick = {
+                            if (QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !busy, onClick = {
                                 change {
                                     queue.resume(job.id)
                                     DownloadForegroundService.requestStart(context, queue)
@@ -225,7 +225,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
     val chapterFraction = DownloadPresentation.chapterFraction(job)
-    if (chapters != null) Text(stringResource(R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
+    if (chapters != null) Text(stringResource(if (job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED)) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
         style = MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
         if (chapterFraction != null) LinearProgressIndicator(progress = { chapterFraction }, modifier = Modifier.fillMaxWidth())
@@ -278,6 +278,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         "audio_incomplete" -> R.string.audio_incomplete
         "audio_limit" -> R.string.audio_limit
         "audio_invalid" -> R.string.audio_invalid
+        "audio_cache" -> R.string.audio_cache_error
         "rate" -> R.string.search_rate
         "network" -> R.string.search_network
         else -> R.string.epub_invalid

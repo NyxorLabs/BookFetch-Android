@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.7.4 (development)
+## 1.0.0-alpha.7.5 (development)
+- Keep fully downloaded and media-validated audio chapters in app-private evictable cache, bound to job, book, credential digest and exact provider chapter reference. Verify SHA-256 and length before reusing after fresh access and playlist checks. Incomplete chapters restart; changed URLs or credentials invalidate affected cache entries.
+- Preserve cache on pause, interrupted service and recoverable audio errors; expose cached chapter count and Resume after recoverable failure. Clear cache on completion, cancel, removal, explicit retry from start and non-recoverable access errors. Restore inventory after process death. No audio ZIP creation or partial-chapter range resume.
+- Add synthetic cache integrity and identity tests. Real pause/resume requires device acceptance.
+
+## 1.0.0-alpha.7.4 (CI passed; device acceptance pending)
 - Arrange download-card actions horizontally using an adaptive FlowRow; wrap only when width or font scaling requires it. No changes to transfer or storage logic.
 
 ## 1.0.0-alpha.7.3 (CI passed; owner screenshot confirms new cover and chapter-progress display)

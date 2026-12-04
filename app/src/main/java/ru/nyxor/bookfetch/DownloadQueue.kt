@@ -26,6 +26,9 @@ internal object QueueStates {
 
     fun canRetry(state: String) = state in setOf(FAILED, CANCELED, INTERRUPTED)
     fun canResume(state: String) = state == PAUSED || state == INTERRUPTED
+    fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid")
+    fun canResume(job: DownloadJobEntity) = canResume(job.state) ||
+        (job.state == FAILED && job.bookId.startsWith("AudioBook:") && retainsAudioCache(job.errorCode) && (job.chaptersDone ?: 0) > 0)
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
         (job.state == RUNNING && job.stage in setOf("metadata", "download"))
@@ -42,10 +45,23 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val deleteOutput: suspend (String, Long) -> Unit,
     private val clearPartial: suspend (String) -> Unit,
     private val readPartial: suspend (String) -> Pair<Long, Long?>,
-    private val parallelism: Flow<Int> = flowOf(1)) {
+    private val parallelism: Flow<Int> = flowOf(1),
+    private val readAudioCache: suspend (String) -> AudioCacheProgress? = { null }) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val initialized = scope.async { dao.recoverInterrupted() }
+    private val initialized = scope.async {
+        dao.recoverInterrupted()
+        // Repair the display after process death using actual cache inventory.
+        for (row in dao.observeAll().first()) {
+            if (!row.bookId.startsWith("AudioBook:")) continue
+            if (row.state == QueueStates.CANCELED || row.state == QueueStates.COMPLETED ||
+                (row.state == QueueStates.FAILED && !QueueStates.retainsAudioCache(row.errorCode))) {
+                clearPartial(row.id)
+            } else if (row.state in setOf(QueueStates.PAUSED, QueueStates.INTERRUPTED, QueueStates.QUEUED, QueueStates.FAILED)) {
+                dao.upsert(retained(row, row.state, row.errorCode))
+            }
+        }
+    }
     private data class Active(val id: String, val transfer: Deferred<SavedEpub>)
     private val active = linkedMapOf<String, Active>()
     private val _engineError = MutableStateFlow(false)
@@ -82,15 +98,25 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                                 else -> QueueStates.INTERRUPTED
                             }
                             if (state == QueueStates.CANCELED) clearPartial(row.id)
-                            val (bytes, total) = readPartial(row.id)
-                            dao.upsert(row.copy(state = state, stage = null, errorCode = null,
-                                bytesDownloaded = bytes, totalBytes = total, chaptersDone = null, chaptersTotal = null,
-                                chapterBytes = null, chapterTotalBytes = null))
+                            dao.upsert(retained(row, state))
                         } catch (_: Exception) { _engineError.value = true }
                     }
                 }
             }
         }
+    }
+
+    private suspend fun retained(row: DownloadJobEntity, state: String, error: String? = null): DownloadJobEntity {
+        val base = row.copy(state = state, stage = null, errorCode = error,
+            chapterBytes = null, chapterTotalBytes = null)
+        if (row.bookId.startsWith("AudioBook:")) {
+            val snapshot = readAudioCache(row.id)
+            return base.copy(bytesDownloaded = snapshot?.bytes ?: 0L, totalBytes = null,
+                chaptersDone = snapshot?.chaptersDone, chaptersTotal = snapshot?.chaptersTotal)
+        }
+        val (bytes, total) = readPartial(row.id)
+        return base.copy(bytesDownloaded = bytes, totalBytes = total,
+            chaptersDone = null, chaptersTotal = null)
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
@@ -138,9 +164,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             val row = dao.find(id) ?: return@withLock
             if (!QueueStates.canPause(row)) return@withLock
             if (row.state == QueueStates.QUEUED) {
-                val (bytes, total) = readPartial(id)
-                dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null,
-                    bytesDownloaded = bytes, totalBytes = total))
+                dao.upsert(retained(row, QueueStates.PAUSED))
             } else {
                 val running = active[id] ?: return@withLock
                 dao.upsert(row.copy(state = QueueStates.PAUSING))
@@ -153,10 +177,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         initialized.await()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
-            if (!QueueStates.canResume(row.state) || !row.exportAuthorized) return@withLock
-            val (bytes, total) = readPartial(id)
-            dao.upsert(row.copy(state = QueueStates.QUEUED, stage = null, errorCode = null,
-                bytesDownloaded = bytes, totalBytes = total))
+            if (!QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
+            dao.upsert(retained(row, QueueStates.QUEUED))
         }
     }
 
@@ -274,21 +296,22 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             mutex.withLock {
                 val row = requireNotNull(dao.find(item.id))
                 val output = saved
+                val keepFailure = row.bookId.startsWith("AudioBook:") && QueueStates.retainsAudioCache(error)
                 if (output != null || row.state == QueueStates.CANCELLING ||
-                    (row.state != QueueStates.PAUSING && !cancelled)) clearPartial(row.id)
-                val (bytes, total) = if (row.state == QueueStates.PAUSING) readPartial(row.id) else 0L to null
+                    (row.state != QueueStates.PAUSING && !keepFailure)) clearPartial(row.id)
                 dao.upsert(when {
                     output != null -> row.copy(state = QueueStates.COMPLETED, stage = null,
                         bytesDownloaded = output.bytes, totalBytes = output.bytes,
                         outputUri = output.uri, errorCode = null, chapterBytes = null, chapterTotalBytes = null)
-                    row.state == QueueStates.PAUSING ->
-                        row.copy(state = QueueStates.PAUSED, stage = null, errorCode = null,
-                            bytesDownloaded = bytes, totalBytes = total, chaptersDone = null, chaptersTotal = null,
-                            chapterBytes = null, chapterTotalBytes = null)
+                    row.state == QueueStates.PAUSING -> retained(row, QueueStates.PAUSED)
                     cancelled || row.state == QueueStates.CANCELLING ->
                         row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null,
                             bytesDownloaded = 0, totalBytes = null, chaptersDone = null, chaptersTotal = null,
                             chapterBytes = null, chapterTotalBytes = null)
+                    keepFailure -> retained(row, QueueStates.FAILED, error ?: "invalid").copy(stage = row.stage)
+                    row.bookId.startsWith("AudioBook:") -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid",
+                        bytesDownloaded = 0, totalBytes = null, chaptersDone = null, chaptersTotal = null,
+                        chapterBytes = null, chapterTotalBytes = null)
                     else -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid")
                 })
                 active.remove(item.id)
