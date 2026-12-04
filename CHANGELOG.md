@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.9.3 (development; tag fallback diagnostics)
+## 1.0.0-alpha.9.4 (development; fragmented M4A tags)
+- Support single-track indexed DASH audio with consecutive sidx/moof/mdat, empty initialization chunk offsets and moof-relative sample addressing. Rewrite initialization metadata in place in the output stream and preserve the fragment suffix byte-for-byte. Reject other layouts, absolute offsets and unsupported auxiliary structures.
+- Add synthetic fragmented AAC round-trip test checking tags, decoded audio hash and exact fragment bytes. No user audio included in repository. No changes to transfer or signing configuration.
+
+## 1.0.0-alpha.9.3 (CI passed; tag fallback diagnostics)
 - Report skipped chapter counts, reason categories and first affected chapter in Downloads; log only chapter index, extension and reason. Preserve legacy generic warnings and original audio fallback.
 - Support non-fragmented MP4 with final size-zero mdat by writing its explicit size before appending updated metadata, preserving all sample offsets. Add regression tests for diagnostics and size-zero mdat. Actual provider failure reason is not yet known.
 

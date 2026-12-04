@@ -188,12 +188,12 @@ internal object AudioTags {
     private fun textAtom(key: String, value: String) =
         atom(key, atom("data", int(1), int(0), value.toByteArray(Charsets.UTF_8)))
 
-    private fun taggedMoov(raw: ByteArray, f: Fields): ByteArray {
+    private fun taggedMoov(raw: ByteArray, f: Fields, fragmented: Boolean = false): ByteArray {
         val moov = atoms(raw).singleOrNull() ?: throw Unsupported()
         valid(moov.kind == "moov")
         val children = atoms(moov.body)
         valid(children.any { it.kind == "mvhd" } && children.any { it.kind == "trak" } &&
-            children.none { it.kind in setOf("mvex","cmov","rmra") }, "mp4_movie")
+            children.none { it.kind in setOf("cmov","rmra") || (!fragmented && it.kind == "mvex") }, "mp4_movie")
         val udta = children.singleOrNull { it.kind == "udta" }?.let { atoms(it.body) }.orEmpty()
         val meta = udta.singleOrNull { it.kind == "meta" }?.body
         if (meta != null) valid(meta.size >= 4 && meta.take(4).all { it.toInt() == 0 })
@@ -216,8 +216,84 @@ internal object AudioTags {
         return atom("moov", replace(children,"udta",atom("udta",replace(udta,"meta",updatedMeta))))
     }
 
+    private data class Top(val kind: String, val start: Long, val size: Long, val toEof: Boolean, val header: Int)
+
+    private fun readBox(input: RandomAccessFile, top: Top): ByteArray {
+        valid(top.size <= MAX_TAG, "metadata_limit")
+        input.seek(top.start)
+        return ByteArray(top.size.toInt()).also { input.readFully(it) }
+    }
+
+    /** Accept the indexed, single-track DASH layout with relative sample
+     * addressing. Moving the entire suffix by the same amount leaves its
+     * indexes and every fragment's offsets unchanged. Reject absolute offsets,
+     * encrypted/auxiliary structures, external indexes and unknown layouts. */
+    private fun fragmentedMp4(input: RandomAccessFile, out: OutputStream, f: Fields,
+        top: List<Top>, moov: Top, check: () -> Unit) {
+        fun accept(ok: Boolean) = valid(ok, "mp4_fragmented")
+        fun one(list: List<Atom>, name: String): Atom =
+            list.singleOrNull { it.kind == name } ?: throw Unsupported("mp4_fragmented")
+        val prefix = top.takeWhile { it != moov }
+        val tail = top.drop(prefix.size + 1)
+        accept(prefix.count { it.kind == "ftyp" } == 1 &&
+            prefix.all { it.kind in setOf("ftyp","free","skip","wide") } &&
+            tail.isNotEmpty() && tail.size % 3 == 0 && tail.none { it.toEof })
+        val raw = readBox(input, moov)
+        val movie = atoms(one(atoms(raw),"moov").body)
+        accept(movie.all { it.kind in setOf("mvhd","mvex","trak","udta","free") })
+        val track = atoms(one(movie,"trak").body)
+        accept(track.all { it.kind in setOf("tkhd","edts","mdia","udta","free") })
+        val media = atoms(one(track,"mdia").body)
+        accept(media.all { it.kind in setOf("mdhd","hdlr","minf","free") })
+        val handler = one(media,"hdlr").body
+        accept(handler.size >= 12 && String(handler,8,4,latin) == "soun")
+        val minf = atoms(one(media,"minf").body)
+        accept(minf.all { it.kind in setOf("smhd","dinf","stbl","free") })
+        val table = atoms(one(minf,"stbl").body)
+        accept(table.all { it.kind in setOf("stsd","stts","stsc","stsz","stco","co64","ctts","stss","sgpd","sbgp","free") })
+        val offsets = table.filter { it.kind in setOf("stco","co64") }
+        accept(offsets.size == 1 && offsets[0].body.size == 8 && uint(offsets[0].body,4) == 0L)
+        val sizes = one(table,"stsz").body
+        accept(sizes.size >= 12 && uint(sizes,8) == 0L)
+        val mvex = atoms(one(movie,"mvex").body)
+        accept(mvex.all { it.kind in setOf("mehd","trex") })
+        val trex = one(mvex,"trex").body
+        accept(trex.size >= 8)
+        val trackId = uint(trex,4)
+        for (i in tail.indices step 3) {
+            check()
+            val (index, fragment, data) = tail.subList(i,i+3)
+            accept(index.kind == "sidx" && fragment.kind == "moof" && data.kind == "mdat")
+            val ix = one(atoms(readBox(input,index)),"sidx").body
+            accept(ix.size >= 24 && uint(ix,4) == trackId)
+            val version = ix[0].toInt()
+            accept(version in 0..1)
+            val at = if (version == 0) 20 else 28
+            accept(ix.size == at+16 && (if (version == 0) uint(ix,16) == 0L
+                else uint(ix,20) == 0L && uint(ix,24) == 0L))
+            accept((ix[at+2].toInt() and 255) == 0 && (ix[at+3].toInt() and 255) == 1)
+            accept(uint(ix,at+4) == fragment.size + data.size)
+            val fc = atoms(one(atoms(readBox(input,fragment)),"moof").body)
+            accept(fc.all { it.kind in setOf("mfhd","traf") })
+            one(fc,"mfhd")
+            val tc = atoms(one(fc,"traf").body)
+            accept(tc.all { it.kind in setOf("tfhd","tfdt","sbgp","sgpd","trun") })
+            val tfhd = one(tc,"tfhd").body
+            accept(tfhd.size >= 8 && uint(tfhd,4) == trackId)
+            // default-base-is-moof set, base-data-offset-present clear.
+            accept((uint(tfhd,0) and 0x020001L) == 0x020000L)
+            val trun = one(tc,"trun").body
+            accept(trun.size >= 12 && (uint(trun,0) and 1L) == 1L &&
+                uint(trun,8) == fragment.size + data.header)
+        }
+        val updated = taggedMoov(raw,f,fragmented = true)
+        copy(input,out,0L,moov.start,check)
+        out.write(updated)
+        val suffix = moov.start + moov.size
+        copy(input,out,suffix,input.length()-suffix,check)
+    }
+
     private fun mp4(input: RandomAccessFile, out: OutputStream, f: Fields, check: () -> Unit) {
-        data class Top(val kind: String, val start: Long, val size: Long, val toEof: Boolean)
         val top = mutableListOf<Top>()
         var pos = 0L
         while (pos < input.length()) {
@@ -237,15 +313,18 @@ internal object AudioTags {
             // A final size-zero mdat is legal; give it an explicit length before
             // appending the updated movie, without moving any audio bytes.
             valid(n != 0L || (kind == "mdat" && size <= 0xffffffffL), "mp4_top")
-            // Do not relocate fragmented, indexed, or unknown top-level layouts.
-            valid(kind !in setOf("moof","sidx","mfra","styp"), "mp4_fragmented")
-            valid(kind in setOf("ftyp","free","skip","wide","mdat","moov"), "mp4_top")
-            top.add(Top(kind,pos,size,n == 0L))
+            valid(kind !in setOf("mfra","styp"), "mp4_fragmented")
+            valid(kind in setOf("ftyp","free","skip","wide","mdat","moov","moof","sidx"), "mp4_top")
+            top.add(Top(kind,pos,size,n == 0L,header))
             pos += size
         }
-        val moov = top.singleOrNull { it.kind == "moov" } ?: throw Unsupported()
+        val moov = top.singleOrNull { it.kind == "moov" } ?: throw Unsupported(if (top.any { it.kind in setOf("moof","sidx") }) "mp4_fragmented" else "mp4_movie")
         valid(top.any { it.kind == "mdat" } && top.any { it.kind == "ftyp" }, "mp4_movie")
         valid(moov.size <= MAX_TAG, "metadata_limit")
+        if (top.any { it.kind in setOf("moof","sidx") }) {
+            fragmentedMp4(input,out,f,top,moov,check)
+            return
+        }
         input.seek(moov.start)
         val updated = taggedMoov(ByteArray(moov.size.toInt()).also { input.readFully(it) }, f)
         // If moov precedes media, replace its old bytes with an equal-sized free

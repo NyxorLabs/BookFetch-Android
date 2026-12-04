@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.9.3 embedded chapter tag diagnostics
+## Status: 1.0.0-alpha.9.4 fragmented M4A metadata support
+
+Supported single-track fragmented MP4/DASH files with consecutive sidx/moof/mdat and relative sample addressing are tagged by rewriting only the initialization movie and preserving the entire fragment suffix byte-for-byte. Unsupported layouts still retain original audio with diagnostics.
 
 When a chapter cannot be tagged, Downloads shows the affected chapter count, reason category and first affected chapter. Existing warnings from older builds remain generic. Support final size-zero MP4 media boxes by writing their explicit size without changing sample offsets.
 

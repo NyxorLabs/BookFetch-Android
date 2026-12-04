@@ -107,6 +107,43 @@ class AudioTagsTest {
         return output
     }
 
+    /** Synthetic DASH media with the same relative addressing as the source
+     * provider. No copyrighted audio or provider URLs in test fixtures. */
+    @Test fun fragmentedDashRoundTrip() {
+        org.junit.Assume.assumeTrue(runCatching {
+            command("ffmpeg","-version"); command("ffprobe","-version"); true
+        }.getOrDefault(false))
+        val source = File(temp.newFolder(),"01.m4a")
+        val target = File(temp.newFolder(),"01.m4a")
+        command("ffmpeg","-hide_banner","-loglevel","error","-f","lavfi","-i",
+            "sine=frequency=440:duration=1","-c:a","aac","-movflags","+dash+skip_trailer",
+            "-frag_duration","200000",source.absolutePath)
+        var reason = ""
+        val success = AudioTags.write(source,target,fields,onUnsupported = { reason = it }) {}
+        assertTrue("fragmented MP4: " + reason,success)
+        val tags = JSONObject(command("ffprobe","-v","error","-show_entries","format_tags","-of","json",
+            target.absolutePath)).getJSONObject("format").getJSONObject("tags")
+        assertEquals("Глава",tags.getString("title"))
+        assertEquals("Дозоры",tags.getString("album"))
+        assertEquals("Автор",tags.getString("artist"))
+        assertEquals("2/3",tags.getString("track"))
+        fun hash(file: File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0",
+            "-f","hash","-hash","sha256","-")
+        assertEquals(hash(source),hash(target))
+        fun suffix(file: File): ByteArray {
+            val b = file.readBytes()
+            var pos = 0
+            while (pos + 8 <= b.size) {
+                val n = ByteBuffer.wrap(b,pos,4).int
+                if (String(b,pos+4,4,Charsets.ISO_8859_1) == "sidx") return b.copyOfRange(pos,b.size)
+                require(n >= 8 && n <= b.size-pos)
+                pos += n
+            }
+            error("missing sidx")
+        }
+        assertArrayEquals(suffix(source),suffix(target))
+    }
+
     /** Generate short genuine audio on CI; compare decoded samples and reader tags. */
     @Test fun realMp3AndM4aRoundTrip() {
         org.junit.Assume.assumeTrue(runCatching {
