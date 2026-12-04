@@ -137,8 +137,9 @@ internal object EpubMetadata {
         }
     }
 
-    // Only the package metadata changes. All existing images, cover declarations,
+    // Only the package metadata changes. All existing image payloads,
     // rights, identifiers, chapters and other ZIP resources remain intact.
+    // Missing compatible cover declarations may be added.
     fun prepare(file: File, details: EpubDetails, sourceUrl: String, fallbackTitle: String,
         check: () -> Unit = {}): PreparedBook {
         EpubArchive.validate(file, check)
@@ -158,6 +159,7 @@ internal object EpubMetadata {
                     children(pkg, OPF, "manifest").isEmpty()) throw EpubFailure("epub_package")
                 val md = children(pkg, OPF, "metadata").firstOrNull() ?: throw EpubFailure("epub_package")
                 update(md, details, sourceUrl)
+                EpubCover.normalize(zip, path, pkg, md)
                 val title = clean(children(md, DC, "title").firstOrNull()?.textContent).ifBlank { fallbackTitle }
                 val authors = children(md, DC, "creator").map { clean(it.textContent) }.filter { it.isNotBlank() }.distinct()
                 stem = fileStem(title, authors)

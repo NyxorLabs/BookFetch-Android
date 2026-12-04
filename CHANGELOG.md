@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.6.6 (development)
+## 1.0.0-alpha.6.7 (development)
+- Normalize compatible embedded raster cover declarations for EPUB 2/3, discover a single embedded illustration from a simple image-only first XHTML page, preserve ambiguous declarations.
+- Check local archive references, image signatures and size bounds. No remote image fetch, image conversion or chapter changes. Add synthetic cover tests.
+
+## 1.0.0-alpha.6.6 (CI passed; device acceptance pending)
 - Show per-book enqueue feedback and live queue status, progress and errors directly in search; provide navigation to Downloads.
 - Rename removal action to Delete; add confirmation with an unchecked Delete file(s) option, available only for completed jobs with an output reference.
 - Delete only the stored output URI or validated legacy path; preserve the record if file deletion fails. Add state eligibility test.
