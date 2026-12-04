@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.5 (development)
+## 1.0.0-alpha.5.1 (development)
+- Make entire theme and language settings rows selectable, including labels and empty space.
+- Share a single accessible radio target per row, with a minimum 48 dp touch height.
+
+## 1.0.0-alpha.5 (CI passed; device acceptance pending)
 - Experimental EPUB export path with explicit export grant and same-origin file URL; unconfirmed live contract, no download on reading access alone.
 - Single foreground transfer, bounded archive validation and SAF storage, cancellation and three unit tests.
 

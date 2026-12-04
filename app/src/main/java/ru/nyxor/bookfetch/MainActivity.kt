@@ -9,6 +9,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +19,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -112,21 +116,27 @@ private fun SettingsScreen(repository: SettingsRepository, settings: AppSettings
     }
     Text(stringResource(R.string.appearance), style = MaterialTheme.typography.titleMedium)
     val themes = listOf(AppTheme.SYSTEM to R.string.system_default, AppTheme.LIGHT to R.string.light, AppTheme.DARK to R.string.dark)
-    themes.forEach { (theme, label) ->
-        Row {
-            RadioButton(selected = settings.theme == theme, enabled = !busy, onClick = { save { repository.setTheme(theme) } })
-            Text(stringResource(label), modifier = Modifier.padding(top = 12.dp))
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        themes.forEach { (theme, label) ->
+            SettingsRadioRow(
+                label = stringResource(label),
+                selected = settings.theme == theme,
+                enabled = !busy,
+                onClick = { save { repository.setTheme(theme) } }
+            )
         }
     }
     HorizontalDivider()
     Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
     val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-    listOf("" to R.string.system_default, "ru" to R.string.russian, "en" to R.string.english).forEach { (tag, label) ->
-        Row {
-            RadioButton(selected = current == tag, enabled = !busy, onClick = {
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
-            })
-            Text(stringResource(label), modifier = Modifier.padding(top = 12.dp))
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        listOf("" to R.string.system_default, "ru" to R.string.russian, "en" to R.string.english).forEach { (tag, label) ->
+            SettingsRadioRow(
+                label = stringResource(label),
+                selected = current == tag,
+                enabled = !busy,
+                onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag)) }
+            )
         }
     }
     HorizontalDivider()
@@ -149,4 +159,34 @@ private fun SettingsScreen(repository: SettingsRepository, settings: AppSettings
     HorizontalDivider()
     Text(stringResource(R.string.settings_empty))
     Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
+}
+
+/** One accessible radio target for the entire row, including its label and empty space. */
+@Composable
+private fun SettingsRadioRow(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
+        )
+    }
 }
