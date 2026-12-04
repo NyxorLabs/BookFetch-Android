@@ -10,8 +10,8 @@ internal data class AudioChapter(val number: Int, val title: String, val url: Ht
 internal object AudioExport {
     const val API_HOST = "api.bookmate.yandex.net"
     const val MAX_CHAPTERS = 500
-    const val MAX_CHAPTER_BYTES = 128L * 1024 * 1024
-    const val MAX_SOURCE_BYTES = 1024L * 1024 * 1024
+    const val MAX_CHAPTER_BYTES = 512L * 1024 * 1024
+    const val MAX_SOURCE_BYTES = 4L * 1024 * 1024 * 1024
 
     fun checkAccess(obj: JSONObject) {
         if (obj.opt("drm") == true || obj.opt("encrypted") == true) throw EpubFailure("protected")
@@ -29,8 +29,8 @@ internal object AudioExport {
         return book
     }
 
-    private fun chapter(number: Int, title: String, link: Any?): AudioChapter {
-        val raw = link as? String ?: throw EpubFailure("audio_export_unavailable")
+    private fun chapter(number: Int, title: String, link: Any?, offline: Boolean = false): AudioChapter? {
+        val raw = (link as? String)?.takeIf { it.isNotBlank() } ?: return null
         if (raw.length !in 1..8192 || raw.any { it.code <= 32 || it.code >= 127 || it == '\\' })
             throw EpubFailure("audio_origin")
         val url = raw.toHttpUrlOrNull() ?: throw EpubFailure("audio_origin")
@@ -38,11 +38,17 @@ internal object AudioExport {
             url.fragment != null || !raw.startsWith("https://", true) || url.host.endsWith(".") ||
             !url.host.contains('.') || url.host.matches(Regex("[0-9.]+"))) throw EpubFailure("audio_origin")
         val ext = url.encodedPath.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if (ext !in setOf("mp3","m4a")) throw EpubFailure("audio_export_unavailable")
-        return AudioChapter(number, title, url, ext)
+        if (ext in setOf("mp3","m4a")) return AudioChapter(number, title, url, ext)
+        // Compatibility with server BookFetch's provider-specific offline-file
+        // convention. Never apply this to ordinary streaming or export URLs.
+        if (offline && ext == "m3u8") {
+            val file = url.newBuilder().encodedPath(url.encodedPath.dropLast(5) + ".m4a").build()
+            return AudioChapter(number, title, file, "m4a")
+        }
+        return null
     }
 
-    /** Explicit export chapters or explicit per-track download grants only. */
+    /** Authorized export jobs: direct files or the source-provided offline convention. */
     fun chapters(book: JSONObject, playlist: JSONObject? = null): List<AudioChapter> {
         checkAccess(book)
         val export = book.optJSONObject("export")
@@ -56,13 +62,31 @@ internal object AudioExport {
             checkAccess(item)
             val n = item.opt("number")
             if (n !is Int || n !in 0..1000000) throw EpubFailure("audio_incomplete")
-            val source = if (explicit) item else {
-                val download = item.optJSONObject("download") ?: throw EpubFailure("audio_export_unavailable")
-                checkAccess(download)
-                if (download.opt("allowed") != true) throw EpubFailure("audio_export_unavailable")
-                download
+            val title = item.optString("title").take(300)
+            if (explicit) {
+                chapter(n, title, item.opt("url")) ?: throw EpubFailure("audio_export_unavailable")
+            } else {
+                val download = item.optJSONObject("download")
+                download?.let(::checkAccess)
+                val direct = if (download?.opt("allowed") == true) chapter(n, title, download.opt("url")) else null
+                direct ?: run {
+                    val offline = item.optJSONObject("offline") ?: throw EpubFailure("audio_export_unavailable")
+                    checkAccess(offline)
+                    // Source-supplied offline variants, not guessed chapters or
+                    // arbitrary streaming URLs. Explicit denial always stops the job.
+                    var chosen: AudioChapter? = null
+                    for (tier in listOf("max_bit_rate", "min_bit_rate")) {
+                        val variant = offline.optJSONObject(tier) ?: continue
+                        checkAccess(variant)
+                        val candidate = chapter(n, title, variant.opt("url"), offline = true)
+                        if (candidate != null) {
+                            chosen = candidate
+                            break
+                        }
+                    }
+                    chosen ?: throw EpubFailure("audio_export_unavailable")
+                }
             }
-            chapter(n, item.optString("title").take(300), source.opt("url"))
         }.sortedBy { it.number }
         if (result.map { it.number }.distinct().size != result.size ||
             result.zipWithNext().any { (a,b) -> b.number != a.number + 1 })

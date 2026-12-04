@@ -175,7 +175,7 @@
     <string name="audio_transfer">Downloading audio chapters</string>
     <string name="audio_save">Saving audio archive</string>
     <string name="audio_saved">Audio archive saved to the selected folder.</string>
-    <string name="audio_export_unavailable">The source did not provide explicit downloadable MP3/M4A files for this audiobook.</string>
+    <string name="audio_export_unavailable">The source did not provide usable downloadable audio chapter references.</string>
     <string name="audio_origin">Unsupported audio file origin or redirect.</string>
     <string name="audio_incomplete">Incomplete or ambiguous chapter listing.</string>
     <string name="audio_limit">Audio file or chapter limit exceeded.</string>

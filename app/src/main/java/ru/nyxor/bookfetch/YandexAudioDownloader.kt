@@ -6,6 +6,7 @@ import android.media.MediaFormat
 import java.io.File
 import java.io.IOException
 import java.net.Proxy
+import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
@@ -14,18 +15,19 @@ import kotlinx.coroutines.*
 import okhttp3.*
 import org.json.JSONObject
 
-/** Original, explicitly exportable chapter files only. No stream reconstruction or decryption. */
+/** Authorized original chapter files; no stream reconstruction or decryption. */
 internal class YandexAudioDownloader(context: Context, private val account: YandexIdAccount,
     private val storage: DownloadStorage) {
     private val app = context.applicationContext
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
-        .dns { host ->
-            Dns.SYSTEM.lookup(host).filter(AudioExport::publicAddress)
-                .ifEmpty { throw UnknownHostException("Unsupported media origin") }
-        }
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                Dns.SYSTEM.lookup(hostname).filter(AudioExport::publicAddress)
+                    .ifEmpty { throw UnknownHostException("Unsupported media origin") }
+        })
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(10, TimeUnit.MINUTES).build()
+        .callTimeout(30, TimeUnit.MINUTES).build()
 
     private fun request(url: HttpUrl, token: String, json: Boolean): Request = Request.Builder().url(url)
         .header("Accept-Encoding", "identity")

@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.7 (development)
+## 1.0.0-alpha.7.1 (development)
+- Fix Kotlin/OkHttp DNS compilation failure with explicit Dns implementation.
+- Port server-specific offline chapter reference handling for authorized exports: direct links first, then source-provided max/min offline variants, including offline .m3u8 to .m4a convention with unchanged query. No arbitrary streaming conversion, decryption or overriding access denial.
+- Raise source limits to 512 MiB/chapter and 4 GiB/book using Long counters; extend per-call timeout to 30 minutes. Chapter count remains 500. Add synthetic tests; provider behavior and large-file ZIP64 output require device validation.
+
+## 1.0.0-alpha.7 (CI failed; superseded)
 - Experimental audio export adapter for explicitly authorized MP3/M4A chapter links or per-track explicit download grants. No guessed file URLs, streaming reconstruction, decryption or third-party metadata.
 - Validate media via Android MediaExtractor, preserve original chapter bytes in numbered ZIP entries, reuse queue and storage; token only on fixed service host, public IPv4 DNS and no redirects. Bounded 500 chapters, 128 MiB/chapter, 1 GiB source.
 - Audio resume currently restarts; conversion, merging, tags and chapter cache remain pending. Live source export grants and device tests are unverified.

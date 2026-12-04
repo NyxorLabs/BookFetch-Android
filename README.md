@@ -2,7 +2,7 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.7 experimental audio export
+## Status: 1.0.0-alpha.7.1 audio export compatibility
 
 Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret or verified authenticated Books API access. Alpha.4 adds experimental anonymous catalog metadata search, cover images, pagination and links to the official website. No token is sent to the catalog. Alpha.5 adds an experimental foreground EPUB export pipeline: requires explicit job export confirmation, checks authenticated metadata and the fixed service archive endpoint, validates archive structure and CRCs, rejects protected archives and saves to the chosen SAF folder. The Android registered client's access has not been verified against the live Books API; ordinary reading access is not an export grant. No background queue yet. Initial icon is temporary. License must be finalized before public distribution.
 
@@ -32,7 +32,7 @@ For standard unprotected EPUBs only, a missing MIME marker or a marker padded wi
 
 ## Audio export
 
-Experimental: explicitly authorized direct MP3/M4A chapters only, packaged without transcoding into a numbered ZIP archive. No guessed URLs or conversion of streaming references. Source metadata and direct download grants are rechecked; protected content is rejected. MediaExtractor checks readable audio samples and recognized protection. Remote media requests use public IPv4 DNS and no redirects, with credentials restricted to the service origin. Limits: 500 chapters, 128 MiB per chapter, 1 GiB total source. Audio pause/resume restarts from the beginning in this version. Source support for explicit export links and live audio behavior remain unverified. Audio metadata tags, cover embedding and format conversion are planned.
+Experimental: authorized direct MP3/M4A chapters or provider-supplied offline variants, packaged without transcoding into a numbered ZIP archive. The source-specific offline-file convention matches server BookFetch, preserving query parameters; ordinary streaming URLs are not converted. Explicit provider denials and protected content are rejected. User must have permission to export the content. MediaExtractor checks readable audio samples and recognized protection. Remote media requests use public IPv4 DNS and no redirects, with credentials restricted to the service origin. Limits: 500 chapters, 512 MiB per chapter, 4 GiB total source. Audio pause/resume restarts from the beginning in this version. Live provider acceptance, offline reference compatibility and large ZIP output remain unverified. A ZIP archive may exceed 4 GiB after packaging; free storage and destination filesystem support are required. Audio metadata tags, cover embedding and format conversion are planned.
 
 ## Storage
 

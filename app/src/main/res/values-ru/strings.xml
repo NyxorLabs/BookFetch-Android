@@ -175,7 +175,7 @@
     <string name="audio_transfer">Загрузка аудиоглав</string>
     <string name="audio_save">Сохранение аудиоархива</string>
     <string name="audio_saved">Аудиоархив сохранён в выбранную папку.</string>
-    <string name="audio_export_unavailable">Источник не предоставил явно разрешённые для скачивания файлы MP3/M4A этой аудиокниги.</string>
+    <string name="audio_export_unavailable">Источник не предоставил доступных ссылок для скачивания аудиоглав.</string>
     <string name="audio_origin">Неподдерживаемый адрес аудиофайла или перенаправление.</string>
     <string name="audio_incomplete">Неполный или неоднозначный список глав.</string>
     <string name="audio_limit">Превышено ограничение размера аудио или количества глав.</string>
