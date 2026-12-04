@@ -54,7 +54,7 @@
     <string name="kind_series">Серия</string>
     <string name="open_source">Открыть в Яндекс Книгах</string>
     <string name="epub_download">Скачать EPUB</string>
-    <string name="epub_confirm">Скачивайте книгу только при наличии права на экспорт. Не закрывайте этот экран. Поддерживаются только явно разрешённые незашифрованные файлы.</string>
+    <string name="epub_confirm">Добавляйте книгу в очередь только при наличии права на экспорт. Поддерживаются только явно разрешённые незашифрованные файлы.</string>
     <string name="epub_metadata">Проверка возможности экспорта</string>
     <string name="epub_transfer">Загрузка EPUB</string>
     <string name="epub_validate">Проверка архива EPUB</string>
@@ -100,4 +100,19 @@
     <string name="catalog_export_token_stored">Прежний отдельный токен сохранён локально. Доступ к экспорту не подтверждён.</string>
     <string name="catalog_export_token_expired">Срок действия прежнего отдельного токена истёк.</string>
     <string name="catalog_export_token_empty">Отдельный токен для экспорта книг отсутствует.</string>
+    <string name="queue_add">Добавить в загрузки</string>
+    <string name="queue_added">Добавлено в раздел «Загрузки».</string>
+    <string name="queue_duplicate">Эта книга уже есть в разделе «Загрузки». Управляйте существующим заданием там.</string>
+    <string name="queue_error">Не удалось обновить очередь загрузок.</string>
+    <string name="queue_process_note">Одна загрузка за раз, пока процесс приложения работает. После прерывания повтор начинается с начала. Гарантированная фоновая работа пока не реализована.</string>
+    <string name="queue_start">Запустить очередь</string>
+    <string name="queue_empty">Загрузок пока нет.</string>
+    <string name="queue_queued">В очереди</string>
+    <string name="queue_cancelling">Отмена…</string>
+    <string name="queue_failed">Ошибка загрузки</string>
+    <string name="queue_interrupted">Загрузка прервана. Повтор начнётся с начала.</string>
+    <string name="queue_bytes">%1$d байт</string>
+    <string name="queue_bytes_total">%1$d / %2$d байт</string>
+    <string name="queue_retry">Скачать сначала</string>
+    <string name="queue_remove">Удалить запись (файл оставить)</string>
 </resources>

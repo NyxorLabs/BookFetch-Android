@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.0.0-alpha.5.3 (development)
+## 1.0.0-alpha.6 (development)
+- Persistent single-transfer application-process download queue with provider-specific handlers, duplicate detection, cancel, retry from start and record-only removal.
+- Move EPUB request/progress into Downloads; preserve jobs on restart, mark interrupted running jobs, require explicit restart for pending jobs after process death.
+- Room v1→v2 migration adds stage/error/output URI without destructive reset. No credential schema change.
+- Three queue state tests. No foreground service or byte-range resume yet; live authorized Yandex export remains unverified.
+
+## 1.0.0-alpha.5.3 (CI passed; owner acceptance 8/8)
+- Owner confirmed all eight catalog/source settings checks on Android.
 - Move Yandex ID authorization to Catalogs → Yandex Books → Source settings; whole card opens settings and Android back returns to catalog list.
 - Separate built-in and custom catalog sections; OPDS management remains planned.
 - Add on-demand anonymous catalog connectivity probe, distinct account and legacy export credential status, and explicit unverified export access.

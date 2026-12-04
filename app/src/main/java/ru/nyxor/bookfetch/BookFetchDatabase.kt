@@ -1,6 +1,8 @@
 package ru.nyxor.bookfetch
 
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "catalogs")
@@ -21,7 +23,10 @@ data class DownloadJobEntity(
     val state: String = "QUEUED",
     val bytesDownloaded: Long = 0,
     val totalBytes: Long? = null,
-    val createdAt: Long
+    val createdAt: Long,
+    val stage: String? = null,
+    val errorCode: String? = null,
+    val outputUri: String? = null
 )
 
 @Dao
@@ -36,12 +41,29 @@ interface CatalogDao {
 interface DownloadDao {
     @Query("SELECT * FROM download_jobs ORDER BY createdAt DESC") fun observeAll(): Flow<List<DownloadJobEntity>>
     @Query("SELECT COUNT(*) FROM download_jobs") fun observeCount(): Flow<Int>
+    @Query("SELECT * FROM download_jobs WHERE id = :id LIMIT 1") suspend fun find(id: String): DownloadJobEntity?
+    @Query("SELECT * FROM download_jobs WHERE providerId = :providerId AND bookId = :bookId ORDER BY createdAt DESC LIMIT 1")
+    suspend fun findBook(providerId: String, bookId: String): DownloadJobEntity?
+    @Query("SELECT * FROM download_jobs WHERE state = 'QUEUED' ORDER BY createdAt ASC, id ASC LIMIT 1")
+    suspend fun nextQueued(): DownloadJobEntity?
+    @Query("UPDATE download_jobs SET state = 'INTERRUPTED', stage = NULL, errorCode = NULL WHERE state IN ('RUNNING', 'CANCELLING')")
+    suspend fun recoverInterrupted()
     @Upsert suspend fun upsert(job: DownloadJobEntity)
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 1, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 2, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN stage TEXT")
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN errorCode TEXT")
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN outputUri TEXT")
+            }
+        }
+    }
 }

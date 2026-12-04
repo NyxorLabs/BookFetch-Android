@@ -54,7 +54,7 @@
     <string name="kind_series">Series</string>
     <string name="open_source">Open in Yandex Books</string>
     <string name="epub_download">Download EPUB</string>
-    <string name="epub_confirm">Download only if you have permission to export this book. Keep this screen open. Only explicitly permitted unencrypted files are supported.</string>
+    <string name="epub_confirm">Add this book to the queue only if you have permission to export it. Only explicitly permitted unencrypted files are supported.</string>
     <string name="epub_metadata">Checking export availability</string>
     <string name="epub_transfer">Downloading EPUB</string>
     <string name="epub_validate">Checking EPUB archive</string>
@@ -100,4 +100,19 @@
     <string name="catalog_export_token_stored">Previous separate token is stored locally. Export access is not verified.</string>
     <string name="catalog_export_token_expired">Previous separate token has expired.</string>
     <string name="catalog_export_token_empty">No separate book export token.</string>
+    <string name="queue_add">Add to downloads</string>
+    <string name="queue_added">Added to Downloads.</string>
+    <string name="queue_duplicate">This book is already in Downloads. Manage the existing job there.</string>
+    <string name="queue_error">Could not update the download queue.</string>
+    <string name="queue_process_note">One transfer at a time while the app process is alive. After an interruption, retry starts from the beginning. Background execution is not guaranteed yet.</string>
+    <string name="queue_start">Start queued downloads</string>
+    <string name="queue_empty">No downloads yet.</string>
+    <string name="queue_queued">Queued</string>
+    <string name="queue_cancelling">Canceling…</string>
+    <string name="queue_failed">Download failed</string>
+    <string name="queue_interrupted">Interrupted. Retry starts from the beginning.</string>
+    <string name="queue_bytes">%1$d bytes</string>
+    <string name="queue_bytes_total">%1$d / %2$d bytes</string>
+    <string name="queue_retry">Download from the beginning</string>
+    <string name="queue_remove">Remove record (keep file)</string>
 </resources>

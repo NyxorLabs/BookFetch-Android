@@ -15,12 +15,10 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import ru.nyxor.bookfetch.provider.*
 
 @Composable
-fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, downloader: YandexEpubDownloader, folder: String?) {
+fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -33,26 +31,19 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, downloa
     var job by remember { mutableStateOf<Job?>(null) }
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
-    var downloadJob by remember { mutableStateOf<Job?>(null) }
-    var downloadBusy by remember { mutableStateOf(false) }
-    var downloadProgress by remember { mutableStateOf<EpubProgress?>(null) }
-    var downloadStatus by remember { mutableStateOf<String?>(null) }
+    var enqueueBusy by remember { mutableStateOf(false) }
+    var enqueueStatus by remember { mutableStateOf<Int?>(null) }
 
     fun startDownload(book: BookReference) {
-        if (downloadBusy) return
-        downloadBusy = true
-        downloadProgress = null
-        downloadStatus = null
-        downloadJob = scope.launch {
+        if (enqueueBusy) return
+        enqueueBusy = true
+        enqueueStatus = null
+        scope.launch {
             try {
-                downloader.download(book, folder) { value ->
-                    withContext(Dispatchers.Main) { downloadProgress = value }
-                }
-                downloadStatus = "saved"
-            } catch (e: CancellationException) { downloadStatus = "canceled"; throw e }
-            catch (e: EpubFailure) { downloadStatus = e.code }
-            catch (_: Exception) { downloadStatus = "invalid" }
-            finally { downloadBusy = false; downloadProgress = null }
+                enqueueStatus = if (queue.enqueue(book)) R.string.queue_added else R.string.queue_duplicate
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { enqueueStatus = R.string.queue_error }
+            finally { enqueueBusy = false }
         }
     }
 
@@ -79,43 +70,14 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, downloa
     Text(stringResource(R.string.yandex_search_note))
     pending?.let { book ->
         AlertDialog(onDismissRequest = { pending = null },
-            title = { Text(stringResource(R.string.epub_download)) },
+            title = { Text(stringResource(R.string.queue_add)) },
             text = { Text(stringResource(R.string.epub_confirm)) },
             confirmButton = { TextButton(onClick = { pending = null; startDownload(book) }) {
                 Text(stringResource(R.string.epub_download))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
     }
-    if (downloadBusy) {
-        val p = downloadProgress
-        Text(stringResource(when(p?.stage) {
-            "download" -> R.string.epub_transfer
-            "validate" -> R.string.epub_validate
-            "save" -> R.string.epub_save
-            else -> R.string.epub_metadata
-        }))
-        val total = p?.total
-        if (p != null && total != null && total > 0) {
-            LinearProgressIndicator(progress = { (p.bytes.toFloat() / total).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth())
-        } else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        OutlinedButton(onClick = { downloadJob?.cancel() }) { Text(stringResource(R.string.yandex_cancel)) }
-    }
-    downloadStatus?.let { code ->
-        Text(stringResource(when(code) {
-            "saved" -> R.string.epub_saved
-            "canceled" -> R.string.epub_canceled
-            "folder" -> R.string.epub_folder
-            "auth" -> R.string.epub_auth
-            "denied" -> R.string.epub_denied
-            "unavailable" -> R.string.epub_unavailable
-            "protected" -> R.string.epub_protected
-            "rate" -> R.string.search_rate
-            "network" -> R.string.search_network
-            else -> R.string.epub_invalid
-        }), color = if (code == "saved" || code == "canceled") MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.error)
-    }
+    enqueueStatus?.let { Text(stringResource(it)) }
     OutlinedTextField(value = query, onValueChange = { query = it.take(200) },
         label = { Text(stringResource(R.string.search_hint)) }, modifier = Modifier.fillMaxWidth(),
         singleLine = true, enabled = !busy)
@@ -151,7 +113,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, downloa
                             else -> R.string.kind_series
                         }))
                         if (book.kind == "TextBook") {
-                            Button(enabled = !downloadBusy, onClick = { pending = book }) {
+                            Button(enabled = !enqueueBusy, onClick = { pending = book }) {
                                 Text(stringResource(R.string.epub_download))
                             }
                         }

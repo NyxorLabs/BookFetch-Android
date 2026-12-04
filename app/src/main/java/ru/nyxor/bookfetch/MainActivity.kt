@@ -76,7 +76,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYan
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
     val page = Page.valueOf(selected)
     val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
-    val downloadCount by remember(app) { app.database.downloads().observeCount() }.collectAsStateWithLifecycle(0)
+    val queue = remember(app) { app.downloadQueue }
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
         bottomBar = {
@@ -93,14 +93,15 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYan
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
             if (page == Page.SEARCH) {
-                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, app.epubDownloader, settings.folderUri)
+                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue)
             }
             if (page == Page.SETTINGS) {
                 SettingsScreen(app.settings, settings)
             } else if (page == Page.CATALOGS) {
                 CatalogsScreen(app, catalogCount, onYandexLogin)
+            } else if (page == Page.DOWNLOADS) {
+                DownloadsScreen(queue)
             } else if (page != Page.SEARCH) Text(stringResource(page.message))
-            if (page == Page.DOWNLOADS) Text(stringResource(R.string.saved_jobs, downloadCount))
         }
     }
 }
