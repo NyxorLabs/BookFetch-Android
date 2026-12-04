@@ -3,6 +3,7 @@ package ru.nyxor.bookfetch
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.nyxor.bookfetch.provider.BookReference
@@ -39,12 +40,13 @@ internal object QueueStates {
 class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<String, DownloadHandler>,
     private val deleteOutput: suspend (String, Long) -> Unit,
     private val clearPartial: suspend (String) -> Unit,
-    private val readPartial: suspend (String) -> Pair<Long, Long?>) {
+    private val readPartial: suspend (String) -> Pair<Long, Long?>,
+    private val parallelism: Flow<Int> = flowOf(1)) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val initialized = scope.async { dao.recoverInterrupted() }
     private data class Active(val id: String, val transfer: Deferred<SavedEpub>)
-    private var active: Active? = null
+    private val active = linkedMapOf<String, Active>()
     private val _engineError = MutableStateFlow(false)
     val engineError = _engineError.asStateFlow()
     val jobs = dao.observeAll()
@@ -67,11 +69,12 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         } finally {
             withContext(NonCancellable + Dispatchers.IO) {
                 mutex.withLock {
-                    val running = active
-                    active = null
-                    if (running != null) {
-                        val row = dao.find(running.id)
-                        if (row != null && row.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING)) {
+                    val interrupted = active.values.toList()
+                    active.clear()
+                    for (running in interrupted) {
+                        try {
+                            val row = dao.find(running.id) ?: continue
+                            if (row.state !in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING)) continue
                             val state = when (row.state) {
                                 QueueStates.PAUSING -> QueueStates.PAUSED
                                 QueueStates.CANCELLING -> QueueStates.CANCELED
@@ -81,7 +84,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                             val (bytes, total) = readPartial(row.id)
                             dao.upsert(row.copy(state = state, stage = null, errorCode = null,
                                 bytesDownloaded = bytes, totalBytes = total))
-                        }
+                        } catch (_: Exception) { _engineError.value = true }
                     }
                 }
             }
@@ -124,7 +127,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null,
                     bytesDownloaded = bytes, totalBytes = total))
             } else {
-                val running = active?.takeIf { it.id == id } ?: return@withLock
+                val running = active[id] ?: return@withLock
                 dao.upsert(row.copy(state = QueueStates.PAUSING))
                 running.transfer.cancel()
             }
@@ -151,7 +154,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 clearPartial(id)
                 dao.upsert(row.copy(state = QueueStates.CANCELED, stage = null, bytesDownloaded = 0, totalBytes = null))
             } else {
-                val running = active?.takeIf { it.id == id } ?: return@withLock
+                val running = active[id] ?: return@withLock
                 dao.upsert(row.copy(state = QueueStates.CANCELLING))
                 running.transfer.cancel()
             }
@@ -177,66 +180,98 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     private suspend fun drain() = supervisorScope {
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val item = mutex.withLock {
-                val row = dao.nextQueued() ?: return@withLock null
-                val running = row.copy(state = QueueStates.RUNNING, stage = "metadata",
-                    bytesDownloaded = 0, totalBytes = null, errorCode = null, outputUri = null)
-                val transfer = async(start = CoroutineStart.LAZY) {
-                    val handler = handlers[running.providerId] ?: throw EpubFailure("unavailable")
-                    handler.run(running) { progress ->
-                        currentCoroutineContext().ensureActive()
-                        mutex.withLock {
-                            currentCoroutineContext().ensureActive()
-                            val latest = requireNotNull(dao.find(running.id))
-                            if (latest.state != QueueStates.RUNNING) throw CancellationException()
-                            dao.upsert(latest.copy(stage = progress.stage,
-                                bytesDownloaded = progress.bytes,
-                                totalBytes = progress.total ?: latest.totalBytes))
-                        }
-                    }
-                }
-                Active(running.id, transfer).also {
-                    active = it
-                    dao.upsert(running)
-                    transfer.start()
-                }
-            } ?: return@supervisorScope
-            var saved: SavedEpub? = null
-            var error: String? = null
-            var cancelled = false
-            try {
-                saved = item.transfer.await()
-            } catch (e: CancellationException) {
-                currentCoroutineContext().ensureActive()
-                cancelled = true
-            } catch (e: EpubFailure) {
-                error = e.code
-            } catch (_: Exception) {
-                error = "invalid"
+        val wake = Channel<Unit>(Channel.CONFLATED)
+        val limit = MutableStateFlow(normalizeParallelism(parallelism.first()))
+        val watcher = launch {
+            parallelism.collect {
+                limit.value = normalizeParallelism(it)
+                wake.trySend(Unit)
             }
-            withContext(NonCancellable + Dispatchers.IO) { mutex.withLock {
-                try {
-                    val row = requireNotNull(dao.find(item.id))
-                    val output = saved
-                    if (output != null || row.state == QueueStates.CANCELLING ||
-                        (row.state != QueueStates.PAUSING && !cancelled)) clearPartial(row.id)
-                    val (bytes, total) = if (row.state == QueueStates.PAUSING) readPartial(row.id) else 0L to null
-                    dao.upsert(when {
-                        output != null -> row.copy(state = QueueStates.COMPLETED, stage = null,
-                            bytesDownloaded = output.bytes, totalBytes = output.bytes,
-                            outputUri = output.uri, errorCode = null)
-                        row.state == QueueStates.PAUSING ->
-                            row.copy(state = QueueStates.PAUSED, stage = null, errorCode = null, bytesDownloaded = bytes, totalBytes = total)
-                        cancelled || row.state == QueueStates.CANCELLING ->
-                            row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null, bytesDownloaded = 0, totalBytes = null)
-                        else -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid")
-                    })
-                } finally {
-                    active = null
+        }
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val finished = mutex.withLock { active.values.filter { it.transfer.isCompleted } }
+                for (item in finished) finish(item)
+                // Claim jobs FIFO while capacity is available. Reducing the limit
+                // never cancels work already running.
+                val idle = mutex.withLock {
+                    while (active.size < limit.value) {
+                        val row = dao.nextQueued() ?: break
+                        val running = row.copy(state = QueueStates.RUNNING, stage = "metadata",
+                            bytesDownloaded = row.bytesDownloaded, totalBytes = row.totalBytes,
+                            errorCode = null, outputUri = null)
+                        val transfer = async(start = CoroutineStart.LAZY) {
+                            val handler = handlers[running.providerId] ?: throw EpubFailure("unavailable")
+                            handler.run(running) { progress ->
+                                currentCoroutineContext().ensureActive()
+                                mutex.withLock {
+                                    currentCoroutineContext().ensureActive()
+                                    val latest = requireNotNull(dao.find(running.id))
+                                    if (latest.state != QueueStates.RUNNING) throw CancellationException()
+                                    dao.upsert(latest.copy(stage = progress.stage,
+                                        bytesDownloaded = progress.bytes,
+                                        totalBytes = if (progress.stage == "download") progress.total
+                                            else progress.total ?: latest.totalBytes))
+                                }
+                            }
+                        }
+                        active[running.id] = Active(running.id, transfer)
+                        transfer.invokeOnCompletion { wake.trySend(Unit) }
+                        dao.upsert(running)
+                        transfer.start()
+                    }
+                    active.isEmpty()
                 }
-            } }
+                if (idle) break
+                wake.receive()
+            }
+        } finally {
+            watcher.cancel()
+            // Includes lazy transfers whose database claim failed before start.
+            withContext(NonCancellable) { mutex.withLock { active.values.forEach { it.transfer.cancel() } } }
+            wake.close()
+        }
+    }
+
+    private suspend fun finish(item: Active) {
+        var saved: SavedEpub? = null
+        var error: String? = null
+        var cancelled = false
+        try {
+            saved = item.transfer.await()
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            cancelled = true
+        } catch (e: EpubFailure) {
+            error = e.code
+        } catch (_: Exception) {
+            error = "invalid"
+        }
+        withContext(NonCancellable + Dispatchers.IO) {
+            mutex.withLock {
+                val row = requireNotNull(dao.find(item.id))
+                val output = saved
+                if (output != null || row.state == QueueStates.CANCELLING ||
+                    (row.state != QueueStates.PAUSING && !cancelled)) clearPartial(row.id)
+                val (bytes, total) = if (row.state == QueueStates.PAUSING) readPartial(row.id) else 0L to null
+                dao.upsert(when {
+                    output != null -> row.copy(state = QueueStates.COMPLETED, stage = null,
+                        bytesDownloaded = output.bytes, totalBytes = output.bytes,
+                        outputUri = output.uri, errorCode = null)
+                    row.state == QueueStates.PAUSING ->
+                        row.copy(state = QueueStates.PAUSED, stage = null, errorCode = null,
+                            bytesDownloaded = bytes, totalBytes = total)
+                    cancelled || row.state == QueueStates.CANCELLING ->
+                        row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null,
+                            bytesDownloaded = 0, totalBytes = null)
+                    else -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid")
+                })
+                active.remove(item.id)
+            }
         }
     }
 }
+
+internal const val MAX_PARALLEL_DOWNLOADS = 4
+internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARALLEL_DOWNLOADS)

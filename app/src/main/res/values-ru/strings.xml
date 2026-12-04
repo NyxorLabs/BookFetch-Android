@@ -104,7 +104,7 @@
     <string name="queue_added">Добавлено в раздел «Загрузки».</string>
     <string name="queue_duplicate">Эта книга уже есть в разделе «Загрузки». Управляйте существующим заданием там.</string>
     <string name="queue_error">Не удалось обновить очередь загрузок.</string>
-    <string name="queue_process_note">Одна загрузка за раз. Пауза и продолжение доступны при получении файла; докачка зависит от источника и сохранённых данных. Если это невозможно, загрузка начнётся сначала.</string>
+    <string name="queue_process_note">Загрузки выполняются в пределах заданного лимита. Докачка зависит от источника и сохранённых данных; иначе загрузка начнётся сначала.</string>
     <string name="queue_start">Запустить очередь</string>
     <string name="queue_empty">Загрузок пока нет.</string>
     <string name="queue_queued">В очереди</string>
@@ -166,4 +166,8 @@
     <string name="queue_resume">Продолжить</string>
     <string name="queue_pausing">Приостановка…</string>
     <string name="queue_paused">На паузе</string>
+    <string name="parallel_downloads">Одновременные загрузки</string>
+    <string name="parallel_downloads_note">От 1 до 4 активных заданий. При уменьшении лимита текущие загрузки завершатся.</string>
+    <string name="queue_counts">Активных: %1$d · В очереди: %2$d</string>
+    <string name="download_notification_multiple">Загрузка книг: %1$d</string>
 </resources>

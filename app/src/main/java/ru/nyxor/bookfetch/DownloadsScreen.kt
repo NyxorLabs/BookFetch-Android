@@ -98,6 +98,9 @@ fun DownloadsScreen(queue: DownloadQueue) {
             } })
     }
     if (deleteError) Text(stringResource(R.string.queue_delete_failed), color = MaterialTheme.colorScheme.error)
+    val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
+    val queuedCount = jobs.count { it.state == QueueStates.QUEUED }
+    Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
     if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
         Text(stringResource(R.string.download_notifications_note), style = MaterialTheme.typography.bodySmall)

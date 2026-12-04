@@ -175,6 +175,20 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
         }
     }
     HorizontalDivider()
+    Text(stringResource(R.string.parallel_downloads), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.parallel_downloads_note), style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(enabled = !busy && settings.parallelDownloads > 1, onClick = {
+            save { repository.setParallelDownloads(settings.parallelDownloads - 1) }
+        }) { Text("−") }
+        Text(settings.parallelDownloads.toString(), style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        OutlinedButton(enabled = !busy && settings.parallelDownloads < MAX_PARALLEL_DOWNLOADS, onClick = {
+            save { repository.setParallelDownloads(settings.parallelDownloads + 1) }
+        }) { Text("+") }
+    }
+    HorizontalDivider()
     Text(stringResource(R.string.download_folder), style = MaterialTheme.typography.titleMedium)
     val folder = settings.folderUri
     var folderLabel by remember(folder) { mutableStateOf(folder.orEmpty()) }

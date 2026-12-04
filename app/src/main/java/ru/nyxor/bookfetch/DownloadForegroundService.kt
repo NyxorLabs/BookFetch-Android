@@ -34,7 +34,7 @@ class DownloadForegroundService : Service() {
         try {
             notifications.createNotificationChannel(NotificationChannel(CHANNEL_ID,
                 getString(R.string.download_notification_channel), NotificationManager.IMPORTANCE_LOW))
-            val initial = notification(null, 0)
+            val initial = notification(emptyList(), 0)
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
@@ -59,9 +59,9 @@ class DownloadForegroundService : Service() {
                 var lastUpdate = 0L
                 var lastKey = ""
                 queue.jobs.collect { jobs ->
-                    val active = jobs.firstOrNull { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
+                    val active = jobs.filter { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
                     val pending = jobs.count { it.state == QueueStates.QUEUED }
-                    val key = active?.let { it.id + ":" + it.state + ":" + it.stage } ?: ""
+                    val key = active.joinToString("|") { it.id + ":" + it.state + ":" + it.stage } + ":" + pending
                     val now = SystemClock.elapsedRealtime()
                     if (key != lastKey || now - lastUpdate >= 1000) {
                         // Permission is optional for the service itself. Android can
@@ -98,7 +98,8 @@ class DownloadForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(job: DownloadJobEntity?, pending: Int): Notification {
+    private fun notification(active: List<DownloadJobEntity>, pending: Int): Notification {
+        val job = active.singleOrNull()
         val open = PendingIntent.getActivity(this, 0,
             Intent(this, MainActivity::class.java).apply {
                 putExtra(EXTRA_OPEN_DOWNLOADS, true)
@@ -118,15 +119,21 @@ class DownloadForegroundService : Service() {
         }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_download_notification)
-            .setContentTitle(job?.title ?: getString(R.string.download_notification_channel))
-            .setContentText(getString(R.string.download_notification_status, getString(stage), pending))
+            .setContentTitle(when {
+                active.size > 1 -> getString(R.string.download_notification_multiple, active.size)
+                else -> job?.title ?: getString(R.string.download_notification_channel)
+            })
+            .setContentText(if (active.size > 1) getString(R.string.queue_counts, active.size, pending)
+                else getString(R.string.download_notification_status, getString(stage), pending))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setCategory(Notification.CATEGORY_PROGRESS)
         val progress = notificationPercent(job?.bytesDownloaded ?: 0L, job?.totalBytes)
-        if (job?.stage == "download" && progress != null) builder.setProgress(100, progress, false)
+        val combined = aggregateNotificationPercent(active)
+        if (active.size > 1 && combined != null) builder.setProgress(100, combined, false)
+        else if (job?.stage == "download" && progress != null) builder.setProgress(100, progress, false)
         else builder.setProgress(0, 0, true)
         return builder.build()
     }
@@ -173,4 +180,12 @@ class DownloadForegroundService : Service() {
 internal fun notificationPercent(bytes: Long, total: Long?): Int? {
     if (total == null || total <= 0) return null
     return (bytes.coerceIn(0L, total).toDouble() / total.toDouble() * 100).toInt().coerceIn(0, 100)
+}
+
+internal fun aggregateNotificationPercent(jobs: List<DownloadJobEntity>): Int? {
+    if (jobs.isEmpty() || jobs.any { it.stage != "download" || (it.totalBytes ?: 0L) <= 0 }) return null
+    // Double avoids overflowing long counters when summing large jobs.
+    val total = jobs.sumOf { requireNotNull(it.totalBytes).toDouble() }
+    val bytes = jobs.sumOf { it.bytesDownloaded.coerceIn(0L, requireNotNull(it.totalBytes)).toDouble() }
+    return (bytes / total * 100).toInt().coerceIn(0, 100)
 }

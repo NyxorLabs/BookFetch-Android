@@ -104,7 +104,7 @@
     <string name="queue_added">Added to Downloads.</string>
     <string name="queue_duplicate">This book is already in Downloads. Manage the existing job there.</string>
     <string name="queue_error">Could not update the download queue.</string>
-    <string name="queue_process_note">One download at a time. Pause and resume are available for file transfers; continuation depends on the source and retained partial data. If unavailable, download restarts.</string>
+    <string name="queue_process_note">Downloads run up to the configured limit. Resume depends on the source and retained partial data; otherwise the transfer restarts.</string>
     <string name="queue_start">Start queued downloads</string>
     <string name="queue_empty">No downloads yet.</string>
     <string name="queue_queued">Queued</string>
@@ -166,4 +166,8 @@
     <string name="queue_resume">Resume</string>
     <string name="queue_pausing">Pausing…</string>
     <string name="queue_paused">Paused</string>
+    <string name="parallel_downloads">Simultaneous downloads</string>
+    <string name="parallel_downloads_note">Choose 1–4 active jobs. Reducing the limit lets current downloads finish.</string>
+    <string name="queue_counts">Active: %1$d · Queued: %2$d</string>
+    <string name="download_notification_multiple">Downloading books: %1$d</string>
 </resources>

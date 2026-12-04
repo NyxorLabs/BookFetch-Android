@@ -19,7 +19,7 @@ enum class AppTheme {
     }
 }
 
-data class AppSettings(val theme: AppTheme = AppTheme.SYSTEM, val folderUri: String? = null)
+data class AppSettings(val theme: AppTheme = AppTheme.SYSTEM, val folderUri: String? = null, val parallelDownloads: Int = 1)
 private val Context.settingsStore by preferencesDataStore(name = "bookfetch_settings")
 
 class SettingsRepository(context: Context) {
@@ -28,11 +28,14 @@ class SettingsRepository(context: Context) {
     private val folderLock = Mutex()
     private val themeKey = stringPreferencesKey("theme")
     private val folderKey = stringPreferencesKey("folder_uri")
+    private val parallelKey = intPreferencesKey("parallel_downloads")
     private val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     val settings: Flow<AppSettings> = store.data.map {
-        AppSettings(AppTheme.fromStored(it[themeKey]), it[folderKey])
+        AppSettings(AppTheme.fromStored(it[themeKey]), it[folderKey], normalizeParallelism(it[parallelKey] ?: 1))
     }
+
+    suspend fun setParallelDownloads(value: Int) { store.edit { it[parallelKey] = normalizeParallelism(value) } }
 
     suspend fun setTheme(theme: AppTheme) { store.edit { it[themeKey] = theme.name } }
 

@@ -3,6 +3,7 @@ package ru.nyxor.bookfetch
 import android.app.Application
 import androidx.room.Room
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import ru.nyxor.bookfetch.provider.BookReference
 
 class BookFetchApplication : Application() {
@@ -28,7 +29,7 @@ class BookFetchApplication : Application() {
             readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val part = partials.load(id)
                 if (part != null) part.bytes to part.total else { partials.clear(id); 0L to null }
-            } })
+            } }, parallelism = settings.settings.map { it.parallelDownloads })
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")
