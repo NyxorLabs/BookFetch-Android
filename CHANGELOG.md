@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0-alpha.7.8 (development)
+## 1.0.0-alpha.7.9 (development; locked-screen download diagnostics)
+- Move queue orchestration to IO dispatcher under the existing foreground service and partial wake lock; add sanitized service/individual chapter transition logs. No new wake lock privileges or automatic battery exemption.
+- Show connect, chapter verification/cache commit, and bounded network retry stages, including actual chapter number in notifications. Retry transient chapter network errors up to three times (5/15/30s), preserving validated chapters and conditional range resume. Do not retry explicit denial, invalid media, local cache errors or cancellation.
+- Show system battery-settings shortcut when power management may interfere. Device-specific battery restrictions and the reported locked-screen stall require physical verification; root cause is not established.
+- Add retry tests; no database or output format change.
+
+## 1.0.0-alpha.7.8 (CI passed; device acceptance pending)
 - Select preferred maximum or minimum source audio quality before enqueueing, following server tier priority and fallback. Direct export references retain their supplied format. No transcoding or changes to network URLs or access checks.
 - Persist each job's preference using non-destructive Room migration 5→6. Existing jobs default to maximum preference; pause/resume and restart retain the choice. Show preferred quality in search/download summaries and retry confirmation. Add synthetic tier/fallback/denial tests.
 

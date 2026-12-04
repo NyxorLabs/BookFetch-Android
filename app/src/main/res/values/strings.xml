@@ -192,4 +192,12 @@
     <string name="audio_quality_min">Minimum</string>
     <string name="audio_quality_note">Uses the other available source variant when necessary. Explicit direct exports may offer only one quality. No audio transcoding.</string>
     <string name="audio_quality_preference">Preferred quality: %1$s</string>
+    <string name="audio_connect">Connecting to source</string>
+    <string name="audio_network_retry">Waiting to retry connection</string>
+    <string name="audio_verify">Checking and saving chapter to cache</string>
+    <string name="audio_stage_chapter">%1$s · Chapter %2$d / %3$d</string>
+    <string name="download_battery_note">Android may restrict downloads while the screen is off. If downloads stall, review BookFetch\'s background battery permissions in system settings.</string>
+    <string name="download_low_power_note">Low Power Standby is enabled. Android may restrict network access with the screen off even while a download service is running.</string>
+    <string name="download_battery_settings">Background battery settings</string>
+    <string name="download_battery_open_failed">Could not open system settings. Open BookFetch\'s app information manually.</string>
 </resources>

@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
@@ -54,7 +55,8 @@ class DownloadForegroundService : Service() {
                         setReferenceCounted(false)
                         acquire(6L * 60 * 60 * 1000)
                     }
-            } catch (_: Exception) { /* service can still run without the lock */ }
+            } catch (_: Exception) { Log.w("BookFetchDownloads", "Could not acquire partial wake lock") }
+            Log.i("BookFetchDownloads", "Service started; wake lock held=" + (wakeLock?.isHeld == true))
             observer = scope.launch {
                 var lastUpdate = 0L
                 var lastKey = ""
@@ -78,7 +80,7 @@ class DownloadForegroundService : Service() {
                     // A second explicit start while draining must not lose queued work.
                     while (isActive) {
                         val observed = lastStartId
-                        queue.runUntilIdle()
+                        withContext(Dispatchers.IO) { queue.runUntilIdle() }
                         if (observed == lastStartId) {
                             stopSelfResult(observed)
                             break
@@ -110,6 +112,9 @@ class DownloadForegroundService : Service() {
             QueueStates.PAUSING -> R.string.queue_pausing
             else -> when (job?.stage) {
                 "audio_cache_check" -> R.string.audio_cache_check
+                "audio_connect" -> R.string.audio_connect
+                "audio_network_retry" -> R.string.audio_network_retry
+                "audio_verify" -> R.string.audio_verify
                 "metadata" -> R.string.epub_metadata
                 "download" -> if (job?.bookId?.startsWith("AudioBook:") == true) R.string.audio_transfer else R.string.epub_transfer
                 "validate" -> R.string.epub_validate
@@ -127,6 +132,8 @@ class DownloadForegroundService : Service() {
             .setContentText(if (active.size > 1) getString(R.string.queue_counts, active.size, pending)
                 else getString(R.string.download_notification_status,
                     if (job?.chaptersTotal != null && job.stage == "download") getString(R.string.audio_chapters_progress, job.chaptersDone ?: 0, job.chaptersTotal)
+                    else if (job?.currentChapter != null && job.chaptersTotal != null)
+                        getString(R.string.audio_stage_chapter, getString(stage), job.currentChapter, job.chaptersTotal)
                     else getString(stage), pending))
             .setContentIntent(open)
             .setOngoing(true)
@@ -136,7 +143,7 @@ class DownloadForegroundService : Service() {
         val progress = notificationPercent(job?.bytesDownloaded ?: 0L, job?.totalBytes)
         val combined = aggregateNotificationPercent(active)
         if (active.size > 1 && combined != null) builder.setProgress(100, combined, false)
-        else if (job?.stage == "download" && DownloadPresentation.chapterFraction(job) != null)
+        else if (job != null && job.stage in setOf("download","audio_connect","audio_network_retry","audio_verify") && DownloadPresentation.chapterFraction(job) != null)
             builder.setProgress(100, (requireNotNull(DownloadPresentation.chapterFraction(job)) * 100).toInt(), false)
         else if (job?.stage == "download" && progress != null) builder.setProgress(100, progress, false)
         else builder.setProgress(0, 0, true)
@@ -151,6 +158,7 @@ class DownloadForegroundService : Service() {
     // Android 15+ dataSync limit: stop immediately; structured queue cancellation
     // marks an unfinished running job interrupted and leaves queued jobs intact.
     override fun onTimeout(startId: Int, fgsType: Int) {
+        Log.w("BookFetchDownloads", "Android foreground service time limit reached")
         worker?.cancel()
         observer?.cancel()
         releaseWakeLock()
@@ -159,6 +167,7 @@ class DownloadForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        Log.i("BookFetchDownloads", "Service destroyed")
         scope.cancel()
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)

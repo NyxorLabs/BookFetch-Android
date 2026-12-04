@@ -3,6 +3,7 @@ package ru.nyxor.bookfetch
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.net.Proxy
@@ -45,7 +46,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     404 -> "unavailable"
                     429 -> "rate"
                     in 300..399 -> "audio_origin"
-                    else -> "network"
+                    in 500..599, 408 -> "network"
+                    else -> "audio_invalid"
                 })
                 if (response.code != 416 && !response.header("Content-Encoding","identity").equals("identity", true))
                     throw EpubFailure("audio_invalid")
@@ -129,6 +131,10 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 }
             }.build()
             val accepted = if (part == null) setOf(200) else setOf(200,206,416)
+            progress(EpubProgress("audio_connect", received + (part?.bytes ?: 0L), chaptersDone = completed,
+                chaptersTotal = count, currentChapter = index + 1, chapterBytes = part?.bytes,
+                chapterTotalBytes = part?.total))
+            Log.d("BookFetchAudio", "Connecting chapter " + (index + 1) + "/" + count)
             val finished = execute(req, accepted) { response ->
                 ctx.ensureActive()
                 if (response.code == 416) return@execute false
@@ -230,11 +236,25 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 for (index in ordered) {
                     ctx.ensureActive()
                     val chapter = chapters[index]
-                    val tmp = transferChapter(job.id,chapter,names[index],keys[index],legacy[index],token,
-                        received,completed,index,chapters.size,progress)
+                    val tmp = retryAudioNetwork(onRetry = { retry ->
+                        val part = cache.loadPartial(job.id,names[index],keys[index],legacy[index])
+                        progress(EpubProgress("audio_network_retry", received + (part?.bytes ?: 0L),
+                            chaptersDone = completed, chaptersTotal = chapters.size, currentChapter = index + 1,
+                            chapterBytes = part?.bytes, chapterTotalBytes = part?.total))
+                        Log.i("BookFetchAudio", "Transient network failure; retry " + retry + " for chapter " + (index + 1))
+                    }) {
+                        transferChapter(job.id,chapter,names[index],keys[index],legacy[index],token,
+                            received,completed,index,chapters.size,progress)
+                    }
                     try {
+                        val chapterSize = tmp.length()
+                        progress(EpubProgress("audio_verify", received + chapterSize,
+                            chaptersDone = completed, chaptersTotal = chapters.size, currentChapter = index + 1,
+                            chapterBytes = chapterSize, chapterTotalBytes = chapterSize))
+                        Log.d("BookFetchAudio", "Checking chapter " + (index + 1))
                         validateAudio(tmp,chapter.extension) { ctx.ensureActive() }
                         val saved = cache.commit(job.id,names[index],keys[index],tmp) { ctx.ensureActive() }
+                        Log.d("BookFetchAudio", "Committed chapter " + (index + 1))
                         cache.discardPartial(job.id)
                         verified[index] = saved
                         received += saved.length()

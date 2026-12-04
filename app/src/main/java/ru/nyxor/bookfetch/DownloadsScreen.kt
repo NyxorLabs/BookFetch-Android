@@ -23,6 +23,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,6 +126,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
     val queuedCount = jobs.count { it.state == QueueStates.QUEUED }
     Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
+    DownloadBatterySettings()
     if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
         Text(stringResource(R.string.download_notifications_note), style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
@@ -216,6 +224,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         QueueStates.QUEUED -> R.string.queue_queued
         QueueStates.RUNNING -> when(job.stage) {
             "audio_cache_check" -> R.string.audio_cache_check
+            "audio_connect" -> R.string.audio_connect
+            "audio_network_retry" -> R.string.audio_network_retry
+            "audio_verify" -> R.string.audio_verify
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -247,7 +258,14 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
             modifier = Modifier.fillMaxWidth())
         else if (job.state != QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
-    if (job.stage == "download" && job.chapterBytes != null && job.chapterTotalBytes != null && chapters != null) {
+    if (job.stage in setOf("audio_connect", "audio_network_retry", "audio_verify") && job.currentChapter != null && chapters != null) {
+        Text(stringResource(R.string.audio_stage_chapter, stringResource(when(job.stage) {
+            "audio_connect" -> R.string.audio_connect
+            "audio_network_retry" -> R.string.audio_network_retry
+            else -> R.string.audio_verify
+        }), job.currentChapter, chapters), style = MaterialTheme.typography.bodySmall)
+    }
+    if (job.stage in setOf("download", "audio_connect", "audio_network_retry", "audio_verify") && job.chapterBytes != null && job.chapterTotalBytes != null && chapters != null) {
         Text(stringResource(R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
             downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)), style = MaterialTheme.typography.bodySmall)
     }
@@ -262,6 +280,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     if (job.state == QueueStates.FAILED && job.stage != null) {
         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
             "audio_cache_check" -> R.string.audio_cache_check
+            "audio_connect" -> R.string.audio_connect
+            "audio_network_retry" -> R.string.audio_network_retry
+            "audio_verify" -> R.string.audio_verify
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -298,4 +319,41 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         else -> R.string.epub_invalid
     }), color = MaterialTheme.colorScheme.error)
 
+}
+
+/** A user-controlled shortcut only; never requests an exemption automatically. */
+@Composable
+private fun DownloadBatterySettings() {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val power = remember(context) { context.getSystemService(PowerManager::class.java) }
+    fun exempt() = power?.isIgnoringBatteryOptimizations(context.packageName) == true
+    var unrestricted by remember { mutableStateOf(exempt()) }
+    var lowPowerStandby by remember { mutableStateOf(Build.VERSION.SDK_INT >= 33 && power?.isLowPowerStandbyEnabled == true) }
+    var settingsError by remember { mutableStateOf(false) }
+    DisposableEffect(owner, power) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                unrestricted = exempt()
+                lowPowerStandby = Build.VERSION.SDK_INT >= 33 && power?.isLowPowerStandbyEnabled == true
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    if (!unrestricted || lowPowerStandby) {
+        Text(stringResource(if (!unrestricted) R.string.download_battery_note else R.string.download_low_power_note),
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+            settingsError = false
+            try {
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package",context.packageName,null)))
+            } catch (_: Exception) {
+                try { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                catch (_: Exception) { settingsError = true }
+            }
+        }) { Text(stringResource(R.string.download_battery_settings)) }
+        if (settingsError) Text(stringResource(R.string.download_battery_open_failed), color = MaterialTheme.colorScheme.error)
+    }
 }
