@@ -35,6 +35,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var enqueueBusy by remember { mutableStateOf<String?>(null) }
     val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
+    val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
     fun startDownload(book: BookReference) {
@@ -43,7 +44,9 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
         enqueueMessages.remove(book.id)
         scope.launch {
             try {
-                enqueueMessages[book.id] = if (queue.enqueue(book, exportAuthorized = true)) R.string.queue_added else R.string.queue_duplicate
+                val added = queue.enqueue(book, exportAuthorized = true)
+                enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
+                if (added) DownloadForegroundService.requestStart(context, queue)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { enqueueMessages[book.id] = R.string.queue_error }
             finally { enqueueBusy = null }
@@ -120,6 +123,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                             val message = enqueueMessages[book.id]
                             if (queued != null) {
                                 DownloadJobSummary(queued)
+                                if (engineError && queued.state == QueueStates.QUEUED) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 OutlinedButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.queue_open))
                                 }

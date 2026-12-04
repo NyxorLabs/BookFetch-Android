@@ -104,7 +104,7 @@
     <string name="queue_added">Added to Downloads.</string>
     <string name="queue_duplicate">This book is already in Downloads. Manage the existing job there.</string>
     <string name="queue_error">Could not update the download queue.</string>
-    <string name="queue_process_note">One transfer at a time while the app process is alive. After an interruption, retry starts from the beginning. Background execution is not guaranteed yet.</string>
+    <string name="queue_process_note">One download at a time. Downloads continue in a user-started foreground service when the app is minimized. Interrupted jobs require manual retry.</string>
     <string name="queue_start">Start queued downloads</string>
     <string name="queue_empty">No downloads yet.</string>
     <string name="queue_queued">Queued</string>
@@ -156,4 +156,10 @@
     <string name="queue_delete_no_file">No saved file is associated with this record.</string>
     <string name="queue_delete_file_warning">The saved file will also be permanently deleted.</string>
     <string name="queue_delete_failed">Could not delete the saved file. The download record was kept; check file access or remove only the record.</string>
+    <string name="download_notification_channel">BookFetch downloads</string>
+    <string name="download_notification_start">Starting downloads</string>
+    <string name="download_notification_status">%1$s · Queued: %2$d</string>
+    <string name="download_notifications_note">Allow notifications to see progress while BookFetch is minimized. Downloads can run without this permission.</string>
+    <string name="download_notifications_enable">Enable download notifications</string>
+    <string name="download_service_failed">Could not start or continue the download service. Queued jobs are saved; try starting the queue again.</string>
 </resources>

@@ -104,7 +104,7 @@
     <string name="queue_added">Добавлено в раздел «Загрузки».</string>
     <string name="queue_duplicate">Эта книга уже есть в разделе «Загрузки». Управляйте существующим заданием там.</string>
     <string name="queue_error">Не удалось обновить очередь загрузок.</string>
-    <string name="queue_process_note">Одна загрузка за раз, пока процесс приложения работает. После прерывания повтор начинается с начала. Гарантированная фоновая работа пока не реализована.</string>
+    <string name="queue_process_note">Одна загрузка за раз. При свёрнутом приложении загрузки продолжаются в фоновой службе. Прерванные задания требуют ручного повтора.</string>
     <string name="queue_start">Запустить очередь</string>
     <string name="queue_empty">Загрузок пока нет.</string>
     <string name="queue_queued">В очереди</string>
@@ -156,4 +156,10 @@
     <string name="queue_delete_no_file">У этой записи нет сохранённого файла.</string>
     <string name="queue_delete_file_warning">Сохранённый файл также будет удалён без возможности восстановления.</string>
     <string name="queue_delete_failed">Не удалось удалить сохранённый файл. Запись оставлена; проверьте доступ к файлу или удалите только запись.</string>
+    <string name="download_notification_channel">Загрузки BookFetch</string>
+    <string name="download_notification_start">Запуск загрузок</string>
+    <string name="download_notification_status">%1$s · В очереди: %2$d</string>
+    <string name="download_notifications_note">Разрешите уведомления, чтобы видеть прогресс при свёрнутом BookFetch. Без разрешения загрузки тоже могут работать.</string>
+    <string name="download_notifications_enable">Включить уведомления о загрузках</string>
+    <string name="download_service_failed">Не удалось запустить или продолжить службу загрузок. Задания сохранены; попробуйте снова запустить очередь.</string>
 </resources>

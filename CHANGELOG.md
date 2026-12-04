@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.6.7 (development)
+## 1.0.0-alpha.6.8 (development)
+- Move queue execution to a user-started non-sticky dataSync foreground service with an ongoing progress notification, queue count, tap-to-open Downloads, and optional notification permission on Android 13+.
+- Serialize service workers, stop on idle, handle Android 15+ service timeout and bounded partial wake lock; preserve queued and interrupted jobs. No boot restart or byte-range resume.
+- Add notification percentage tests. Real background behavior, OEM battery policies and timeout handling require device acceptance.
+
+## 1.0.0-alpha.6.7 (CI passed; device acceptance pending)
 - Normalize compatible embedded raster cover declarations for EPUB 2/3, discover a single embedded illustration from a simple image-only first XHTML page, preserve ambiguous declarations.
 - Check local archive references, image signatures and size bounds. No remote image fetch, image conversion or chapter changes. Add synthetic cover tests.
 

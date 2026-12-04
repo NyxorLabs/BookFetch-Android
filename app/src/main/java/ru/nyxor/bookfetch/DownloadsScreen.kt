@@ -9,6 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,6 +26,9 @@ fun DownloadsScreen(queue: DownloadQueue) {
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationGranted = it }
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var pendingRetry by remember { mutableStateOf<String?>(null) }
@@ -43,7 +52,10 @@ fun DownloadsScreen(queue: DownloadQueue) {
             text = { Text(stringResource(R.string.epub_confirm)) },
             confirmButton = { TextButton(onClick = {
                 pendingRetry = null
-                change { queue.retry(id, exportAuthorized = true) }
+                change {
+                    queue.retry(id, exportAuthorized = true)
+                    DownloadForegroundService.requestStart(context, queue)
+                }
             }) { Text(stringResource(R.string.queue_retry)) } },
             dismissButton = { TextButton(onClick = { pendingRetry = null }) {
                 Text(stringResource(R.string.yandex_cancel))
@@ -87,12 +99,19 @@ fun DownloadsScreen(queue: DownloadQueue) {
     }
     if (deleteError) Text(stringResource(R.string.queue_delete_failed), color = MaterialTheme.colorScheme.error)
     Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
+    if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
+        Text(stringResource(R.string.download_notifications_note), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.download_notifications_enable))
+        }
+    }
     if (jobs.any { it.state == QueueStates.QUEUED }) {
-        Button(onClick = { queue.start() }, modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { DownloadForegroundService.requestStart(context, queue) }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.queue_start))
         }
     }
-    if (error || engineError) Text(stringResource(R.string.queue_error), color = MaterialTheme.colorScheme.error)
+    if (error) Text(stringResource(R.string.queue_error), color = MaterialTheme.colorScheme.error)
+    if (engineError) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error)
     if (jobs.isEmpty()) Text(stringResource(R.string.queue_empty))
     jobs.forEach { job ->
         key(job.id) {

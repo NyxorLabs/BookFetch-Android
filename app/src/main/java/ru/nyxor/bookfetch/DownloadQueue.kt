@@ -2,7 +2,6 @@ package ru.nyxor.bookfetch
 
 import java.util.UUID
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,7 +35,6 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val deleteOutput: suspend (String, Long) -> Unit) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val wake = Channel<Unit>(Channel.CONFLATED)
     private val initialized = scope.async { dao.recoverInterrupted() }
     private data class Active(val id: String, val transfer: Deferred<SavedEpub>)
     private var active: Active? = null
@@ -44,17 +42,32 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     val engineError = _engineError.asStateFlow()
     val jobs = dao.observeAll()
 
-    init {
-        scope.launch {
-            for (signal in wake) {
-                try {
-                    initialized.await()
-                    _engineError.value = false
-                    drain()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    _engineError.value = true
+    // Only the foreground service invokes this. Serial ownership prevents
+    // overlapping workers even if Android recreates a stopping service.
+    private val runner = Mutex()
+
+    fun reportStartFailure() { _engineError.value = true }
+
+    suspend fun runUntilIdle() = runner.withLock {
+        try {
+            initialized.await()
+            _engineError.value = false
+            drain()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            _engineError.value = true
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                mutex.withLock {
+                    val running = active
+                    active = null
+                    if (running != null) {
+                        val row = dao.find(running.id)
+                        if (row != null && row.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)) {
+                            dao.upsert(row.copy(state = QueueStates.INTERRUPTED, stage = null, errorCode = null))
+                        }
+                    }
                 }
             }
         }
@@ -72,24 +85,17 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized))
             true
         }
-        if (inserted) start()
         return inserted
     }
-
-    // Queued jobs remain saved across process death; they run only when explicitly started
-    // or when a new job/retry starts the queue.
-    fun start() { wake.trySend(Unit) }
 
     suspend fun retry(id: String, exportAuthorized: Boolean) {
         require(exportAuthorized)
         initialized.await()
-        val changed = mutex.withLock {
-            val row = dao.find(id) ?: return@withLock false
-            if (!QueueStates.canRetry(row.state)) return@withLock false
+        mutex.withLock {
+            val row = dao.find(id) ?: return@withLock
+            if (!QueueStates.canRetry(row.state)) return@withLock
             dao.upsert(QueueStates.reset(row).copy(exportAuthorized = exportAuthorized))
-            true
         }
-        if (changed) start()
     }
 
     suspend fun cancel(id: String) {
@@ -124,14 +130,14 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         }
     }
 
-    private suspend fun drain() {
+    private suspend fun drain() = supervisorScope {
         while (true) {
+            currentCoroutineContext().ensureActive()
             val item = mutex.withLock {
                 val row = dao.nextQueued() ?: return@withLock null
                 val running = row.copy(state = QueueStates.RUNNING, stage = "metadata",
                     bytesDownloaded = 0, totalBytes = null, errorCode = null, outputUri = null)
-                dao.upsert(running)
-                val transfer = scope.async(start = CoroutineStart.LAZY) {
+                val transfer = async(start = CoroutineStart.LAZY) {
                     val handler = handlers[running.providerId] ?: throw EpubFailure("unavailable")
                     handler.run(running) { progress ->
                         currentCoroutineContext().ensureActive()
@@ -145,8 +151,12 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                         }
                     }
                 }
-                Active(running.id, transfer).also { active = it; transfer.start() }
-            } ?: return
+                Active(running.id, transfer).also {
+                    active = it
+                    dao.upsert(running)
+                    transfer.start()
+                }
+            } ?: return@supervisorScope
             var saved: SavedEpub? = null
             var error: String? = null
             var cancelled = false
@@ -160,7 +170,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             } catch (_: Exception) {
                 error = "invalid"
             }
-            mutex.withLock {
+            withContext(NonCancellable + Dispatchers.IO) { mutex.withLock {
                 try {
                     val row = requireNotNull(dao.find(item.id))
                     val output = saved
@@ -175,7 +185,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 } finally {
                     active = null
                 }
-            }
+            } }
         }
     }
 }

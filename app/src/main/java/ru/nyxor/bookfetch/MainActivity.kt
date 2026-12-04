@@ -1,6 +1,7 @@
 package ru.nyxor.bookfetch
 
 import android.os.Bundle
+import android.content.Intent
 import com.yandex.authsdk.YandexAuthSdk
 import com.yandex.authsdk.YandexAuthOptions
 import com.yandex.authsdk.YandexAuthLoginOptions
@@ -35,9 +36,25 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
+    private var openDownloads by mutableStateOf(false)
+
+    private fun handleDownloadIntent(intent: Intent) {
+        if (intent.getBooleanExtra(DownloadForegroundService.EXTRA_OPEN_DOWNLOADS, false)) {
+            openDownloads = true
+            intent.removeExtra(DownloadForegroundService.EXTRA_OPEN_DOWNLOADS)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDownloadIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleDownloadIntent(intent)
         val app = application as BookFetchApplication
         val sdk = YandexAuthSdk.create(YandexAuthOptions(this, loggingEnabled = false))
         val login = registerForActivityResult(sdk.contract) { result ->
@@ -56,7 +73,7 @@ class MainActivity : AppCompatActivity() {
             }
             MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B5FF))
                 else lightColorScheme(primary = Color(0xFF5635B5))) {
-                BookFetchApp(app, settings) { login.launch(YandexAuthLoginOptions()) }
+                BookFetchApp(app, settings, openDownloads, { openDownloads = false }) { login.launch(YandexAuthLoginOptions()) }
             }
         }
     }
@@ -72,8 +89,14 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYandexLogin: () -> Unit) {
+private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openDownloads: Boolean, onDownloadsOpened: () -> Unit, onYandexLogin: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
+    LaunchedEffect(openDownloads) {
+        if (openDownloads) {
+            selected = Page.DOWNLOADS.name
+            onDownloadsOpened()
+        }
+    }
     val page = Page.valueOf(selected)
     val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
     val queue = remember(app) { app.downloadQueue }
