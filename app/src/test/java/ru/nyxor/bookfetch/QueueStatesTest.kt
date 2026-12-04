@@ -33,6 +33,17 @@ class QueueStatesTest {
         assertFalse(QueueStates.canDeleteFile(job(QueueStates.RUNNING)))
     }
 
+    @Test fun pauseAndResumeAreRestrictedToSafeStates() {
+        assertTrue(QueueStates.canPause(job(QueueStates.QUEUED)))
+        assertTrue(QueueStates.canPause(job(QueueStates.RUNNING, "download")))
+        assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "prepare")))
+        assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "save")))
+        assertTrue(QueueStates.canResume(QueueStates.PAUSED))
+        assertTrue(QueueStates.canResume(QueueStates.INTERRUPTED))
+        assertFalse(QueueStates.canResume(QueueStates.PAUSING))
+        assertFalse(QueueStates.canResume(QueueStates.COMPLETED))
+    }
+
     @Test fun retryClearsTransferDataButKeepsIdentity() {
         val old = job(QueueStates.FAILED)
         val reset = QueueStates.reset(old)

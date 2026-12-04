@@ -104,13 +104,13 @@
     <string name="queue_added">Добавлено в раздел «Загрузки».</string>
     <string name="queue_duplicate">Эта книга уже есть в разделе «Загрузки». Управляйте существующим заданием там.</string>
     <string name="queue_error">Не удалось обновить очередь загрузок.</string>
-    <string name="queue_process_note">Одна загрузка за раз. При свёрнутом приложении загрузки продолжаются в фоновой службе. Прерванные задания требуют ручного повтора.</string>
+    <string name="queue_process_note">Одна загрузка за раз. Пауза и продолжение доступны при получении файла; докачка зависит от источника и сохранённых данных. Если это невозможно, загрузка начнётся сначала.</string>
     <string name="queue_start">Запустить очередь</string>
     <string name="queue_empty">Загрузок пока нет.</string>
     <string name="queue_queued">В очереди</string>
     <string name="queue_cancelling">Отмена…</string>
     <string name="queue_failed">Ошибка загрузки</string>
-    <string name="queue_interrupted">Загрузка прервана. Повтор начнётся с начала.</string>
+    <string name="queue_interrupted">Загрузка прервана. Можно продолжить при поддержке источником или скачать сначала.</string>
     <string name="queue_bytes">%1$s</string>
     <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Скачать сначала</string>
@@ -162,4 +162,8 @@
     <string name="download_notifications_note">Разрешите уведомления, чтобы видеть прогресс при свёрнутом BookFetch. Без разрешения загрузки тоже могут работать.</string>
     <string name="download_notifications_enable">Включить уведомления о загрузках</string>
     <string name="download_service_failed">Не удалось запустить или продолжить службу загрузок. Задания сохранены; попробуйте снова запустить очередь.</string>
+    <string name="queue_pause">Пауза</string>
+    <string name="queue_resume">Продолжить</string>
+    <string name="queue_pausing">Приостановка…</string>
+    <string name="queue_paused">На паузе</string>
 </resources>

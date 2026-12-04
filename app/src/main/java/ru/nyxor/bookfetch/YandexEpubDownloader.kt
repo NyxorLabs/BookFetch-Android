@@ -9,6 +9,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -18,8 +23,8 @@ import ru.nyxor.bookfetch.provider.BookReference
 data class EpubProgress(val stage: String, val bytes: Long = 0, val total: Long? = null)
 data class SavedEpub(val uri: String, val bytes: Long)
 
-class YandexEpubDownloader(context: Context, private val account: YandexIdAccount,
-    private val storage: DownloadStorage) {
+internal class YandexEpubDownloader(context: Context, private val account: YandexIdAccount,
+    private val storage: DownloadStorage, private val partials: EpubPartialCache) {
     private val app = context.applicationContext
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).connectTimeout(10, TimeUnit.SECONDS)
@@ -31,8 +36,8 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             .header("Accept", if (content) "application/epub+zip, application/zip, application/octet-stream" else "application/json")
             .header("Accept-Encoding", "identity").build()
 
-    private fun status(response: Response) {
-        if (response.code != 200) throw EpubFailure(when(response.code) {
+    private fun status(response: Response, expected: Int = 200) {
+        if (response.code != expected) throw EpubFailure(when(response.code) {
             401 -> "books_401"
             403 -> "books_403"
             404 -> "unavailable"
@@ -44,7 +49,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             throw EpubFailure("invalid")
     }
 
-    suspend fun download(book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit): SavedEpub =
+    suspend fun download(jobId: String, book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
             val uid = book.id.removePrefix("TextBook:")
@@ -55,12 +60,13 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             if (!storage.hasAccess(folder)) throw EpubFailure("folder")
             val token = try { account.bookToken() } catch (e: CancellationException) { throw e }
             catch (_: Exception) { null } ?: throw EpubFailure("auth")
-            val temp = File.createTempFile("epub-", ".part", app.cacheDir)
+            val temp = partials.file(jobId)
+            val binding = partials.identity(uid, token)
             var prepared = temp
             var metadataFile: File? = null
             try {
                 progress(EpubProgress("metadata"))
-                val resource = client.newCall(request("https://api.bookmate.yandex.net/api/v5/books/$uid", token, false)).execute().use { response ->
+                val resource = executeCancellable(client.newCall(request("https://api.bookmate.yandex.net/api/v5/books/$uid", token, false))) { response ->
                     status(response)
                     val body = response.body ?: throw EpubFailure("invalid")
                     if (body.contentType()?.subtype != "json") throw EpubFailure("invalid")
@@ -80,34 +86,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                 val archive = exportUrl(resource, uid)
                 val details = EpubMetadata.fromYandex(resource)
                 ctx.ensureActive()
-                client.newCall(request(archive, token, true)).execute().use { response ->
-                    status(response)
-                    val body = response.body ?: throw EpubFailure("invalid")
-                    val total = body.contentLength().takeIf { it >= 0 }
-                    if (total != null && total !in 1..EpubArchive.MAX_BYTES) throw EpubFailure("invalid")
-                    var done = 0L
-                    var last = 0L
-                    progress(EpubProgress("download", 0, total))
-                    temp.outputStream().use { out ->
-                        body.byteStream().use { input ->
-                            val buffer = ByteArray(65536)
-                            while (true) {
-                                ctx.ensureActive()
-                                val n = input.read(buffer)
-                                if (n < 0) break
-                                done += n
-                                if (done > EpubArchive.MAX_BYTES) throw EpubFailure("invalid")
-                                out.write(buffer, 0, n)
-                                val now = android.os.SystemClock.elapsedRealtime()
-                                if (now - last >= 250) {
-                                    progress(EpubProgress("download", done, total))
-                                    last = now
-                                }
-                            }
-                        }
-                    }
-                    if (done == 0L || (total != null && done != total)) throw EpubFailure("invalid")
-                }
+                transfer(jobId, archive, token, binding, progress)
                 progress(EpubProgress("validate", temp.length()))
                 prepared = EpubArchive.normalize(temp) { ctx.ensureActive() }
                 progress(EpubProgress("prepare", temp.length()))
@@ -117,16 +96,85 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                 ctx.ensureActive()
                 storage.saveEpub(folder, result.fileStem, result.file) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
-            catch (e: EpubFailure) { throw e }
-            catch (_: SecurityException) { throw EpubFailure("folder") }
-            catch (_: IOException) { throw EpubFailure("network") }
-            catch (_: Exception) { throw EpubFailure("invalid") }
+            catch (e: EpubFailure) { ctx.ensureActive(); throw e }
+            catch (_: SecurityException) { ctx.ensureActive(); throw EpubFailure("folder") }
+            catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
+            catch (_: Exception) { ctx.ensureActive(); throw EpubFailure("invalid") }
             finally {
                 metadataFile?.delete()
                 if (prepared != temp) prepared.delete()
-                temp.delete()
             }
         }
+
+    // Cancel OkHttp's blocking read as soon as the owning coroutine is cancelled.
+    private suspend fun <T> executeCancellable(call: Call, block: suspend (Response) -> T): T = coroutineScope {
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { call.cancel() }
+        }
+        try { call.execute().use { block(it) } }
+        finally { watcher.cancel() }
+    }
+
+    private suspend fun transfer(id: String, url: String, token: String, binding: String,
+        progress: suspend (EpubProgress) -> Unit) {
+        val ctx = currentCoroutineContext()
+        var partial = partials.load(id, binding)
+        if (partial == null) partials.clear(id)
+        // One clean restart is allowed only for a stale/unsupported range response.
+        repeat(2) {
+            val saved = partial
+            val req = request(url, token, true).newBuilder().apply {
+                if (saved != null) {
+                    header("Range", "bytes=" + saved.bytes + "-")
+                    header("If-Range", saved.etag)
+                }
+            }.build()
+            val finished = executeCancellable(client.newCall(req)) { response ->
+                ctx.ensureActive()
+                if (saved != null && response.code == 416) return@executeCancellable false
+                val append = saved != null && response.code == 206
+                status(response, if (append) 206 else 200)
+                val body = response.body ?: throw EpubFailure("invalid")
+                val length = body.contentLength()
+                if (append && !ResumeProtocol.validRange(requireNotNull(saved), response.header("ETag"),
+                        response.header("Content-Range"), length)) return@executeCancellable false
+                val total = if (append) requireNotNull(saved).total else length.takeIf { it >= 0 }
+                if (total != null && total !in 1..EpubArchive.MAX_BYTES) throw EpubFailure("epub_limit")
+                if (!append) partials.begin(id, binding, response.header("ETag"), total)
+                var done = if (append) requireNotNull(saved).bytes else 0L
+                val file = partials.file(id)
+                if (file.length() != done) throw EpubFailure("invalid")
+                var last = 0L
+                progress(EpubProgress("download", done, total))
+                java.io.FileOutputStream(file, append).use { out ->
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            ctx.ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            done += n
+                            if (done > EpubArchive.MAX_BYTES || (total != null && done > total))
+                                throw EpubFailure("epub_limit")
+                            out.write(buffer, 0, n)
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - last >= 250) {
+                                progress(EpubProgress("download", done, total))
+                                last = now
+                            }
+                        }
+                    }
+                }
+                if (done == 0L || (total != null && done != total)) throw EpubFailure("invalid")
+                progress(EpubProgress("download", done, total))
+                true
+            }
+            if (finished) return
+            partials.clear(id)
+            partial = null
+        }
+        throw EpubFailure("invalid")
+    }
 
     companion object {
         // Same ordinary EPUB contract as server/yandex.py. A user-confirmed

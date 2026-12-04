@@ -47,7 +47,7 @@ interface DownloadDao {
     suspend fun findBook(providerId: String, bookId: String): DownloadJobEntity?
     @Query("SELECT * FROM download_jobs WHERE state = 'QUEUED' ORDER BY createdAt ASC, id ASC LIMIT 1")
     suspend fun nextQueued(): DownloadJobEntity?
-    @Query("UPDATE download_jobs SET state = 'INTERRUPTED', stage = NULL, errorCode = NULL WHERE state IN ('RUNNING', 'CANCELLING')")
+    @Query("UPDATE download_jobs SET state = 'INTERRUPTED', stage = NULL, errorCode = NULL WHERE state IN ('RUNNING', 'CANCELLING', 'PAUSING')")
     suspend fun recoverInterrupted()
     @Upsert suspend fun upsert(job: DownloadJobEntity)
     @Delete suspend fun delete(job: DownloadJobEntity)

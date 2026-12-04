@@ -121,6 +121,15 @@ fun DownloadsScreen(queue: DownloadQueue) {
                     Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + " · EPUB" else job.providerId,
                         style = MaterialTheme.typography.bodySmall)
                     DownloadJobSummary(job)
+                    if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
+                        change { queue.pause(job.id) }
+                    }) { Text(stringResource(R.string.queue_pause)) }
+                    if (QueueStates.canResume(job.state) && job.exportAuthorized) Button(enabled = !busy, onClick = {
+                        change {
+                            queue.resume(job.id)
+                            DownloadForegroundService.requestStart(context, queue)
+                        }
+                    }) { Text(stringResource(R.string.queue_resume)) }
                     if (QueueStates.canCancel(job)) OutlinedButton(enabled = !busy, onClick = {
                         change { queue.cancel(job.id) }
                     }) { Text(stringResource(R.string.yandex_cancel)) }
@@ -166,6 +175,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
             else -> R.string.epub_metadata
         }
         QueueStates.CANCELLING -> R.string.queue_cancelling
+        QueueStates.PAUSING -> R.string.queue_pausing
+        QueueStates.PAUSED -> R.string.queue_paused
         QueueStates.COMPLETED -> R.string.epub_saved
         QueueStates.FAILED -> R.string.queue_failed
         QueueStates.CANCELED -> R.string.epub_canceled
@@ -173,11 +184,11 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         else -> R.string.queue_error
     }))
     val total = job.totalBytes
-    if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)) {
+    if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
         if (total != null && total > 0) LinearProgressIndicator(
             progress = { (job.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth())
-        else LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (job.state != QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     if (job.bytesDownloaded > 0 || total != null) {
         val downloaded = downloadSizeText(job.bytesDownloaded)

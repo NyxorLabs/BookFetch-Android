@@ -17,12 +17,18 @@ class BookFetchApplication : Application() {
     val yandexVault by lazy { YandexTokenVault(this) }
     val settings by lazy { SettingsRepository(this) }
     val downloadStorage by lazy { DownloadStorage(this, settings) }
-    val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage) }
+    private val partials by lazy { EpubPartialCache(java.io.File(cacheDir, "epub-partials")) }
+    private val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage, partials) }
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")
-            epubDownloader.download(book, settings.settings.first().folderUri, job.exportAuthorized, progress)
-        }), deleteOutput = downloadStorage::deleteSavedOutput)
+            epubDownloader.download(job.id, book, settings.settings.first().folderUri, job.exportAuthorized, progress)
+        }), deleteOutput = downloadStorage::deleteSavedOutput,
+            clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { partials.clear(id) } },
+            readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val part = partials.load(id)
+                if (part != null) part.bytes to part.total else { partials.clear(id); 0L to null }
+            } })
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")

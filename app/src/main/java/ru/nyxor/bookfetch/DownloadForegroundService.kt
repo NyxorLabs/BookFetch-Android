@@ -59,7 +59,7 @@ class DownloadForegroundService : Service() {
                 var lastUpdate = 0L
                 var lastKey = ""
                 queue.jobs.collect { jobs ->
-                    val active = jobs.firstOrNull { it.state == QueueStates.RUNNING || it.state == QueueStates.CANCELLING }
+                    val active = jobs.firstOrNull { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
                     val pending = jobs.count { it.state == QueueStates.QUEUED }
                     val key = active?.let { it.id + ":" + it.state + ":" + it.stage } ?: ""
                     val now = SystemClock.elapsedRealtime()
@@ -106,6 +106,7 @@ class DownloadForegroundService : Service() {
             }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stage = when (job?.state) {
             QueueStates.CANCELLING -> R.string.queue_cancelling
+            QueueStates.PAUSING -> R.string.queue_pausing
             else -> when (job?.stage) {
                 "metadata" -> R.string.epub_metadata
                 "download" -> R.string.epub_transfer

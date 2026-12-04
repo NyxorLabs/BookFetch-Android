@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.6.8 (development)
+## 1.0.0-alpha.6.9 (development)
+- Add queued/running transfer pause, persisted PAUSED state and explicit Resume for paused/interrupted jobs. Pause is not offered during archive processing or final save.
+- Cache partial EPUB in app-private storage bound to book and credential digest; resume only with strong ETag and exact Content-Range. A 200 response restarts safely; stale range can retry once. Cache may be evicted; no raw credential saved. Cancel/remove/retry-from-start/completion clean partials.
+- Cancel blocking HTTP calls cooperatively. Add synthetic resume/cache/state tests; live Yandex range support and physical pause/resume not yet verified.
+
+## 1.0.0-alpha.6.8 (CI passed; device acceptance pending)
 - Move queue execution to a user-started non-sticky dataSync foreground service with an ongoing progress notification, queue count, tap-to-open Downloads, and optional notification permission on Android 13+.
 - Serialize service workers, stop on idle, handle Android 15+ service timeout and bounded partial wake lock; preserve queued and interrupted jobs. No boot restart or byte-range resume.
 - Add notification percentage tests. Real background behavior, OEM battery policies and timeout handling require device acceptance.

@@ -104,13 +104,13 @@
     <string name="queue_added">Added to Downloads.</string>
     <string name="queue_duplicate">This book is already in Downloads. Manage the existing job there.</string>
     <string name="queue_error">Could not update the download queue.</string>
-    <string name="queue_process_note">One download at a time. Downloads continue in a user-started foreground service when the app is minimized. Interrupted jobs require manual retry.</string>
+    <string name="queue_process_note">One download at a time. Pause and resume are available for file transfers; continuation depends on the source and retained partial data. If unavailable, download restarts.</string>
     <string name="queue_start">Start queued downloads</string>
     <string name="queue_empty">No downloads yet.</string>
     <string name="queue_queued">Queued</string>
     <string name="queue_cancelling">Canceling…</string>
     <string name="queue_failed">Download failed</string>
-    <string name="queue_interrupted">Interrupted. Retry starts from the beginning.</string>
+    <string name="queue_interrupted">Interrupted. Resume if the source supports it, or download from the beginning.</string>
     <string name="queue_bytes">%1$s</string>
     <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Download from the beginning</string>
@@ -162,4 +162,8 @@
     <string name="download_notifications_note">Allow notifications to see progress while BookFetch is minimized. Downloads can run without this permission.</string>
     <string name="download_notifications_enable">Enable download notifications</string>
     <string name="download_service_failed">Could not start or continue the download service. Queued jobs are saved; try starting the queue again.</string>
+    <string name="queue_pause">Pause</string>
+    <string name="queue_resume">Resume</string>
+    <string name="queue_pausing">Pausing…</string>
+    <string name="queue_paused">Paused</string>
 </resources>

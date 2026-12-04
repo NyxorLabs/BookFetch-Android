@@ -16,15 +16,20 @@ internal object QueueStates {
     const val QUEUED = "QUEUED"
     const val RUNNING = "RUNNING"
     const val CANCELLING = "CANCELLING"
+    const val PAUSING = "PAUSING"
+    const val PAUSED = "PAUSED"
     const val COMPLETED = "COMPLETED"
     const val FAILED = "FAILED"
     const val CANCELED = "CANCELED"
     const val INTERRUPTED = "INTERRUPTED"
 
     fun canRetry(state: String) = state in setOf(FAILED, CANCELED, INTERRUPTED)
-    fun canRemove(state: String) = canRetry(state) || state == COMPLETED
+    fun canResume(state: String) = state == PAUSED || state == INTERRUPTED
+    fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
+    fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
+        (job.state == RUNNING && job.stage in setOf("metadata", "download"))
     fun canDeleteFile(job: DownloadJobEntity) = job.state == COMPLETED && !job.outputUri.isNullOrBlank()
-    fun canCancel(job: DownloadJobEntity) = job.state == QUEUED ||
+    fun canCancel(job: DownloadJobEntity) = job.state in setOf(QUEUED, PAUSED) ||
         (job.state == RUNNING && job.stage != "save")
 
     fun reset(job: DownloadJobEntity) = job.copy(state = QUEUED, stage = null,
@@ -32,7 +37,9 @@ internal object QueueStates {
 }
 
 class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<String, DownloadHandler>,
-    private val deleteOutput: suspend (String, Long) -> Unit) {
+    private val deleteOutput: suspend (String, Long) -> Unit,
+    private val clearPartial: suspend (String) -> Unit,
+    private val readPartial: suspend (String) -> Pair<Long, Long?>) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val initialized = scope.async { dao.recoverInterrupted() }
@@ -64,8 +71,16 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     active = null
                     if (running != null) {
                         val row = dao.find(running.id)
-                        if (row != null && row.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)) {
-                            dao.upsert(row.copy(state = QueueStates.INTERRUPTED, stage = null, errorCode = null))
+                        if (row != null && row.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING)) {
+                            val state = when (row.state) {
+                                QueueStates.PAUSING -> QueueStates.PAUSED
+                                QueueStates.CANCELLING -> QueueStates.CANCELED
+                                else -> QueueStates.INTERRUPTED
+                            }
+                            if (state == QueueStates.CANCELED) clearPartial(row.id)
+                            val (bytes, total) = readPartial(row.id)
+                            dao.upsert(row.copy(state = state, stage = null, errorCode = null,
+                                bytesDownloaded = bytes, totalBytes = total))
                         }
                     }
                 }
@@ -94,7 +109,36 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
             if (!QueueStates.canRetry(row.state)) return@withLock
+            clearPartial(row.id)
             dao.upsert(QueueStates.reset(row).copy(exportAuthorized = exportAuthorized))
+        }
+    }
+
+    suspend fun pause(id: String) {
+        initialized.await()
+        mutex.withLock {
+            val row = dao.find(id) ?: return@withLock
+            if (!QueueStates.canPause(row)) return@withLock
+            if (row.state == QueueStates.QUEUED) {
+                val (bytes, total) = readPartial(id)
+                dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null,
+                    bytesDownloaded = bytes, totalBytes = total))
+            } else {
+                val running = active?.takeIf { it.id == id } ?: return@withLock
+                dao.upsert(row.copy(state = QueueStates.PAUSING))
+                running.transfer.cancel()
+            }
+        }
+    }
+
+    suspend fun resume(id: String) {
+        initialized.await()
+        mutex.withLock {
+            val row = dao.find(id) ?: return@withLock
+            if (!QueueStates.canResume(row.state) || !row.exportAuthorized) return@withLock
+            val (bytes, total) = readPartial(id)
+            dao.upsert(row.copy(state = QueueStates.QUEUED, stage = null, errorCode = null,
+                bytesDownloaded = bytes, totalBytes = total))
         }
     }
 
@@ -103,8 +147,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
             if (!QueueStates.canCancel(row)) return@withLock
-            if (row.state == QueueStates.QUEUED) {
-                dao.upsert(row.copy(state = QueueStates.CANCELED, stage = null))
+            if (row.state in setOf(QueueStates.QUEUED, QueueStates.PAUSED)) {
+                clearPartial(id)
+                dao.upsert(row.copy(state = QueueStates.CANCELED, stage = null, bytesDownloaded = 0, totalBytes = null))
             } else {
                 val running = active?.takeIf { it.id == id } ?: return@withLock
                 dao.upsert(row.copy(state = QueueStates.CANCELLING))
@@ -125,6 +170,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     if (!QueueStates.canDeleteFile(row)) throw EpubFailure("delete_file")
                     deleteOutput(requireNotNull(row.outputUri), row.bytesDownloaded)
                 }
+                clearPartial(row.id)
                 dao.delete(row)
             }
         }
@@ -174,12 +220,17 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 try {
                     val row = requireNotNull(dao.find(item.id))
                     val output = saved
+                    if (output != null || row.state == QueueStates.CANCELLING ||
+                        (row.state != QueueStates.PAUSING && !cancelled)) clearPartial(row.id)
+                    val (bytes, total) = if (row.state == QueueStates.PAUSING) readPartial(row.id) else 0L to null
                     dao.upsert(when {
                         output != null -> row.copy(state = QueueStates.COMPLETED, stage = null,
                             bytesDownloaded = output.bytes, totalBytes = output.bytes,
                             outputUri = output.uri, errorCode = null)
+                        row.state == QueueStates.PAUSING ->
+                            row.copy(state = QueueStates.PAUSED, stage = null, errorCode = null, bytesDownloaded = bytes, totalBytes = total)
                         cancelled || row.state == QueueStates.CANCELLING ->
-                            row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null)
+                            row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null, bytesDownloaded = 0, totalBytes = null)
                         else -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid")
                     })
                 } finally {
