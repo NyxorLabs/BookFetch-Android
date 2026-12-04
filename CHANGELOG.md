@@ -1,11 +1,16 @@
 # Changelog
 
-## 1.0.0-alpha.7.2 (development)
+## 1.0.0-alpha.7.3 (development)
+- Persist provider cover references and audio chapter progress with non-destructive Room migration 3→4. Show completed/total chapters, current chapter bytes when known, cumulative bytes and chapter-based progress in Downloads and search; single audio notification includes chapter count.
+- Reuse the catalog cover loader and strict provider URL allowlist. New jobs retain catalog covers; older records can be filled from matching search results or source metadata on retry. Neutral placeholder if absent; no third-party metadata.
+- Add synthetic cover and progress tests. Audio pause still discards staged chapters; no estimated total byte size.
+
+## 1.0.0-alpha.7.2 (CI passed; owner reported audio transfer in progress)
 - Replace audio ZIP creation entirely with staged original chapter files and server-style author/series/numbered book folders. Publish via MediaStore Downloads, SAF, or legacy public storage. No ZIP even in temporary storage.
 - Record exact per-file output URIs and sizes in existing output reference; optional deletion targets only those files, never recursively removes user directories. Best-effort rollback on publication failure; process death can leave partial files or empty directories.
 - Preserve 512 MiB/chapter and 4 GiB total source limits. Add folder naming and multi-file ledger tests. Audio tags, cover files, conversion and resume remain pending.
 
-## 1.0.0-alpha.7.1 (development)
+## 1.0.0-alpha.7.1 (CI passed; superseded)
 - Fix Kotlin/OkHttp DNS compilation failure with explicit Dns implementation.
 - Port server-specific offline chapter reference handling for authorized exports: direct links first, then source-provided max/min offline variants, including offline .m3u8 to .m4a convention with unchanged query. No arbitrary streaming conversion, decryption or overriding access denial.
 - Raise source limits to 512 MiB/chapter and 4 GiB/book using Long counters; extend per-call timeout to 30 minutes. Chapter count remains 500. Add synthetic tests; provider behavior and large-file ZIP64 output require device validation.

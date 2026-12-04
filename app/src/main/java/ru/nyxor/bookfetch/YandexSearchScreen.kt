@@ -65,6 +65,9 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                 val page = provider.search(term, next)
                 books = (if (more) books + page.books else page.books).distinctBy { it.id }.take(500)
                 cursor = page.nextCursor?.takeIf { it != next && books.size < 500 }
+                try { queue.rememberCovers(page.books) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { /* search results remain usable */ }
             } catch (e: CancellationException) { throw e }
             catch (e: CatalogFailure) { error = e.code }
             catch (_: Exception) { error = "invalid" }

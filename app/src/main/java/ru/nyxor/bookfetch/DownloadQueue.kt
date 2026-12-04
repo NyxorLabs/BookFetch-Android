@@ -34,7 +34,8 @@ internal object QueueStates {
         (job.state == RUNNING && job.stage != "save")
 
     fun reset(job: DownloadJobEntity) = job.copy(state = QUEUED, stage = null,
-        errorCode = null, bytesDownloaded = 0, totalBytes = null, outputUri = null)
+        errorCode = null, bytesDownloaded = 0, totalBytes = null, outputUri = null,
+        chaptersDone = null, chaptersTotal = null, chapterBytes = null, chapterTotalBytes = null)
 }
 
 class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<String, DownloadHandler>,
@@ -83,7 +84,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                             if (state == QueueStates.CANCELED) clearPartial(row.id)
                             val (bytes, total) = readPartial(row.id)
                             dao.upsert(row.copy(state = state, stage = null, errorCode = null,
-                                bytesDownloaded = bytes, totalBytes = total))
+                                bytesDownloaded = bytes, totalBytes = total, chaptersDone = null, chaptersTotal = null,
+                                chapterBytes = null, chapterTotalBytes = null))
                         } catch (_: Exception) { _engineError.value = true }
                     }
                 }
@@ -100,10 +102,23 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
                 providerId = book.providerId, bookId = book.id, title = book.title,
-                state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized))
+                state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
+                coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl)))
             true
         }
         return inserted
+    }
+
+    // Backfill older records from exact IDs in results already retrieved by the user.
+    suspend fun rememberCovers(books: List<BookReference>) {
+        initialized.await()
+        mutex.withLock {
+            for (book in books) {
+                val url = DownloadPresentation.cover(book.providerId, book.coverUrl) ?: continue
+                val row = dao.findBook(book.providerId, book.id) ?: continue
+                if (row.coverUrl == null) dao.upsert(row.copy(coverUrl = url))
+            }
+        }
     }
 
     suspend fun retry(id: String, exportAuthorized: Boolean) {
@@ -152,7 +167,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             if (!QueueStates.canCancel(row)) return@withLock
             if (row.state in setOf(QueueStates.QUEUED, QueueStates.PAUSED)) {
                 clearPartial(id)
-                dao.upsert(row.copy(state = QueueStates.CANCELED, stage = null, bytesDownloaded = 0, totalBytes = null))
+                dao.upsert(row.copy(state = QueueStates.CANCELED, stage = null, bytesDownloaded = 0, totalBytes = null, chaptersDone = null, chaptersTotal = null,
+                    chapterBytes = null, chapterTotalBytes = null))
             } else {
                 val running = active[id] ?: return@withLock
                 dao.upsert(row.copy(state = QueueStates.CANCELLING))
@@ -200,7 +216,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                         val row = dao.nextQueued() ?: break
                         val running = row.copy(state = QueueStates.RUNNING, stage = "metadata",
                             bytesDownloaded = row.bytesDownloaded, totalBytes = row.totalBytes,
-                            errorCode = null, outputUri = null)
+                            errorCode = null, outputUri = null, chaptersDone = null, chaptersTotal = null,
+                            chapterBytes = null, chapterTotalBytes = null)
                         val transfer = async(start = CoroutineStart.LAZY) {
                             val handler = handlers[running.providerId] ?: throw EpubFailure("unavailable")
                             handler.run(running) { progress ->
@@ -212,7 +229,12 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                                     dao.upsert(latest.copy(stage = progress.stage,
                                         bytesDownloaded = progress.bytes,
                                         totalBytes = if (progress.stage == "download") progress.total
-                                            else progress.total ?: latest.totalBytes))
+                                            else progress.total ?: latest.totalBytes,
+                                        coverUrl = latest.coverUrl ?: DownloadPresentation.cover(latest.providerId, progress.coverUrl),
+                                        chaptersDone = progress.chaptersDone ?: latest.chaptersDone,
+                                        chaptersTotal = progress.chaptersTotal ?: latest.chaptersTotal,
+                                        chapterBytes = progress.chapterBytes,
+                                        chapterTotalBytes = progress.chapterTotalBytes))
                                 }
                             }
                         }
@@ -258,13 +280,15 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 dao.upsert(when {
                     output != null -> row.copy(state = QueueStates.COMPLETED, stage = null,
                         bytesDownloaded = output.bytes, totalBytes = output.bytes,
-                        outputUri = output.uri, errorCode = null)
+                        outputUri = output.uri, errorCode = null, chapterBytes = null, chapterTotalBytes = null)
                     row.state == QueueStates.PAUSING ->
                         row.copy(state = QueueStates.PAUSED, stage = null, errorCode = null,
-                            bytesDownloaded = bytes, totalBytes = total)
+                            bytesDownloaded = bytes, totalBytes = total, chaptersDone = null, chaptersTotal = null,
+                            chapterBytes = null, chapterTotalBytes = null)
                     cancelled || row.state == QueueStates.CANCELLING ->
                         row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null,
-                            bytesDownloaded = 0, totalBytes = null)
+                            bytesDownloaded = 0, totalBytes = null, chaptersDone = null, chaptersTotal = null,
+                            chapterBytes = null, chapterTotalBytes = null)
                     else -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid")
                 })
                 active.remove(item.id)

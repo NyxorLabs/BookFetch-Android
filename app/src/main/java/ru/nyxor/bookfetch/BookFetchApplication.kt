@@ -38,6 +38,6 @@ class BookFetchApplication : Application() {
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")
-            .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3).build()
+            .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3, BookFetchDatabase.MIGRATION_3_4).build()
     }
 }

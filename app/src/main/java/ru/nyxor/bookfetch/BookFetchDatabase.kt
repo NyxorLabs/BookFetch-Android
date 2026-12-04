@@ -27,7 +27,12 @@ data class DownloadJobEntity(
     val stage: String? = null,
     val errorCode: String? = null,
     val outputUri: String? = null,
-    @ColumnInfo(defaultValue = "0") val exportAuthorized: Boolean = false
+    @ColumnInfo(defaultValue = "0") val exportAuthorized: Boolean = false,
+    val coverUrl: String? = null,
+    val chaptersDone: Int? = null,
+    val chaptersTotal: Int? = null,
+    val chapterBytes: Long? = null,
+    val chapterTotalBytes: Long? = null
 )
 
 @Dao
@@ -47,18 +52,27 @@ interface DownloadDao {
     suspend fun findBook(providerId: String, bookId: String): DownloadJobEntity?
     @Query("SELECT * FROM download_jobs WHERE state = 'QUEUED' ORDER BY createdAt ASC, id ASC LIMIT 1")
     suspend fun nextQueued(): DownloadJobEntity?
-    @Query("UPDATE download_jobs SET state = 'INTERRUPTED', stage = NULL, errorCode = NULL WHERE state IN ('RUNNING', 'CANCELLING', 'PAUSING')")
+    @Query("UPDATE download_jobs SET state = 'INTERRUPTED', stage = NULL, errorCode = NULL, chaptersDone = NULL, chaptersTotal = NULL, chapterBytes = NULL, chapterTotalBytes = NULL WHERE state IN ('RUNNING', 'CANCELLING', 'PAUSING')")
     suspend fun recoverInterrupted()
     @Upsert suspend fun upsert(job: DownloadJobEntity)
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 3, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 4, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN coverUrl TEXT")
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN chaptersDone INTEGER")
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN chaptersTotal INTEGER")
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN chapterBytes INTEGER")
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN chapterTotalBytes INTEGER")
+            }
+        }
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN exportAuthorized INTEGER NOT NULL DEFAULT 0")

@@ -8,6 +8,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.List
+import coil.ImageLoader
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +30,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun DownloadsScreen(queue: DownloadQueue) {
+fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -120,9 +128,14 @@ fun DownloadsScreen(queue: DownloadQueue) {
         key(job.id) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(job.title, style = MaterialTheme.typography.titleMedium)
-                    Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + if (job.bookId.startsWith("AudioBook:")) " · MP3/M4A" else " · EPUB" else job.providerId,
-                        style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DownloadCover(job, imageLoader)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(job.title, style = MaterialTheme.typography.titleMedium)
+                            Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + if (job.bookId.startsWith("AudioBook:")) " · MP3/M4A" else " · EPUB" else job.providerId,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     DownloadJobSummary(job)
                     if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
                         change { queue.pause(job.id) }
@@ -147,6 +160,19 @@ fun DownloadsScreen(queue: DownloadQueue) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DownloadCover(job: DownloadJobEntity, imageLoader: ImageLoader) {
+    val url = remember(job.providerId, job.coverUrl) { DownloadPresentation.cover(job.providerId, job.coverUrl) }
+    var loaded by remember(url) { mutableStateOf(false) }
+    Box(Modifier.width(64.dp).height(90.dp).clip(RoundedCornerShape(6.dp))
+        .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        if (!loaded) Icon(Icons.Default.List, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (url != null) AsyncImage(model = url, imageLoader = imageLoader, contentDescription = null,
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
+            onSuccess = { loaded = true }, onError = { loaded = false })
     }
 }
 
@@ -187,11 +213,20 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         else -> R.string.queue_error
     }))
     val total = job.totalBytes
+    val chapters = job.chaptersTotal?.takeIf { it > 0 }
+    val chapterFraction = DownloadPresentation.chapterFraction(job)
+    if (chapters != null) Text(stringResource(R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
+        style = MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
-        if (total != null && total > 0) LinearProgressIndicator(
+        if (chapterFraction != null) LinearProgressIndicator(progress = { chapterFraction }, modifier = Modifier.fillMaxWidth())
+        else if (total != null && total > 0) LinearProgressIndicator(
             progress = { (job.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth())
         else if (job.state != QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    if (job.stage == "download" && job.chapterBytes != null && job.chapterTotalBytes != null && chapters != null) {
+        Text(stringResource(R.string.audio_current_chapter, ((job.chaptersDone ?: 0) + 1).coerceAtMost(chapters),
+            downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)), style = MaterialTheme.typography.bodySmall)
     }
     if (job.bytesDownloaded > 0 || total != null) {
         val downloaded = downloadSizeText(job.bytesDownloaded)

@@ -123,7 +123,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openD
             } else if (page == Page.CATALOGS) {
                 CatalogsScreen(app, catalogCount, onYandexLogin)
             } else if (page == Page.DOWNLOADS) {
-                DownloadsScreen(queue)
+                DownloadsScreen(queue, app.coverLoader)
             } else if (page != Page.SEARCH) Text(stringResource(page.message))
         }
     }

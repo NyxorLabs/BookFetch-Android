@@ -29,7 +29,7 @@ jobs:
         run: gradle --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.0.0-alpha.7.2-debug
+          name: BookFetch-Android-1.0.0-alpha.7.3-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -62,10 +62,10 @@ jobs:
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
           mkdir -p "$RUNNER_TEMP/signed"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.7.2.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.7.3.apk"
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
         with:
-          name: BookFetch-Android-1.0.0-alpha.7.2-signed
-          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.7.2.apk
+          name: BookFetch-Android-1.0.0-alpha.7.3-signed
+          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.7.3.apk
           if-no-files-found: error

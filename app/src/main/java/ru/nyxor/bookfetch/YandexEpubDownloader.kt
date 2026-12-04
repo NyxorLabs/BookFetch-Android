@@ -20,7 +20,9 @@ import okhttp3.Response
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.BookReference
 
-data class EpubProgress(val stage: String, val bytes: Long = 0, val total: Long? = null)
+data class EpubProgress(val stage: String, val bytes: Long = 0, val total: Long? = null,
+    val chaptersDone: Int? = null, val chaptersTotal: Int? = null,
+    val chapterBytes: Long? = null, val chapterTotalBytes: Long? = null, val coverUrl: String? = null)
 data class SavedEpub(val uri: String, val bytes: Long)
 
 internal class YandexEpubDownloader(context: Context, private val account: YandexIdAccount,
@@ -85,6 +87,7 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 }
                 val archive = exportUrl(resource, uid)
                 val details = EpubMetadata.fromYandex(resource)
+                progress(EpubProgress("metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
                 ctx.ensureActive()
                 transfer(jobId, archive, token, binding, progress)
                 progress(EpubProgress("validate", temp.length()))
