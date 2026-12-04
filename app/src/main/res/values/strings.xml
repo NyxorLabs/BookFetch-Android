@@ -27,4 +27,17 @@
     <string name="settings_error">Could not save setting or access folder.</string>
     <string name="saved_catalogs">Saved catalogs: %1$d</string>
     <string name="saved_jobs">Saved jobs: %1$d</string>
+    <string name="yandex_account">Yandex ID</string>
+    <string name="yandex_stored">Token stored locally; access to Yandex Books has not been verified.</string>
+    <string name="yandex_expired">Token expired. Sign in again.</string>
+    <string name="yandex_vault_error">Stored token cannot be read. Remove it and sign in again.</string>
+    <string name="yandex_empty">No local token.</string>
+    <string name="yandex_instructions">Developer preview: use your own authorized OAuth client with the verification_code redirect. Sign in in the browser, then paste the full result URL here. Never share this URL.</string>
+    <string name="yandex_client">OAuth Client ID</string>
+    <string name="yandex_open">Open Yandex sign-in</string>
+    <string name="yandex_result">Result URL</string>
+    <string name="yandex_save">Save token</string>
+    <string name="yandex_cancel">Cancel</string>
+    <string name="yandex_clear">Remove local token</string>
+    <string name="yandex_error">Authorization result is invalid, expired or could not be saved. Start again if needed.</string>
 </resources>

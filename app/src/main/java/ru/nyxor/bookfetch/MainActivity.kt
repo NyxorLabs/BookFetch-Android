@@ -82,8 +82,11 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings) {
                     label = { Text(stringResource(R.string.search_hint)) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
             }
-            if (page == Page.SETTINGS) SettingsScreen(app.settings, settings)
-            else Text(stringResource(page.message))
+            if (page == Page.SETTINGS) {
+                SettingsScreen(app.settings, settings)
+                HorizontalDivider()
+                YandexAccountScreen(app.yandexVault)
+            } else Text(stringResource(page.message))
             if (page == Page.CATALOGS) Text(stringResource(R.string.saved_catalogs, catalogCount))
             if (page == Page.DOWNLOADS) Text(stringResource(R.string.saved_jobs, downloadCount))
         }

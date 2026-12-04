@@ -2,9 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.2 foundation
+## Status: 1.0.0-alpha.3 OAuth developer preview
 
-Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. No provider credentials or network permissions. Initial icon is temporary. License must be finalized before public distribution.
+Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret, no network permissions, no verified Books API access. Initial icon is temporary. License must be finalized before public distribution.
 
 ## Build
 
@@ -13,6 +13,10 @@ JDK 17, Gradle 8.13, Android SDK 36. Run `gradle :app:lintDebug :app:testDebugUn
 ## Distribution signing
 
 Configure repository Actions secrets ANDROID_KEYSTORE_BASE64 (base64 PKCS12), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Keep an encrypted offline backup of the keystore and passwords. Never commit signing material. CI on main verifies and uploads a separately signed release APK if all four secrets exist; partial configuration fails. The old alpha.1 debug APK will generally need to be uninstalled once to change signing certificate. Debug APKs are not intended for persistent updates.
+
+## Yandex authorization preview
+
+Register an authorized OAuth client at https://oauth.yandex.ru/ with redirect https://oauth.yandex.ru/verification_code. In Settings enter its Client ID, open the browser and paste the resulting URL into the app. The attempt expires in ten minutes; the token is encrypted locally and never displayed. Removing it only deletes local data, not the provider grant. This is a developer-only manual OAuth test, not a production login or proof of Books API permission.
 
 ## Next
 

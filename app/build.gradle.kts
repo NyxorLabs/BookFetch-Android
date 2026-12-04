@@ -11,8 +11,8 @@ android {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.0-alpha.2"
+        versionCode = 3
+        versionName = "1.0.0-alpha.3"
     }
     val signingFile = System.getenv("BOOKFETCH_SIGNING_FILE")
     if (!signingFile.isNullOrBlank()) {
