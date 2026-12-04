@@ -97,10 +97,9 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYan
             }
             if (page == Page.SETTINGS) {
                 SettingsScreen(app.settings, settings)
-                HorizontalDivider()
-                YandexAccountScreen(app.yandexId, app.yandexVault, app.coverLoader, onYandexLogin)
+            } else if (page == Page.CATALOGS) {
+                CatalogsScreen(app, catalogCount, onYandexLogin)
             } else if (page != Page.SEARCH) Text(stringResource(page.message))
-            if (page == Page.CATALOGS) Text(stringResource(R.string.saved_catalogs, catalogCount))
             if (page == Page.DOWNLOADS) Text(stringResource(R.string.saved_jobs, downloadCount))
         }
     }

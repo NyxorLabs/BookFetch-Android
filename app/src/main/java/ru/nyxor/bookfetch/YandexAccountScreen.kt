@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -19,10 +20,11 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
     imageLoader: ImageLoader, onLogin: () -> Unit) {
     val state by account.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var legacy by remember { mutableStateOf(false) }
+    var legacyStatus by remember { mutableStateOf("loading") }
+    var legacyBusy by remember { mutableStateOf(false) }
     var legacyError by remember { mutableStateOf(false) }
     LaunchedEffect(legacyVault) {
-        legacy = withContext(Dispatchers.IO) { legacyVault.status() != "empty" }
+        legacyStatus = withContext(Dispatchers.IO) { legacyVault.status() }
     }
     val busy = state.status == "loading"
     Text(stringResource(R.string.yandex_account), style = MaterialTheme.typography.titleMedium)
@@ -39,7 +41,7 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
         "expired", "invalid" -> R.string.yandex_expired
         "error" -> R.string.yandex_profile_error
         "loading" -> R.string.yandex_profile_loading
-        else -> R.string.yandex_empty
+        else -> R.string.catalog_account_disconnected
     }))
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     Button(onClick = onLogin, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
@@ -54,15 +56,30 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
         }
     }
     Text(stringResource(R.string.yandex_books_separate), style = MaterialTheme.typography.bodySmall)
-    if (legacy) {
-        Text(stringResource(R.string.yandex_legacy_present))
-        OutlinedButton(onClick = {
+    HorizontalDivider()
+    Text(stringResource(R.string.catalog_export_credentials), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(when(legacyStatus) {
+        "loading" -> R.string.catalog_probe_checking
+        "stored" -> R.string.catalog_export_token_stored
+        "expired" -> R.string.catalog_export_token_expired
+        "error" -> R.string.yandex_vault_error
+        else -> R.string.catalog_export_token_empty
+    }))
+    if (legacyStatus != "empty" && legacyStatus != "loading") {
+        OutlinedButton(enabled = !legacyBusy, onClick = {
+            legacyBusy = true
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) { legacyVault.clear() }
-                    legacy = false
+                    legacyStatus = "empty"
                     legacyError = false
-                } catch (_: Exception) { legacyError = true }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    legacyError = true
+                } finally {
+                    legacyBusy = false
+                }
             }
         }) { Text(stringResource(R.string.yandex_legacy_clear)) }
     }

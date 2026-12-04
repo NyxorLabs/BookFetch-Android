@@ -78,4 +78,26 @@
     <string name="yandex_books_separate">Доступ к профилю Яндекс ID не даёт разрешения на скачивание книг. Токен профиля не используется загрузчиком книг.</string>
     <string name="yandex_legacy_present">На устройстве остался отдельный токен из предыдущей тестовой версии.</string>
     <string name="yandex_legacy_clear">Удалить прежний токен книг</string>
+    <string name="catalog_back">Назад к каталогам</string>
+    <string name="catalog_builtin">Встроенные источники</string>
+    <string name="catalog_custom">Пользовательские каталоги</string>
+    <string name="catalog_account_connected">Яндекс ID подключён</string>
+    <string name="catalog_account_disconnected">Аккаунт не подключён</string>
+    <string name="catalog_account_expired">Требуется повторный вход</string>
+    <string name="catalog_yandex_description">Электронные книги и аудиокниги</string>
+    <string name="catalog_source_settings">Настройки источника</string>
+    <string name="catalog_opds_empty">Нет добавленных каталогов OPDS</string>
+    <string name="catalog_opds_planned">Добавление и управление каталогами OPDS запланировано на одну из следующих версий.</string>
+    <string name="catalog_diagnostics">Диагностика подключения</string>
+    <string name="catalog_public_check_note">Проверка открытого поиска тестовым запросом «Пушкин» без передачи токена аккаунта.</string>
+    <string name="catalog_probe_idle">Открытый каталог: не проверен</string>
+    <string name="catalog_probe_checking">Проверка…</string>
+    <string name="catalog_probe_ok">Открытый каталог: доступен</string>
+    <string name="catalog_probe_empty">Открытый каталог ответил, но не вернул книг.</string>
+    <string name="catalog_probe_button">Проверить подключение к каталогу</string>
+    <string name="catalog_export_unverified">Право на экспорт книг не подтверждено. Вход в профиль и доступность открытого поиска не дают права на экспорт.</string>
+    <string name="catalog_export_credentials">Данные доступа к экспорту книг</string>
+    <string name="catalog_export_token_stored">Прежний отдельный токен сохранён локально. Доступ к экспорту не подтверждён.</string>
+    <string name="catalog_export_token_expired">Срок действия прежнего отдельного токена истёк.</string>
+    <string name="catalog_export_token_empty">Отдельный токен для экспорта книг отсутствует.</string>
 </resources>

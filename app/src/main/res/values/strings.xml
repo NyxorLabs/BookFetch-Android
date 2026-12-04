@@ -78,4 +78,26 @@
     <string name="yandex_books_separate">Yandex ID profile access is separate from permission to download books. The profile token is not used by the book downloader.</string>
     <string name="yandex_legacy_present">A separate token from the previous developer preview remains on this device.</string>
     <string name="yandex_legacy_clear">Remove previous book token</string>
+    <string name="catalog_back">Back to catalogs</string>
+    <string name="catalog_builtin">Built-in sources</string>
+    <string name="catalog_custom">Custom catalogs</string>
+    <string name="catalog_account_connected">Yandex ID connected</string>
+    <string name="catalog_account_disconnected">Account not connected</string>
+    <string name="catalog_account_expired">Sign in again</string>
+    <string name="catalog_yandex_description">E-books and audiobooks</string>
+    <string name="catalog_source_settings">Source settings</string>
+    <string name="catalog_opds_empty">No OPDS catalogs added</string>
+    <string name="catalog_opds_planned">Adding and managing OPDS catalogs is planned for a later version.</string>
+    <string name="catalog_diagnostics">Connection diagnostics</string>
+    <string name="catalog_public_check_note">Checks the public search with a sample query (Pushkin), without sending your account token.</string>
+    <string name="catalog_probe_idle">Public catalog: not checked</string>
+    <string name="catalog_probe_checking">Checking…</string>
+    <string name="catalog_probe_ok">Public catalog: available</string>
+    <string name="catalog_probe_empty">Public catalog responded, but returned no books.</string>
+    <string name="catalog_probe_button">Check catalog connection</string>
+    <string name="catalog_export_unverified">Book export permission has not been verified. Successful profile login or public search does not grant export rights.</string>
+    <string name="catalog_export_credentials">Book export credentials</string>
+    <string name="catalog_export_token_stored">Previous separate token is stored locally. Export access is not verified.</string>
+    <string name="catalog_export_token_expired">Previous separate token has expired.</string>
+    <string name="catalog_export_token_empty">No separate book export token.</string>
 </resources>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.5.3 (development)
+- Move Yandex ID authorization to Catalogs → Yandex Books → Source settings; whole card opens settings and Android back returns to catalog list.
+- Separate built-in and custom catalog sections; OPDS management remains planned.
+- Add on-demand anonymous catalog connectivity probe, distinct account and legacy export credential status, and explicit unverified export access.
+- Preserve existing login vault, signing identity and general settings; add diagnostic error mapping test.
+
 ## 1.0.0-alpha.5.2 (CI passed; owner sign-in PASS)
 - Owner confirmed successful official Yandex ID authorization on a physical Android device. Profile display, restart persistence, account switching, disconnect and book export are not separately confirmed.
 - Official Yandex LoginSDK 3.1.3, registered BookFetch public client ID and automatic activity result.
