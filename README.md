@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.9.4 fragmented M4A metadata support
+## Status: 1.0.0-alpha.9.5 fragmented M4A duration compatibility
+
+For continuous zero-based indexed audio without an edit list, fill zero initialization movie, track and media duration fields using the complete sidx timeline. Existing nonzero durations and fragment bytes remain unchanged. Player compatibility requires device verification.
 
 Supported single-track fragmented MP4/DASH files with consecutive sidx/moof/mdat and relative sample addressing are tagged by rewriting only the initialization movie and preserving the entire fragment suffix byte-for-byte. Unsupported layouts still retain original audio with diagnostics.
 

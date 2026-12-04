@@ -142,6 +142,34 @@ class AudioTagsTest {
             error("missing sidx")
         }
         assertArrayEquals(suffix(source),suffix(target))
+        // FFmpeg's empty initialization movie has zero mvhd duration. Verify
+        // that the writer advertises the complete indexed duration, not a fragment.
+        fun movieDuration(file: File): Double {
+            val b = file.readBytes()
+            var pos = 0
+            while (pos + 8 <= b.size) {
+                val n = ByteBuffer.wrap(b,pos,4).int
+                require(n >= 8 && n <= b.size-pos)
+                if (String(b,pos+4,4,Charsets.ISO_8859_1) == "moov") {
+                    var child = pos+8
+                    while (child+8 <= pos+n) {
+                        val size = ByteBuffer.wrap(b,child,4).int
+                        require(size >= 8 && size <= pos+n-child)
+                        if (String(b,child+4,4,Charsets.ISO_8859_1) == "mvhd") {
+                            val h = ByteBuffer.wrap(b)
+                            require(b[child+8].toInt() == 0)
+                            return (h.getInt(child+24).toLong() and 0xffffffffL).toDouble() /
+                                (h.getInt(child+20).toLong() and 0xffffffffL)
+                        }
+                        child += size
+                    }
+                }
+                pos += n
+            }
+            error("missing mvhd")
+        }
+        assertEquals(0.0,movieDuration(source),0.0)
+        assertTrue("complete movie duration",movieDuration(target) in 0.95..1.1)
     }
 
     /** Generate short genuine audio on CI; compare decoded samples and reader tags. */

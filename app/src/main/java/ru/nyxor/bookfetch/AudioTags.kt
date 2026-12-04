@@ -224,6 +224,49 @@ internal object AudioTags {
         return ByteArray(top.size.toInt()).also { input.readFully(it) }
     }
 
+    /** Fill missing initialization durations only for a continuous, zero-based
+     * audio timeline without an edit list. Never alter sample timing or offsets. */
+    private fun fillFragmentDurations(raw: ByteArray, ticks: Long, scale: Long): ByteArray {
+        if (ticks <= 0 || scale <= 0) return raw
+        val movie = atoms(atoms(raw).single().body)
+        val track = movie.singleOrNull { it.kind == "trak" } ?: return raw
+        val tc = atoms(track.body)
+        if (tc.any { it.kind == "edts" }) return raw
+        val media = tc.singleOrNull { it.kind == "mdia" } ?: return raw
+        val mc = atoms(media.body)
+        val mvhd = movie.singleOrNull { it.kind == "mvhd" } ?: return raw
+        val tkhd = tc.singleOrNull { it.kind == "tkhd" } ?: return raw
+        val mdhd = mc.singleOrNull { it.kind == "mdhd" } ?: return raw
+        fun version(a: Atom): Int = a.body.firstOrNull()?.toInt() ?: -1
+        fun timescale(a: Atom): Long {
+            val pos = when (version(a)) { 0 -> 12; 1 -> 20; else -> return 0L }
+            val b = a.body
+            return if (b.size >= pos+4) uint(b,pos) else 0L
+        }
+        fun convert(target: Long): Long {
+            if (target <= 0 || ticks > (Long.MAX_VALUE-scale/2)/target) return 0
+            return (ticks*target+scale/2)/scale
+        }
+        val movieTicks = convert(timescale(mvhd))
+        val mediaTicks = convert(timescale(mdhd))
+        if (movieTicks <= 0 || mediaTicks <= 0) return raw
+        fun fill(a: Atom, value: Long, v0: Int, v1: Int): ByteArray {
+            val b = a.body
+            when (version(a)) {
+                0 -> if (b.size >= v0+4 && value <= 0xffffffffL && uint(b,v0) == 0L)
+                    ByteBuffer.wrap(b).putInt(v0,value.toInt())
+                1 -> if (b.size >= v1+8 && ByteBuffer.wrap(b).getLong(v1) == 0L)
+                    ByteBuffer.wrap(b).putLong(v1,value)
+            }
+            return atom(a.kind,b)
+        }
+        val updatedMedia = atom("mdia",replace(mc,"mdhd",fill(mdhd,mediaTicks,16,24)))
+        val updatedTrack = atom("trak",replace(atoms(replace(tc,"tkhd",fill(tkhd,movieTicks,20,28))),
+            "mdia",updatedMedia))
+        return atom("moov",replace(atoms(replace(movie,"mvhd",fill(mvhd,movieTicks,16,24))),
+            "trak",updatedTrack))
+    }
+
     /** Accept the indexed, single-track DASH layout with relative sample
      * addressing. Moving the entire suffix by the same amount leaves its
      * indexes and every fragment's offsets unchanged. Reject absolute offsets,
@@ -260,6 +303,9 @@ internal object AudioTags {
         val trex = one(mvex,"trex").body
         accept(trex.size >= 8)
         val trackId = uint(trex,4)
+        var timelineScale = 0L
+        var timelineTicks = 0L
+        var continuous = true
         for (i in tail.indices step 3) {
             check()
             val (index, fragment, data) = tail.subList(i,i+3)
@@ -273,6 +319,13 @@ internal object AudioTags {
                 else uint(ix,20) == 0L && uint(ix,24) == 0L))
             accept((ix[at+2].toInt() and 255) == 0 && (ix[at+3].toInt() and 255) == 1)
             accept(uint(ix,at+4) == fragment.size + data.size)
+            val scale = uint(ix,8)
+            val start = if (version == 0) uint(ix,12) else ByteBuffer.wrap(ix).getLong(12)
+            val duration = uint(ix,at+8)
+            if (i == 0) timelineScale = scale
+            if (scale <= 0 || scale != timelineScale || start != timelineTicks || duration <= 0 ||
+                timelineTicks > Long.MAX_VALUE-duration) continuous = false
+            if (continuous) timelineTicks += duration
             val fc = atoms(one(atoms(readBox(input,fragment)),"moof").body)
             accept(fc.all { it.kind in setOf("mfhd","traf") })
             one(fc,"mfhd")
@@ -286,7 +339,8 @@ internal object AudioTags {
             accept(trun.size >= 12 && (uint(trun,0) and 1L) == 1L &&
                 uint(trun,8) == fragment.size + data.header)
         }
-        val updated = taggedMoov(raw,f,fragmented = true)
+        val initialized = if (continuous) fillFragmentDurations(raw,timelineTicks,timelineScale) else raw
+        val updated = taggedMoov(initialized,f,fragmented = true)
         copy(input,out,0L,moov.start,check)
         out.write(updated)
         val suffix = moov.start + moov.size

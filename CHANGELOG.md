@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.9.4 (development; fragmented M4A tags)
+## 1.0.0-alpha.9.5 (development; fragmented audio duration compatibility)
+- Fill missing mvhd/tkhd/mdhd durations from a validated continuous zero-based sidx timeline, respecting each timescale and header version. Preserve existing nonzero fields, edit-list layouts and the exact fragment suffix. This targets players reporting only first-fragment duration and exaggerated bitrate.
+- Extend fragmented audio test to check initialization movie duration in addition to tags and audio integrity. AIMP acceptance pending.
+
+## 1.0.0-alpha.9.4 (CI passed; AIMP duration defect reported)
 - Support single-track indexed DASH audio with consecutive sidx/moof/mdat, empty initialization chunk offsets and moof-relative sample addressing. Rewrite initialization metadata in place in the output stream and preserve the fragment suffix byte-for-byte. Reject other layouts, absolute offsets and unsupported auxiliary structures.
 - Add synthetic fragmented AAC round-trip test checking tags, decoded audio hash and exact fragment bytes. No user audio included in repository. No changes to transfer or signing configuration.
 
