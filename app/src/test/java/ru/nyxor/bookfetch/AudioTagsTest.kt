@@ -101,10 +101,10 @@ class AudioTagsTest {
             assertEquals("Глава",actual.getString("title"))
             assertEquals("Дозоры",actual.getString("album"))
             assertEquals("Автор",actual.getString("artist"))
-            assertEquals("2/3",actual.getString("track"))
+            assertEquals(extension + " fastStart=" + fastStart + " track metadata", "2/3", actual.getString("track"))
             fun hash(file: File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0",
                 "-f","hash","-hash","sha256","-")
-            assertEquals(hash(source),hash(target))
+            assertEquals(extension + " fastStart=" + fastStart + " decoded audio hash", hash(source),hash(target))
         }
     }
 }

@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0-alpha.9.1 (development; CI host dependency fix)
+## 1.0.0-alpha.9.2 (development; MP3 track metadata correction)
+- Correct ID3 TRCK serialization to use the numeric chapter index and count instead of an invalid placeholder. Retain the real-media round-trip and decoded audio hash checks, with format-specific failure messages.
+
+## 1.0.0-alpha.9.1 (CI: 82/83 tests passed; MP3 track metadata defect)
 - Install FFmpeg and ffprobe on GitHub Actions runners when missing, then verify both before running audio integrity tests. No Android runtime or signing changes.
 
 ## 1.0.0-alpha.9 (CI stopped before compilation; embedded chapter tags)

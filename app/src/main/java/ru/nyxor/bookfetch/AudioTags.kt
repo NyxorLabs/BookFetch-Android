@@ -129,7 +129,7 @@ internal object AudioTags {
             if (version == 4) sync(body.size) else int(body.size), byteArrayOf(0,0), body)
         val fields = linkedMapOf("TIT2" to f.title, "TALB" to f.album, "TPE1" to f.artist,
             "TPE2" to f.artist, "TCOM" to f.narrator, "TIT1" to f.series,
-            "TCON" to "Audiobook", "TRCK" to "undefined/undefined")
+            "TCON" to "Audiobook", "TRCK" to (f.track.toString() + "/" + f.count.toString()))
         val year = f.date.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }.orEmpty()
         if (version == 4) fields["TDRC"] = f.date else fields["TYER"] = year
         val replaced = fields.filterValues { it.isNotBlank() }.keys.toMutableSet()

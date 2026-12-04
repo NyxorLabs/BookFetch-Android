@@ -2,7 +2,7 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.9.1 embedded chapter tags
+## Status: 1.0.0-alpha.9.2 embedded chapter tags
 
 CI installs FFmpeg/ffprobe on the build host if missing for audio integrity tests; neither is bundled in the Android app.
 
