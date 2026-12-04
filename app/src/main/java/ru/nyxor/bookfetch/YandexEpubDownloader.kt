@@ -57,9 +57,10 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             catch (_: Exception) { null } ?: throw EpubFailure("auth")
             val temp = File.createTempFile("epub-", ".part", app.cacheDir)
             var prepared = temp
+            var metadataFile: File? = null
             try {
                 progress(EpubProgress("metadata"))
-                val archive = client.newCall(request("https://api.bookmate.yandex.net/api/v5/books/$uid", token, false)).execute().use { response ->
+                val resource = client.newCall(request("https://api.bookmate.yandex.net/api/v5/books/$uid", token, false)).execute().use { response ->
                     status(response)
                     val body = response.body ?: throw EpubFailure("invalid")
                     if (body.contentType()?.subtype != "json") throw EpubFailure("invalid")
@@ -74,8 +75,10 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                             raw.write(buffer, 0, n)
                         }
                     }
-                    exportUrl(JSONObject(raw.toString("UTF-8")), uid)
+                    JSONObject(raw.toString("UTF-8"))
                 }
+                val archive = exportUrl(resource, uid)
+                val details = EpubMetadata.fromYandex(resource)
                 ctx.ensureActive()
                 client.newCall(request(archive, token, true)).execute().use { response ->
                     status(response)
@@ -107,15 +110,19 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                 }
                 progress(EpubProgress("validate", temp.length()))
                 prepared = EpubArchive.normalize(temp) { ctx.ensureActive() }
+                progress(EpubProgress("prepare", temp.length()))
+                val result = EpubMetadata.prepare(prepared, details, "https://books.yandex.ru/books/$uid", book.title) { ctx.ensureActive() }
+                metadataFile = result.file
                 progress(EpubProgress("save", temp.length()))
                 ctx.ensureActive()
-                storage.saveEpub(folder, book.title, prepared) { ctx.ensureActive() }
+                storage.saveEpub(folder, result.fileStem, result.file) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { throw e }
             catch (_: SecurityException) { throw EpubFailure("folder") }
             catch (_: IOException) { throw EpubFailure("network") }
             catch (_: Exception) { throw EpubFailure("invalid") }
             finally {
+                metadataFile?.delete()
                 if (prepared != temp) prepared.delete()
                 temp.delete()
             }

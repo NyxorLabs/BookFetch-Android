@@ -114,9 +114,9 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         catch (_: Exception) { throw EpubFailure("folder") }
     }
 
-    fun saveEpub(folder: String?, title: String, file: File, check: () -> Unit): SavedEpub {
+    fun saveEpub(folder: String?, fileStem: String, file: File, check: () -> Unit): SavedEpub {
         val size = file.length()
-        val uri = write(folder, EpubArchive.fileName(title), "application/epub+zip", true) { output ->
+        val uri = write(folder, EpubMetadata.fileStem(fileStem, emptyList()) + ".epub", "application/epub+zip", true) { output ->
             file.inputStream().use { input ->
                 val buffer = ByteArray(65536)
                 while (true) {

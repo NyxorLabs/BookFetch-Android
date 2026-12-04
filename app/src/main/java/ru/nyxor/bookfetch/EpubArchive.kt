@@ -38,7 +38,7 @@ object EpubArchive {
     private const val CONTAINER = "urn:oasis:names:tc:opendocument:xmlns:container"
     private const val OPF = "http://www.idpf.org/2007/opf"
 
-    private fun xml(zip: ZipFile, path: String): Element {
+    internal fun xml(zip: ZipFile, path: String): Element {
         if (!safeName(path)) throw EpubFailure("epub_package")
         val entry = zip.getEntry(path) ?: throw EpubFailure("epub_package")
         if (entry.isDirectory || entry.size !in 1..1048576) throw EpubFailure("epub_package")
@@ -57,7 +57,7 @@ object EpubArchive {
         return document.documentElement ?: throw EpubFailure("epub_package")
     }
 
-    private fun children(root: Element, ns: String, name: String): List<Element> =
+    internal fun children(root: Element, ns: String, name: String): List<Element> =
         (0 until root.childNodes.length).mapNotNull { root.childNodes.item(it) as? Element }
             .filter { it.namespaceURI == ns && it.localName == name }
 

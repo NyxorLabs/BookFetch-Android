@@ -62,6 +62,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
                         QueueStates.RUNNING -> when(job.stage) {
                             "download" -> R.string.epub_transfer
                             "validate" -> R.string.epub_validate
+                            "prepare" -> R.string.epub_prepare_stage
                             "save" -> R.string.epub_save
                             else -> R.string.epub_metadata
                         }
@@ -91,6 +92,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
                         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
                             "download" -> R.string.epub_transfer
                             "validate" -> R.string.epub_validate
+                            "prepare" -> R.string.epub_prepare_stage
                             "save" -> R.string.epub_save
                             else -> R.string.epub_metadata
                         })), style = MaterialTheme.typography.bodySmall)

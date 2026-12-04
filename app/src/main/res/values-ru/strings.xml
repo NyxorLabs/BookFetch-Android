@@ -146,4 +146,5 @@
     <string name="size_unit_tb">ТБ</string>
     <string name="size_unit_pb">ПБ</string>
     <string name="size_unit_eb">ЭБ</string>
+    <string name="epub_prepare_stage">Подготовка метаданных EPUB</string>
 </resources>

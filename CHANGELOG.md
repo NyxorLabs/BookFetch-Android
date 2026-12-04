@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.6.5 (development)
+- Normalize Yandex resource metadata following the server model; update EPUB title, annotation, language, source, missing date, authors, publisher, genres and unambiguous series.
+- Preserve existing rights, identifiers, author refinements, cover declarations and image/chapter payloads. Cover conversion/discovery remains separate.
+- Name output Author - Title.epub with bounded safe UTF-8 filenames; expose preparation stage. Add synthetic metadata tests.
+- Includes readable sizes from alpha.6.4; both versions await device acceptance.
+
 ## 1.0.0-alpha.6.4 (development)
 - Display localized decimal file sizes in Downloads with automatically selected units, up to two fractional digits, and a single final size for completed jobs.
 - Keep exact byte counters and the existing download and storage logic unchanged. Add three formatter tests.
