@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">BookFetch</string>
+    <string name="search">Поиск</string>
+    <string name="catalogs">Каталоги</string>
+    <string name="downloads">Загрузки</string>
+    <string name="library">Мои книги</string>
+    <string name="settings">Настройки</string>
+    <string name="search_hint">Название книги или автор</string>
+    <string name="search_empty">В этой сборке источники книг ещё не подключены.</string>
+    <string name="catalogs_empty">Каталоги OPDS появятся в следующем этапе разработки.</string>
+    <string name="downloads_empty">Нет загрузок. Движок загрузок пока не реализован.</string>
+    <string name="library_empty">Локальных книг пока нет.</string>
+    <string name="settings_empty">Нативное приложение Android. Python и сервер не требуются.</string>
+    <string name="version">Версия %1$s</string>
+</resources>
