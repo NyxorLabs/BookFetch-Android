@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.8.1 (development; audiobook metadata)
+## 1.0.0-alpha.8.2 (development; empty output directory cleanup)
+- Track exact created audio directory references in a backward-compatible output ledger. After explicit file deletion or failed publication, attempt to prune empty book and recorded created ancestor directories, deepest first. Never scan arbitrary folders or delete nonempty local directories; SAF checks children and skips unknown results. Scoped storage/provider restrictions may leave directories behind.
+- Old output ledgers can recover only a common immediate book directory when exact file references still resolve. Already-deleted records cannot be recovered; manually remove existing empty folders. Shared ancestors may remain if another book occupied them when the creating job was removed. No broad storage permission added. Add ledger tests.
+
+## 1.0.0-alpha.8.1 (CI passed; empty folder deletion defect reported)
 - Write UTF-8 metadata.json with the eight server book_tags fields: book_title, authors, narrator, series, series_index, date, description, source. Use original provider metadata, leave unknown or ambiguous values empty, and include only canonical public book URL, never raw API responses or signed media URLs.
 - Publish metadata.json alongside chapters and optional cover.jpg through existing storage and track its output reference for deletion. Metadata is bounded to 64 KiB; preserve cached chapters on metadata write failure. No embedded audio tags, format conversion, database or background transfer changes. Add synthetic metadata and output tests.
 

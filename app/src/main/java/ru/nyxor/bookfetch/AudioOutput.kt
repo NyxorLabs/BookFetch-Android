@@ -7,7 +7,8 @@ import org.json.JSONObject
 internal data class AudioOutputFile(val reference: String, val bytes: Long)
 internal object AudioOutput {
     private const val PREFIX = "audio-files:v1:"
-    fun isGroup(reference: String) = reference.startsWith(PREFIX)
+    private const val PREFIX_V2 = "audio-files:v2:"
+    fun isGroup(reference: String) = reference.startsWith(PREFIX) || reference.startsWith(PREFIX_V2)
 
     fun path(details: EpubDetails, fallbackTitle: String, unknownAuthor: String, unknownTitle: String): List<String> {
         val author = EpubMetadata.fileStem(details.authors.joinToString(", ").ifBlank { unknownAuthor }, emptyList())
@@ -30,18 +31,35 @@ internal object AudioOutput {
         return index.toString().padStart(maxOf(2, count.toString().length), '0') + "." + extension
     }
 
-    fun encode(files: List<AudioOutputFile>): String {
+    fun encode(files: List<AudioOutputFile>, directories: List<String> = emptyList()): String {
         require(files.size in 1..(AudioExport.MAX_CHAPTERS + 2))
         require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 && it.bytes in 1..AudioExport.MAX_CHAPTER_BYTES })
         require(files.map { it.reference }.distinct().size == files.size)
-        return PREFIX + JSONArray().apply {
+        val entries = JSONArray().apply {
             files.forEach { put(JSONObject().put("uri", it.reference).put("bytes", it.bytes)) }
-        }.toString()
+        }
+        validateDirectories(directories)
+        return if (directories.isEmpty()) PREFIX + entries.toString()
+            else PREFIX_V2 + JSONObject().put("files", entries).put("directories", JSONArray(directories)).toString()
+    }
+
+    private fun validateDirectories(directories: List<String>) {
+        require(directories.size <= 3 && directories.distinct().size == directories.size)
+        require(directories.all { it.length in 1..8192 && (it.startsWith("file:///") || it.startsWith("content://")) })
+    }
+
+    fun directories(reference: String): List<String> {
+        require(isGroup(reference) && reference.length <= 5 * 1024 * 1024)
+        if (!reference.startsWith(PREFIX_V2)) return emptyList()
+        val arr = JSONObject(reference.removePrefix(PREFIX_V2)).getJSONArray("directories")
+        require(arr.length() <= 3)
+        return (0 until arr.length()).map { arr.getString(it) }.also(::validateDirectories)
     }
 
     fun decode(reference: String, expectedBytes: Long): List<AudioOutputFile> {
         require(isGroup(reference) && reference.length <= 5 * 1024 * 1024)
-        val arr = JSONArray(reference.removePrefix(PREFIX))
+        val arr = if (reference.startsWith(PREFIX_V2)) JSONObject(reference.removePrefix(PREFIX_V2)).getJSONArray("files")
+            else JSONArray(reference.removePrefix(PREFIX))
         require(arr.length() in 1..(AudioExport.MAX_CHAPTERS + 2))
         val files = (0 until arr.length()).map {
             val entry = arr.getJSONObject(it)
