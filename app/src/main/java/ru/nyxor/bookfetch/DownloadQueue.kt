@@ -159,7 +159,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                             outputUri = output.uri, errorCode = null)
                         cancelled || row.state == QueueStates.CANCELLING ->
                             row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null)
-                        else -> row.copy(state = QueueStates.FAILED, stage = null, errorCode = error ?: "invalid")
+                        else -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid")
                     })
                 } finally {
                     active = null

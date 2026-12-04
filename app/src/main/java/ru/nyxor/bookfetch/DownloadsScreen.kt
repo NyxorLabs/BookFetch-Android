@@ -83,6 +83,14 @@ fun DownloadsScreen(queue: DownloadQueue) {
                             else stringResource(R.string.queue_bytes, job.bytesDownloaded),
                             style = MaterialTheme.typography.bodySmall)
                     }
+                    if (job.state == QueueStates.FAILED && job.stage != null) {
+                        Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
+                            "download" -> R.string.epub_transfer
+                            "validate" -> R.string.epub_validate
+                            "save" -> R.string.epub_save
+                            else -> R.string.epub_metadata
+                        })), style = MaterialTheme.typography.bodySmall)
+                    }
                     if (job.state == QueueStates.FAILED) Text(stringResource(when(job.errorCode) {
                         "folder" -> R.string.epub_folder
                         "auth" -> R.string.epub_auth
@@ -92,6 +100,15 @@ fun DownloadsScreen(queue: DownloadQueue) {
                         "denied" -> R.string.epub_denied
                         "unavailable" -> R.string.epub_unavailable
                         "protected" -> R.string.epub_protected
+                        "epub_limit" -> R.string.epub_limit
+                        "epub_unsafe" -> R.string.epub_unsafe
+                        "epub_crc" -> R.string.epub_crc
+                        "epub_container" -> R.string.epub_container
+                        "epub_package" -> R.string.epub_package
+                        "epub_mime_missing" -> R.string.epub_mime_missing
+                        "epub_mime" -> R.string.epub_mime
+                        "epub_zip" -> R.string.epub_zip
+                        "epub_prepare" -> R.string.epub_prepare
                         "rate" -> R.string.search_rate
                         "network" -> R.string.search_network
                         else -> R.string.epub_invalid

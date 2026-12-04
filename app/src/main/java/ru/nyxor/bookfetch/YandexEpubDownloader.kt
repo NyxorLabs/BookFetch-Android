@@ -56,6 +56,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             val token = try { account.bookToken() } catch (e: CancellationException) { throw e }
             catch (_: Exception) { null } ?: throw EpubFailure("auth")
             val temp = File.createTempFile("epub-", ".part", app.cacheDir)
+            var prepared = temp
             try {
                 progress(EpubProgress("metadata"))
                 val archive = client.newCall(request("https://api.bookmate.yandex.net/api/v5/books/$uid", token, false)).execute().use { response ->
@@ -105,16 +106,17 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                     if (done == 0L || (total != null && done != total)) throw EpubFailure("invalid")
                 }
                 progress(EpubProgress("validate", temp.length()))
-                EpubArchive.validate(temp) { ctx.ensureActive() }
+                prepared = EpubArchive.normalize(temp) { ctx.ensureActive() }
                 progress(EpubProgress("save", temp.length()))
                 ctx.ensureActive()
-                storage.saveEpub(folder, book.title, temp) { ctx.ensureActive() }
+                storage.saveEpub(folder, book.title, prepared) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { throw e }
             catch (_: SecurityException) { throw EpubFailure("folder") }
             catch (_: IOException) { throw EpubFailure("network") }
             catch (_: Exception) { throw EpubFailure("invalid") }
             finally {
+                if (prepared != temp) prepared.delete()
                 temp.delete()
             }
         }

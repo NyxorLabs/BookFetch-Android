@@ -2,7 +2,7 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.6.2 server-compatible EPUB adapter
+## Status: 1.0.0-alpha.6.3 EPUB normalization and error diagnostics
 
 Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret or verified authenticated Books API access. Alpha.4 adds experimental anonymous catalog metadata search, cover images, pagination and links to the official website. No token is sent to the catalog. Alpha.5 adds an experimental foreground EPUB export pipeline: requires explicit job export confirmation, checks authenticated metadata and the fixed service archive endpoint, validates archive structure and CRCs, rejects protected archives and saves to the chosen SAF folder. The Android registered client's access has not been verified against the live Books API; ordinary reading access is not an export grant. No background queue yet. Initial icon is temporary. License must be finalized before public distribution.
 
@@ -25,6 +25,10 @@ Open Catalogs → Yandex Books to manage the Yandex ID account, refresh the prof
 ## Catalog notice
 
 The anonymous search is an experimental, undocumented interface and can stop working. Requests stop on access denial, without retries or alternate credentials. Search document adapted from stepan163s/yandex-book-api (MIT); license included in app assets. Public metadata does not imply download rights.
+
+## EPUB preparation
+
+For standard unprotected EPUBs only, a missing MIME marker or a marker padded with ASCII whitespace can be normalized after validating the archive and checking container.xml, package metadata, manifest and spine. The original is unchanged, and the repaired copy is revalidated. Protected or invalid archives are rejected; the job reports a specific error and its last stage. This is the MIME normalization step from the server design, not the full metadata/cover preparation pipeline.
 
 ## Storage
 

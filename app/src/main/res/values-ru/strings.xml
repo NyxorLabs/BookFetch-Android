@@ -127,4 +127,14 @@
     <string name="books_http_401">Яндекс Книги отклонили токен (HTTP 401). Возможно, зарегистрированный клиент не имеет доступа к API Книг.</string>
     <string name="books_http_403">Яндекс Книги отказали в доступе (HTTP 403). Загрузка остановлена.</string>
     <string name="books_consent_required">Перед повтором подтвердите право на экспорт книги.</string>
+    <string name="queue_failed_stage">Этап ошибки: %1$s</string>
+    <string name="epub_limit">Превышен допустимый размер архива или количество файлов.</string>
+    <string name="epub_unsafe">Недопустимые или повторяющиеся пути в архиве.</string>
+    <string name="epub_crc">Размер или контрольная сумма файла в архиве не совпадает.</string>
+    <string name="epub_container">Отсутствует META-INF/container.xml.</string>
+    <string name="epub_package">Некорректная структура пакета EPUB.</string>
+    <string name="epub_mime_missing">Отсутствует MIME-маркер EPUB.</string>
+    <string name="epub_mime">Неподдерживаемый MIME-маркер EPUB.</string>
+    <string name="epub_zip">Не удалось прочитать ZIP-архив (повреждённый или неподдерживаемый формат).</string>
+    <string name="epub_prepare">Не удалось подготовить EPUB.</string>
 </resources>

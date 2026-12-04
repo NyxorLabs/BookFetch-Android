@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0-alpha.6.2 (development)
+## 1.0.0-alpha.6.3 (development)
+- Port server-style MIME marker normalization for standard, unprotected EPUB packages with valid container, manifest and spine. No DRM removal; reject unsafe paths, wrong MIME, invalid package and corrupted data.
+- Preserve original archive, validate repaired output, remove temporary files; report specific archive errors and failed queue stage.
+- Add synthetic normalization tests.
+
+## 1.0.0-alpha.6.2 (CI passed; owner reported complete transfer but post-transfer failure)
+- Device screenshot shows 1,701,692 of 1,701,692 bytes received for one job, followed by an unspecified processing failure. Exact archive contents and final storage write not verified.
 - Align ordinary EPUB adapter with server BookFetch: explicit job export confirmation, authenticated metadata and fixed same-origin archive endpoint; no invented mandatory export metadata field.
 - Use only the registered Android client's token, distinguish missing token from HTTP 401/403; no credential fallback or redirects, preserve archive protection checks.
 - Room v2→v3 migration stores export confirmation; previous jobs require confirmation on retry. Live Books API acceptance is not established by SDK sign-in.

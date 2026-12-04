@@ -127,4 +127,14 @@
     <string name="books_http_401">Yandex Books rejected the token (HTTP 401). The registered client may not have Books API access.</string>
     <string name="books_http_403">Yandex Books denied access (HTTP 403). Download stopped.</string>
     <string name="books_consent_required">Confirm permission to export before retrying this job.</string>
+    <string name="queue_failed_stage">Failed stage: %1$s</string>
+    <string name="epub_limit">EPUB archive exceeds size or entry limits.</string>
+    <string name="epub_unsafe">Unsafe or duplicate archive paths.</string>
+    <string name="epub_crc">Archive entry length or checksum does not match.</string>
+    <string name="epub_container">EPUB container.xml is missing.</string>
+    <string name="epub_package">Invalid EPUB package structure.</string>
+    <string name="epub_mime_missing">EPUB MIME marker is missing.</string>
+    <string name="epub_mime">Unsupported EPUB MIME marker.</string>
+    <string name="epub_zip">Cannot read ZIP archive (invalid or unsupported ZIP).</string>
+    <string name="epub_prepare">Could not normalize the EPUB archive.</string>
 </resources>
