@@ -80,9 +80,35 @@ internal class AudioChapterCache(private val root: File) {
         return owner
     }
 
-    fun identity(owner: String, chapter: AudioChapter, name: String): String =
+    fun legacyIdentity(owner: String, chapter: AudioChapter, name: String): String =
         hash("audio-chapter-v1", owner, chapter.number.toString(), chapter.title,
             chapter.url.toString(), name, chapter.extension)
+
+    // Match server/resume_cache.py's narrowly recognized Bookmate CDN layout.
+    // Normalize cache identities only, never the URL actually used for requests.
+    fun identity(owner: String, chapter: AudioChapter, name: String): String {
+        val url = chapter.url
+        val volatile = setOf("sig","sign","signature","expires","expiration","exp","token",
+            "access_token","auth_token","auth-token","policy","key-pair-id","hdnea","hdnts","timestamp")
+        val query = (0 until url.querySize).map { url.queryParameterName(it) to url.queryParameterValue(it) }
+            .filter { (key,_) ->
+                val lower = key.lowercase(java.util.Locale.ROOT)
+                lower !in volatile && !lower.startsWith("x-amz-") && !lower.startsWith("x-goog-")
+            }.sortedWith(compareBy<Pair<String,String?>> { it.first }.thenBy { it.second })
+        val parts = url.encodedPath.split("/").toMutableList()
+        if (url.isHttps && url.host == "audio.bookmate.ru" && url.port == 443 &&
+            parts.size == 8 && listOf(0,1,2,3,4,6,7).map { parts[it].length } ==
+                listOf(0,2,5,1,12,12,8) && parts[5].length in 128..512 &&
+            parts.last().lowercase(java.util.Locale.ROOT).let { it.endsWith(".m4a") || it.endsWith(".mp3") } &&
+            chapter.variant in setOf("export","direct","max_bit_rate","min_bit_rate")) {
+            parts[5] = "<renewed-path-component>"
+        }
+        // Length-prefixed hash inputs prevent ambiguities between query values.
+        val queryFields = query.flatMap { (key,value) -> listOf(key, if (value == null) "null" else "value", value.orEmpty()) }
+        return hash("audio-chapter-v2", owner, chapter.number.toString(), chapter.title, chapter.variant,
+            name, chapter.extension, url.scheme, url.host, url.port.toString(), parts.joinToString("/"),
+            *queryFields.toTypedArray())
+    }
 
     private fun target(id: String, name: String): File {
         require(namePattern.matches(name))
@@ -114,10 +140,20 @@ internal class AudioChapterCache(private val root: File) {
         return storedName to PartialTransfer(bytes,total,tag)
     }
 
-    fun loadPartial(id: String, name: String, identity: String): PartialTransfer? {
-        val result = partialInfo(id,name,identity)?.second
-        if (result == null) discardPartial(id)
-        return result
+    fun hasMatchingPartial(id: String, name: String, identity: String, legacy: String): Boolean =
+        partialInfo(id,name,identity) != null || partialInfo(id,name,legacy) != null
+
+    fun loadPartial(id: String, name: String, identity: String, legacy: String? = null): PartialTransfer? {
+        val current = partialInfo(id,name,identity)?.second
+        if (current != null) return current
+        val old = legacy?.let { partialInfo(id,name,it)?.second }
+        if (old != null) {
+            write(partialRecord(id),JSONObject().put("name",name).put("identity",identity)
+                .put("etag",old.etag).put("total",old.total))
+            return old
+        }
+        discardPartial(id)
+        return null
     }
 
     // Write the identity and strong validator before receiving any bytes. A
@@ -136,14 +172,19 @@ internal class AudioChapterCache(private val root: File) {
     }
 
 
-    fun load(id: String, name: String, identity: String, check: () -> Unit): File? {
+    fun load(id: String, name: String, identity: String, legacy: String? = null, check: () -> Unit): File? {
         val file = target(id,name)
         val meta = read(record(file))
         val size = meta?.optLong("bytes",-1) ?: -1
-        val valid = meta?.optString("identity") == identity &&
+        val valid = meta != null && (meta.optString("identity") == identity ||
+            (legacy != null && meta.optString("identity") == legacy)) &&
             size in 1..AudioExport.MAX_CHAPTER_BYTES && file.isFile && file.length() == size &&
             hashPattern.matches(meta.optString("sha256")) && fileHash(file,check) == meta.optString("sha256")
-        if (valid) return file
+        if (valid) {
+            if (meta!!.optString("identity") != identity)
+                write(record(file),JSONObject().put("identity",identity).put("bytes",size).put("sha256",meta.optString("sha256")))
+            return file
+        }
         remove(record(file))
         remove(file)
         return null

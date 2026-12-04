@@ -207,6 +207,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     Text(stringResource(when(job.state) {
         QueueStates.QUEUED -> R.string.queue_queued
         QueueStates.RUNNING -> when(job.stage) {
+            "audio_cache_check" -> R.string.audio_cache_check
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -225,7 +226,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
     val chapterFraction = DownloadPresentation.chapterFraction(job)
-    if (chapters != null) Text(stringResource(if (job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED)) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
+    if (chapters != null) Text(stringResource(if ((job.stage == "audio_cache_check" || job.stage == "metadata" || job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED))) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
         style = MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
         if (chapterFraction != null) LinearProgressIndicator(progress = { chapterFraction }, modifier = Modifier.fillMaxWidth())
@@ -235,7 +236,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         else if (job.state != QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     if (job.stage == "download" && job.chapterBytes != null && job.chapterTotalBytes != null && chapters != null) {
-        Text(stringResource(R.string.audio_current_chapter, ((job.chaptersDone ?: 0) + 1).coerceAtMost(chapters),
+        Text(stringResource(R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
             downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)), style = MaterialTheme.typography.bodySmall)
     }
     if (job.bytesDownloaded > 0 || total != null) {
@@ -248,6 +249,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     }
     if (job.state == QueueStates.FAILED && job.stage != null) {
         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
+            "audio_cache_check" -> R.string.audio_cache_check
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage

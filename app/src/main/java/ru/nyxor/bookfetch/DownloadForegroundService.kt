@@ -109,6 +109,7 @@ class DownloadForegroundService : Service() {
             QueueStates.CANCELLING -> R.string.queue_cancelling
             QueueStates.PAUSING -> R.string.queue_pausing
             else -> when (job?.stage) {
+                "audio_cache_check" -> R.string.audio_cache_check
                 "metadata" -> R.string.epub_metadata
                 "download" -> if (job?.bookId?.startsWith("AudioBook:") == true) R.string.audio_transfer else R.string.epub_transfer
                 "validate" -> R.string.epub_validate
@@ -125,7 +126,7 @@ class DownloadForegroundService : Service() {
             })
             .setContentText(if (active.size > 1) getString(R.string.queue_counts, active.size, pending)
                 else getString(R.string.download_notification_status,
-                    if (job?.chaptersTotal != null) getString(R.string.audio_chapters_progress, job.chaptersDone ?: 0, job.chaptersTotal)
+                    if (job?.chaptersTotal != null && job.stage == "download") getString(R.string.audio_chapters_progress, job.chaptersDone ?: 0, job.chaptersTotal)
                     else getString(stage), pending))
             .setContentIntent(open)
             .setOngoing(true)

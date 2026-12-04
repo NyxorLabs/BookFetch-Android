@@ -186,4 +186,5 @@
     <string name="audio_current_chapter">Chapter %1$d: %2$s / %3$s</string>
     <string name="audio_chapters_cached">Cached chapters: %1$d / %2$d</string>
     <string name="audio_cache_error">Could not write or recover the audio chapter cache.</string>
+    <string name="audio_cache_check">Checking saved audio chapters</string>
 </resources>

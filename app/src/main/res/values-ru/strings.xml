@@ -186,4 +186,5 @@
     <string name="audio_current_chapter">Глава %1$d: %2$s / %3$s</string>
     <string name="audio_chapters_cached">Главы в кэше: %1$d / %2$d</string>
     <string name="audio_cache_error">Не удалось записать или восстановить кэш аудиоглав.</string>
+    <string name="audio_cache_check">Проверка сохранённых аудиоглав</string>
 </resources>

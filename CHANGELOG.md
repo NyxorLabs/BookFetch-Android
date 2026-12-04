@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.7.6 (development)
+## 1.0.0-alpha.7.7 (development; audio resume fix)
+- Match server cache identity handling for renewed Bookmate CDN signatures, preserve source tier and media-defining query fields. Network URLs and access checks unchanged. Older exact-URL cache records can migrate only when the original URL still matches.
+- Prevalidate all cached chapters before reporting network progress; preserve displayed counts during metadata/cache verification and process a matching partial first. Save the actual current chapter number separately from completed count (Room migration 4→5).
+- Add signed-path rotation and legacy cache tests. Real provider behavior needs device verification; quality selection deferred.
+
+## 1.0.0-alpha.7.6 (CI passed; owner reported resume restarting from beginning)
 - Keep one resumable incomplete audio chapter per job, bound to the exact authorized chapter reference and strong ETag with known length. Send Range/If-Range only after refreshing provider access and matching the cache identity; verify the exact Content-Range and ETag before append. HTTP 200 replaces the partial; stale/416 ranges allow one clean restart of the chapter. Provider denials never fall back.
 - Include valid partial bytes in cache inventory and offer Resume after a recoverable failure even in the first chapter. Complete chapters still use SHA-256 integrity checks. No ZIP or format changes. Add synthetic partial-cache and range tests.
 - Actual CDN Range support and device pause/resume behavior are not yet verified.

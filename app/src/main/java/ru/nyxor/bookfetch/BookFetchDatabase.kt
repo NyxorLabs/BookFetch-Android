@@ -32,7 +32,8 @@ data class DownloadJobEntity(
     val chaptersDone: Int? = null,
     val chaptersTotal: Int? = null,
     val chapterBytes: Long? = null,
-    val chapterTotalBytes: Long? = null
+    val chapterTotalBytes: Long? = null,
+    val currentChapter: Int? = null
 )
 
 @Dao
@@ -52,18 +53,23 @@ interface DownloadDao {
     suspend fun findBook(providerId: String, bookId: String): DownloadJobEntity?
     @Query("SELECT * FROM download_jobs WHERE state = 'QUEUED' ORDER BY createdAt ASC, id ASC LIMIT 1")
     suspend fun nextQueued(): DownloadJobEntity?
-    @Query("UPDATE download_jobs SET state = CASE WHEN state = 'CANCELLING' THEN 'CANCELED' WHEN state = 'PAUSING' THEN 'PAUSED' ELSE 'INTERRUPTED' END, stage = NULL, errorCode = NULL, chaptersDone = NULL, chaptersTotal = NULL, chapterBytes = NULL, chapterTotalBytes = NULL WHERE state IN ('RUNNING', 'CANCELLING', 'PAUSING')")
+    @Query("UPDATE download_jobs SET state = CASE WHEN state = 'CANCELLING' THEN 'CANCELED' WHEN state = 'PAUSING' THEN 'PAUSED' ELSE 'INTERRUPTED' END, stage = NULL, errorCode = NULL, chaptersDone = NULL, chaptersTotal = NULL, chapterBytes = NULL, chapterTotalBytes = NULL, currentChapter = NULL WHERE state IN ('RUNNING', 'CANCELLING', 'PAUSING')")
     suspend fun recoverInterrupted()
     @Upsert suspend fun upsert(job: DownloadJobEntity)
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 4, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 5, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN currentChapter INTEGER")
+            }
+        }
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN coverUrl TEXT")
