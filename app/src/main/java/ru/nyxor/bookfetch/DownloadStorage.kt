@@ -178,17 +178,19 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     private fun saveSafAudio(folder: String, path: List<String>, files: List<File>,
-        published: MutableList<AudioOutputFile>, created: MutableList<String>, check: () -> Unit) {
+        published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>, check: () -> Unit) {
         val tree = Uri.parse(folder)
         var parent = treeDirectory(folder)
         for (part in path.dropLast(1)) {
             check()
             parent = safParent(tree, parent, part, created)
+            directories.add(parent.toString())
         }
         // createDocument creates a new document rather than replacing an old one.
         val book = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, path.last())
             ?: throw EpubFailure("folder")
         created.add(book.toString())
+        directories.add(book.toString())
         for (file in files) {
             check()
             val uri = DocumentsContract.createDocument(resolver, book, audioMime(file), file.name)
@@ -199,7 +201,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     @RequiresApi(29)
-    private fun saveMediaAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>, created: MutableList<String>,
+    private fun saveMediaAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>,
         check: () -> Unit) {
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val base = Environment.DIRECTORY_DOWNLOADS + "/" + path.dropLast(1).joinToString("/") + "/"
@@ -235,6 +237,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         val book = File(root.parentFile, relative)
         if (book.canonicalFile == book.absoluteFile && book.path.startsWith(root.path + File.separator))
             created.add(Uri.fromFile(book).toString())
+        directories.addAll(localDirectoryChain(book))
         for (file in files) {
             check()
             val values = ContentValues().apply {
@@ -255,7 +258,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     @Suppress("DEPRECATION")
-    private fun saveLegacyAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>, created: MutableList<String>,
+    private fun saveLegacyAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>,
         check: () -> Unit) {
         if (requiresLegacyPermission(null)) throw EpubFailure("folder")
         val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
@@ -280,6 +283,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         } while (!book.mkdir() && book.exists())
         if (!book.isDirectory || book.canonicalFile != book.absoluteFile) throw EpubFailure("folder")
         created.add(Uri.fromFile(book).toString())
+        directories.addAll(localDirectoryChain(book))
         for (file in files) {
             check()
             val target = File(book, file.name)
@@ -306,15 +310,16 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             val outputs = files + listOfNotNull(cover,metadata)
             val published = mutableListOf<AudioOutputFile>()
             val created = mutableListOf<String>()
+            val directories = mutableListOf<String>()
             var success = false
             try {
                 when {
-                    folder != null -> saveSafAudio(folder, path, outputs, published, created, check)
-                    Build.VERSION.SDK_INT >= 29 -> saveMediaAudio(path, outputs, published, created, check)
-                    else -> saveLegacyAudio(path, outputs, published, created, check)
+                    folder != null -> saveSafAudio(folder, path, outputs, published, created, directories, check)
+                    Build.VERSION.SDK_INT >= 29 -> saveMediaAudio(path, outputs, published, created, directories, check)
+                    else -> saveLegacyAudio(path, outputs, published, created, directories, check)
                 }
                 check()
-                val result = SavedEpub(AudioOutput.encode(published,created), published.sumOf { it.bytes })
+                val result = SavedEpub(AudioOutput.encode(published,directories), published.sumOf { it.bytes })
                 success = true
                 result
             } catch (e: CancellationException) { throw e }
@@ -400,7 +405,8 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         if (type != DocumentsContract.Document.MIME_TYPE_DIR) return
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri,id)
         val empty = resolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),null,null,null)
-            ?.use { !it.moveToFirst() && !it.extras.getBoolean(DocumentsContract.EXTRA_LOADING,false) } == true
+            ?.use { !it.moveToFirst() && !it.extras.getBoolean(DocumentsContract.EXTRA_LOADING,false) &&
+                !it.extras.containsKey(DocumentsContract.EXTRA_ERROR) } == true
         if (empty) DocumentsContract.deleteDocument(resolver,uri)
     }
 
@@ -416,46 +422,67 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         }
     }
 
-    /** Old ledgers contain exact file references, but no owned ancestors.
-     * Recover only a common immediate book directory before deleting files. */
     @Suppress("DEPRECATION")
-    private fun oldBookDirectory(members: List<AudioOutputFile>): List<String> {
+    private fun localDirectoryChain(book: File): List<String> {
+        val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
+        return AudioDirectoryChain.local(root, book).map { Uri.fromFile(it).toString() }
+    }
+
+    private fun safDirectoryChain(uri: Uri, member: Boolean): List<String> {
+        if (!DocumentsContract.isTreeUri(uri) || !DocumentsContract.isDocumentUri(app, uri)) return emptyList()
+        val root = DocumentsContract.getTreeDocumentId(uri)
+        val leaf = DocumentsContract.getDocumentId(uri)
+        val path = runCatching { DocumentsContract.findDocumentPath(resolver, uri)?.path }.getOrNull()
+        val ids = AudioDirectoryChain.fromPath(path.orEmpty(), root, leaf, member).ifEmpty {
+            // ExternalStorageProvider uses volume-relative document IDs. Some
+            // devices do not implement findDocumentPath for tree documents.
+            if (uri.authority == "com.android.externalstorage.documents")
+                AudioDirectoryChain.external(root, leaf, member)
+            else emptyList()
+        }
+        return ids.map { DocumentsContract.buildDocumentUriUsingTree(uri, it).toString() }
+    }
+
+    /** Recover the complete bounded directory chain from exact file references
+     * before deleting them. Never search the storage tree by book or author name. */
+    @Suppress("DEPRECATION")
+    private fun oldDirectoryChain(members: List<AudioOutputFile>): List<String> {
         return runCatching {
-            val parents = members.map { entry ->
+            val chains = members.map { entry ->
                 val uri = Uri.parse(entry.reference)
                 when {
                     uri.scheme == "file" && Build.VERSION.SDK_INT <= 28 ->
-                        File(uri.path ?: return emptyList()).parentFile?.let { Uri.fromFile(it).toString() }
+                        File(uri.path ?: return emptyList()).parentFile?.let(::localDirectoryChain).orEmpty()
                     uri.scheme == "content" && uri.authority == "media" && Build.VERSION.SDK_INT >= 29 -> {
                         val relative = resolver.query(uri,arrayOf(MediaStore.MediaColumns.RELATIVE_PATH,MediaStore.MediaColumns.VOLUME_NAME),null,null,null)
                             ?.use { if (it.moveToFirst() && it.getString(1) == MediaStore.VOLUME_EXTERNAL_PRIMARY) it.getString(0) else null }
-                        if (relative == null || !relative.startsWith(Environment.DIRECTORY_DOWNLOADS + "/")) null
+                        if (relative == null || !relative.startsWith(Environment.DIRECTORY_DOWNLOADS + "/")) emptyList()
                         else {
                             val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
-                            Uri.fromFile(File(root.parentFile,relative.trimEnd('/'))).toString()
+                            localDirectoryChain(File(root.parentFile, relative.trimEnd('/')))
                         }
                     }
-                    uri.scheme == "content" && DocumentsContract.isTreeUri(uri) &&
-                        DocumentsContract.isDocumentUri(app,uri) -> {
-                        val path = DocumentsContract.findDocumentPath(resolver,uri)?.path
-                        val parent = path?.takeIf { it.size >= 2 && it.last() == DocumentsContract.getDocumentId(uri) }
-                            ?.let { it[it.lastIndex-1] }
-                        if (parent == null || parent == DocumentsContract.getTreeDocumentId(uri)) null
-                        else DocumentsContract.buildDocumentUriUsingTree(uri,parent).toString()
-                    }
-                    else -> null
+                    uri.scheme == "content" -> safDirectoryChain(uri, true)
+                    else -> emptyList()
                 }
             }
-            val parent = parents.distinct().singleOrNull() ?: return emptyList()
-            // Default Downloads requires a book directory nested under author.
-            if (parent.startsWith("file:///")) {
-                val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
-                val dir = File(Uri.parse(parent).path ?: return emptyList())
-                if (dir.canonicalFile != dir.absoluteFile || !dir.path.startsWith(root.path + File.separator) ||
-                    dir.relativeTo(root).invariantSeparatorsPath.split('/').size !in 2..3) return emptyList()
-            }
-            listOf(parent)
+            chains.distinct().singleOrNull().orEmpty()
         }.getOrDefault(emptyList())
+    }
+
+    private fun deletionDirectories(reference: String, members: List<AudioOutputFile>): List<String> {
+        val recorded = AudioOutput.directories(reference)
+        // v2 previously recorded only newly created directories, but its final
+        // entry is the exact book folder. Expand it even if some files are gone.
+        val expanded = runCatching {
+            val book = Uri.parse(recorded.lastOrNull() ?: return@runCatching emptyList<String>())
+            when (book.scheme) {
+                "file" -> localDirectoryChain(File(book.path ?: return@runCatching emptyList<String>()))
+                "content" -> safDirectoryChain(book, false)
+                else -> emptyList()
+            }
+        }.getOrDefault(emptyList())
+        return expanded.ifEmpty { oldDirectoryChain(members) }.ifEmpty { recorded }
     }
 
     /** Delete only the exact persisted output reference; never search by title. */
@@ -465,7 +492,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             if (AudioOutput.isGroup(reference)) {
                 val members = AudioOutput.decode(reference, expectedBytes)
                 audioPublishLock.withLock {
-                    val dirs = AudioOutput.directories(reference).ifEmpty { oldBookDirectory(members) }
+                    val dirs = deletionDirectories(reference, members)
                     for (member in members) deleteAudioMember(member)
                     pruneDirectories(dirs)
                 }

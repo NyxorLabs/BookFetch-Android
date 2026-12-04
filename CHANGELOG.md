@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.8.2 (development; empty output directory cleanup)
+## 1.0.0-alpha.8.3 (development; complete empty directory cleanup)
+- Record the complete author/optional series/book chain, including reused parents. Explicit output deletion prunes empty folders deepest first, never the download root; rollback still uses only newly created directories.
+- Recover bounded parent chains from existing v1/v2 ledgers before deleting files, including Android external-storage document IDs when document paths are unavailable. Do not scan unrelated folders. Provider permissions and concurrent external changes may limit SAF cleanup; records already removed cannot be recovered. Add directory chain regression tests.
+
+## 1.0.0-alpha.8.2 (CI passed; incomplete parent cleanup)
 - Track exact created audio directory references in a backward-compatible output ledger. After explicit file deletion or failed publication, attempt to prune empty book and recorded created ancestor directories, deepest first. Never scan arbitrary folders or delete nonempty local directories; SAF checks children and skips unknown results. Scoped storage/provider restrictions may leave directories behind.
 - Old output ledgers can recover only a common immediate book directory when exact file references still resolve. Already-deleted records cannot be recovered; manually remove existing empty folders. Shared ancestors may remain if another book occupied them when the creating job was removed. No broad storage permission added. Add ledger tests.
 
