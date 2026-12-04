@@ -8,7 +8,8 @@ import kotlinx.coroutines.CancellationException
 
 data class AudioCacheProgress(val bytes: Long, val chaptersDone: Int, val chaptersTotal: Int)
 
-/** Only fully received, media-validated chapters are committed. Cache is app-private
+/** Fully received, media-validated chapters are committed separately from a single
+ * in-progress chapter per job. Cache is app-private
  * and evictable. Neither credentials nor signed URLs are stored in plaintext. */
 internal class AudioChapterCache(private val root: File) {
     private val hashPattern = Regex("[a-f0-9]{64}")
@@ -72,8 +73,9 @@ internal class AudioChapterCache(private val root: File) {
             if (!dir.mkdirs()) throw EpubFailure("audio_cache")
             write(plan, JSONObject().put("owner",owner).put("count",count))
         }
-        // Interrupted transfers and uncommitted metadata are never reusable.
-        dir.listFiles()?.filter { it.name.endsWith(".part") || it.name.endsWith(".tmp") }
+        // Keep only the named resumable partial; random temporary files from
+        // earlier versions and uncommitted metadata are never reusable.
+        dir.listFiles()?.filter { (it.name.endsWith(".part") && it.name != "active.part") || it.name.endsWith(".tmp") }
             ?.forEach(::remove)
         return owner
     }
@@ -89,6 +91,50 @@ internal class AudioChapterCache(private val root: File) {
     private fun record(file: File) = File(file.parentFile, file.name + ".json")
 
     fun temporary(id: String): File = File.createTempFile("chapter-", ".part", directory(id))
+
+    fun partialFile(id: String): File = File(directory(id), "active.part")
+    private fun partialRecord(id: String): File = File(directory(id), "active.json")
+
+    fun discardPartial(id: String) {
+        remove(partialRecord(id))
+        remove(partialFile(id))
+    }
+
+    private fun partialInfo(id: String, name: String? = null, identity: String? = null): Pair<String, PartialTransfer>? {
+        val meta = read(partialRecord(id)) ?: return null
+        val storedName = meta.optString("name")
+        val key = meta.optString("identity")
+        val tag = ResumeProtocol.strongEtag(meta.optString("etag")) ?: return null
+        val total = meta.optLong("total",-1)
+        val part = partialFile(id)
+        val bytes = part.length()
+        if (!namePattern.matches(storedName) || !hashPattern.matches(key) ||
+            (name != null && storedName != name) || (identity != null && identity != key) ||
+            !part.isFile || total !in 1..AudioExport.MAX_CHAPTER_BYTES || bytes !in 1 until total) return null
+        return storedName to PartialTransfer(bytes,total,tag)
+    }
+
+    fun loadPartial(id: String, name: String, identity: String): PartialTransfer? {
+        val result = partialInfo(id,name,identity)?.second
+        if (result == null) discardPartial(id)
+        return result
+    }
+
+    // Write the identity and strong validator before receiving any bytes. A
+    // partial without a reliable validator or length is never appended to.
+    fun beginPartial(id: String, name: String, identity: String, etag: String?, total: Long?): File {
+        require(namePattern.matches(name) && hashPattern.matches(identity))
+        discardPartial(id)
+        val file = partialFile(id)
+        if (!file.createNewFile()) throw EpubFailure("audio_cache")
+        val tag = ResumeProtocol.strongEtag(etag)
+        if (tag != null && total != null && total in 1..AudioExport.MAX_CHAPTER_BYTES) {
+            write(partialRecord(id),JSONObject().put("name",name).put("identity",identity)
+                .put("etag",tag).put("total",total))
+        }
+        return file
+    }
+
 
     fun load(id: String, name: String, identity: String, check: () -> Unit): File? {
         val file = target(id,name)
@@ -139,6 +185,14 @@ internal class AudioChapterCache(private val root: File) {
             if (!found.add(index)) return null
             bytes += size
             if (bytes > AudioExport.MAX_SOURCE_BYTES) return null
+        }
+        val partial = partialInfo(id)
+        if (partial != null) {
+            val index = partial.first.substringBefore('.').toIntOrNull()
+            if (index != null && index in 1..count && index !in found) {
+                val combined = bytes + partial.second.bytes
+                if (combined <= AudioExport.MAX_SOURCE_BYTES) bytes = combined
+            }
         }
         return AudioCacheProgress(bytes,found.size,count)
     }

@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.7.5 (development)
+## 1.0.0-alpha.7.6 (development)
+- Keep one resumable incomplete audio chapter per job, bound to the exact authorized chapter reference and strong ETag with known length. Send Range/If-Range only after refreshing provider access and matching the cache identity; verify the exact Content-Range and ETag before append. HTTP 200 replaces the partial; stale/416 ranges allow one clean restart of the chapter. Provider denials never fall back.
+- Include valid partial bytes in cache inventory and offer Resume after a recoverable failure even in the first chapter. Complete chapters still use SHA-256 integrity checks. No ZIP or format changes. Add synthetic partial-cache and range tests.
+- Actual CDN Range support and device pause/resume behavior are not yet verified.
+
+## 1.0.0-alpha.7.5 (CI passed; device acceptance pending)
 - Keep fully downloaded and media-validated audio chapters in app-private evictable cache, bound to job, book, credential digest and exact provider chapter reference. Verify SHA-256 and length before reusing after fresh access and playlist checks. Incomplete chapters restart; changed URLs or credentials invalidate affected cache entries.
 - Preserve cache on pause, interrupted service and recoverable audio errors; expose cached chapter count and Resume after recoverable failure. Clear cache on completion, cancel, removal, explicit retry from start and non-recoverable access errors. Restore inventory after process death. No audio ZIP creation or partial-chapter range resume.
 - Add synthetic cache integrity and identity tests. Real pause/resume requires device acceptance.

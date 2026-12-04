@@ -32,14 +32,14 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
         .header("Accept", if (json) "application/json" else "audio/*, application/octet-stream")
         .apply { if (url.host == AudioExport.API_HOST) header("auth-token", token) }.build()
 
-    private suspend fun <T> execute(request: Request, block: suspend (Response) -> T): T = coroutineScope {
+    private suspend fun <T> execute(request: Request, accepted: Set<Int> = setOf(200), block: suspend (Response) -> T): T = coroutineScope {
         val call = client.newCall(request)
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { call.cancel() }
         }
         try {
             call.execute().use { response ->
-                if (response.code != 200) throw EpubFailure(when (response.code) {
+                if (response.code !in accepted) throw EpubFailure(when (response.code) {
                     401 -> "books_401"
                     403 -> "books_403"
                     404 -> "unavailable"
@@ -47,7 +47,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     in 300..399 -> "audio_origin"
                     else -> "network"
                 })
-                if (!response.header("Content-Encoding","identity").equals("identity", true))
+                if (response.code != 416 && !response.header("Content-Encoding","identity").equals("identity", true))
                     throw EpubFailure("audio_invalid")
                 block(response)
             }
@@ -107,6 +107,80 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
         finally { extractor.release() }
     }
 
+    private suspend fun transferChapter(id: String, chapter: AudioChapter, name: String, key: String,
+        token: String, received: Long, index: Int, count: Int,
+        progress: suspend (EpubProgress) -> Unit): File {
+        val ctx = currentCoroutineContext()
+        val limit = minOf(AudioExport.MAX_CHAPTER_BYTES, AudioExport.MAX_SOURCE_BYTES - received)
+        if (limit <= 0) throw EpubFailure("audio_limit")
+        var saved = cache.loadPartial(id,name,key)
+        if (saved != null && saved.total > limit) {
+            cache.discardPartial(id)
+            saved = null
+        }
+        // Only one clean fallback is allowed for an invalid/stale byte range.
+        // Provider denials (401/403 etc.) are not retried as full downloads.
+        repeat(2) {
+            val part = saved
+            val req = request(chapter.url, token, false).newBuilder().apply {
+                if (part != null) {
+                    header("Range", "bytes=" + part.bytes + "-")
+                    header("If-Range", part.etag)
+                }
+            }.build()
+            val accepted = if (part == null) setOf(200) else setOf(200,206,416)
+            val finished = execute(req, accepted) { response ->
+                ctx.ensureActive()
+                if (response.code == 416) return@execute false
+                val body = response.body ?: throw EpubFailure("audio_invalid")
+                val append = part != null && response.code == 206
+                val length = body.contentLength()
+                if (append && !ResumeProtocol.validRange(requireNotNull(part),response.header("ETag"),
+                        response.header("Content-Range"),length)) return@execute false
+                val mime = body.contentType()?.toString()?.substringBefore(';').orEmpty()
+                if (!(mime.startsWith("audio/") || mime == "application/octet-stream" || mime == "video/mp4"))
+                    throw EpubFailure("audio_invalid")
+                val total = if (append) requireNotNull(part).total else length.takeIf { it >= 0 }
+                if (total != null && total !in 1..limit) throw EpubFailure("audio_limit")
+                val file = if (append) cache.partialFile(id)
+                    else cache.beginPartial(id,name,key,response.header("ETag"),total)
+                var done = if (append) requireNotNull(part).bytes else 0L
+                if (file.length() != done) throw EpubFailure("audio_cache")
+                var last = 0L
+                progress(EpubProgress("download", received+done, chaptersDone = index, chaptersTotal = count,
+                    chapterBytes = done, chapterTotalBytes = total))
+                java.io.FileOutputStream(file,append).use { out ->
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            ctx.ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            done += n
+                            if (done > limit || (total != null && done > total)) throw EpubFailure("audio_limit")
+                            out.write(buffer,0,n)
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - last >= 250) {
+                                progress(EpubProgress("download", received+done, chaptersDone = index, chaptersTotal = count,
+                                    chapterBytes = done, chapterTotalBytes = total))
+                                last = now
+                            }
+                        }
+                    }
+                    out.fd.sync()
+                }
+                if (done == 0L || (total != null && done != total)) throw EpubFailure("audio_invalid")
+                progress(EpubProgress("download", received+done, chaptersDone = index, chaptersTotal = count,
+                    chapterBytes = done, chapterTotalBytes = total))
+                true
+            }
+            if (finished) return cache.partialFile(id)
+            cache.discardPartial(id)
+            saved = null
+        }
+        throw EpubFailure("audio_invalid")
+    }
+
     suspend fun download(job: DownloadJobEntity, folder: String?, progress: suspend (EpubProgress) -> Unit): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
@@ -142,48 +216,20 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             progress(EpubProgress("download", received, chaptersDone = index+1, chaptersTotal = chapters.size))
                             continue
                         }
-                        val tmp = cache.temporary(job.id)
+                        val tmp = transferChapter(job.id, chapter, name, key, token,
+                            received, index, chapters.size, progress)
                         try {
-                            execute(request(chapter.url, token, false)) { response ->
-                                val body = response.body ?: throw EpubFailure("audio_invalid")
-                                val mime = body.contentType()?.toString()?.substringBefore(';').orEmpty()
-                                if (!(mime.startsWith("audio/") || mime == "application/octet-stream" || mime == "video/mp4"))
-                                    throw EpubFailure("audio_invalid")
-                                val length = body.contentLength()
-                                val limit = minOf(AudioExport.MAX_CHAPTER_BYTES, AudioExport.MAX_SOURCE_BYTES - received)
-                                if (limit <= 0 || length == 0L || length > limit) throw EpubFailure("audio_limit")
-                                var done = 0L
-                                var last = 0L
-                                val chapterSize = length.takeIf { it > 0 }
-                                progress(EpubProgress("download", received, chaptersDone = index, chaptersTotal = chapters.size,
-                                    chapterBytes = 0, chapterTotalBytes = chapterSize))
-                                tmp.outputStream().use { out ->
-                                    body.byteStream().use { input ->
-                                        val buffer = ByteArray(65536)
-                                        while (true) {
-                                            ctx.ensureActive()
-                                            val n = input.read(buffer)
-                                            if (n < 0) break
-                                            done += n
-                                            if (done > limit) throw EpubFailure("audio_limit")
-                                            out.write(buffer,0,n)
-                                            val now = android.os.SystemClock.elapsedRealtime()
-                                            if (now - last >= 250) {
-                                                progress(EpubProgress("download", received+done, chaptersDone = index, chaptersTotal = chapters.size,
-                                                    chapterBytes = done, chapterTotalBytes = chapterSize))
-                                                last = now
-                                            }
-                                        }
-                                    }
-                                }
-                                if (done == 0L || (length >= 0 && done != length)) throw EpubFailure("audio_invalid")
-                            }
                             validateAudio(tmp, chapter.extension) { ctx.ensureActive() }
                             val saved = cache.commit(job.id, name, key, tmp) { ctx.ensureActive() }
+                            cache.discardPartial(job.id)
                             staged.add(saved)
                             received += saved.length()
                             progress(EpubProgress("download", received, chaptersDone = index+1, chaptersTotal = chapters.size))
-                        } finally { tmp.delete() }
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: EpubFailure) {
+                            cache.discardPartial(job.id)
+                            throw e
+                        }
                 }
                 progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                 ctx.ensureActive()

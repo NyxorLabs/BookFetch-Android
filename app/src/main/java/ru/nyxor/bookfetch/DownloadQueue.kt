@@ -28,7 +28,7 @@ internal object QueueStates {
     fun canResume(state: String) = state == PAUSED || state == INTERRUPTED
     fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid")
     fun canResume(job: DownloadJobEntity) = canResume(job.state) ||
-        (job.state == FAILED && job.bookId.startsWith("AudioBook:") && retainsAudioCache(job.errorCode) && (job.chaptersDone ?: 0) > 0)
+        (job.state == FAILED && job.bookId.startsWith("AudioBook:") && retainsAudioCache(job.errorCode) && job.bytesDownloaded > 0)
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
         (job.state == RUNNING && job.stage in setOf("metadata", "download"))
