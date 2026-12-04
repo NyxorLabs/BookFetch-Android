@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -137,26 +138,35 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
                         }
                     }
                     DownloadJobSummary(job)
-                    if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
-                        change { queue.pause(job.id) }
-                    }) { Text(stringResource(R.string.queue_pause)) }
-                    if (QueueStates.canResume(job.state) && job.exportAuthorized) Button(enabled = !busy, onClick = {
-                        change {
-                            queue.resume(job.id)
-                            DownloadForegroundService.requestStart(context, queue)
+                    if (QueueStates.canPause(job) || QueueStates.canResume(job.state) && job.exportAuthorized ||
+                        QueueStates.canCancel(job) || QueueStates.canRetry(job.state) || QueueStates.canRemove(job.state)) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
+                                change { queue.pause(job.id) }
+                            }) { Text(stringResource(R.string.queue_pause)) }
+                            if (QueueStates.canResume(job.state) && job.exportAuthorized) Button(enabled = !busy, onClick = {
+                                change {
+                                    queue.resume(job.id)
+                                    DownloadForegroundService.requestStart(context, queue)
+                                }
+                            }) { Text(stringResource(R.string.queue_resume)) }
+                            if (QueueStates.canCancel(job)) OutlinedButton(enabled = !busy, onClick = {
+                                change { queue.cancel(job.id) }
+                            }) { Text(stringResource(R.string.yandex_cancel)) }
+                            if (QueueStates.canRetry(job.state)) Button(enabled = !busy, onClick = {
+                                pendingRetry = job.id
+                            }) { Text(stringResource(R.string.queue_retry)) }
+                            if (QueueStates.canRemove(job.state)) TextButton(enabled = !busy, onClick = {
+                                deleteFiles = false
+                                deleteError = false
+                                pendingDelete = job.id
+                            }) { Text(stringResource(R.string.queue_remove)) }
                         }
-                    }) { Text(stringResource(R.string.queue_resume)) }
-                    if (QueueStates.canCancel(job)) OutlinedButton(enabled = !busy, onClick = {
-                        change { queue.cancel(job.id) }
-                    }) { Text(stringResource(R.string.yandex_cancel)) }
-                    if (QueueStates.canRetry(job.state)) Button(enabled = !busy, onClick = {
-                        pendingRetry = job.id
-                    }) { Text(stringResource(R.string.queue_retry)) }
-                    if (QueueStates.canRemove(job.state)) TextButton(enabled = !busy, onClick = {
-                        deleteFiles = false
-                        deleteError = false
-                        pendingDelete = job.id
-                    }) { Text(stringResource(R.string.queue_remove)) }
+                    }
                 }
             }
         }

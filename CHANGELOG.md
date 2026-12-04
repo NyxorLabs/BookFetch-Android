@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0-alpha.7.3 (development)
+## 1.0.0-alpha.7.4 (development)
+- Arrange download-card actions horizontally using an adaptive FlowRow; wrap only when width or font scaling requires it. No changes to transfer or storage logic.
+
+## 1.0.0-alpha.7.3 (CI passed; owner screenshot confirms new cover and chapter-progress display)
 - Persist provider cover references and audio chapter progress with non-destructive Room migration 3→4. Show completed/total chapters, current chapter bytes when known, cumulative bytes and chapter-based progress in Downloads and search; single audio notification includes chapter count.
 - Reuse the catalog cover loader and strict provider URL allowlist. New jobs retain catalog covers; older records can be filled from matching search results or source metadata on retry. Neutral placeholder if absent; no third-party metadata.
 - Add synthetic cover and progress tests. Audio pause still discards staged chapters; no estimated total byte size.
