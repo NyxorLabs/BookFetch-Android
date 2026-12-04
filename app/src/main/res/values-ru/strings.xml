@@ -61,7 +61,7 @@
     <string name="epub_save">Сохранение файла</string>
     <string name="epub_saved">EPUB сохранён в выбранную папку.</string>
     <string name="epub_canceled">Загрузка отменена.</string>
-    <string name="epub_folder">Выберите доступную для записи папку в настройках.</string>
+    <string name="epub_folder">Не удалось записать файл. Проверьте доступ к папке загрузок в настройках.</string>
     <string name="epub_auth">Требуется отдельное разрешение на экспорт книг.</string>
     <string name="epub_denied">Экспорт не разрешён.</string>
     <string name="epub_unavailable">Нет явно разрешённого экспорта EPUB.</string>
@@ -115,4 +115,12 @@
     <string name="queue_bytes_total">%1$d / %2$d байт</string>
     <string name="queue_retry">Скачать сначала</string>
     <string name="queue_remove">Удалить запись (файл оставить)</string>
+    <string name="storage_default">Загрузки (по умолчанию)</string>
+    <string name="storage_default_note">Файлы сохраняются в общей системной папке Download.</string>
+    <string name="storage_reset">Использовать папку «Загрузки»</string>
+    <string name="storage_probe">Проверить запись в папку</string>
+    <string name="storage_probe_ok">Проверка записи прошла успешно. Временный файл удалён.</string>
+    <string name="storage_probe_failed">Ошибка записи. Проверьте доступ к папке или свободное место.</string>
+    <string name="storage_permission_missing">На Android 8–9 для общей папки загрузок требуется разрешение на запись.</string>
+    <string name="storage_permission_grant">Разрешить доступ к хранилищу</string>
 </resources>

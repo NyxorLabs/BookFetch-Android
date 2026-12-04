@@ -16,7 +16,8 @@ class BookFetchApplication : Application() {
     val yandexId by lazy { YandexIdAccount(this, publicHttp) }
     val yandexVault by lazy { YandexTokenVault(this) }
     val settings by lazy { SettingsRepository(this) }
-    val epubDownloader by lazy { YandexEpubDownloader(this, yandexVault, settings) }
+    val downloadStorage by lazy { DownloadStorage(this, settings) }
+    val epubDownloader by lazy { YandexEpubDownloader(this, yandexVault, downloadStorage) }
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")

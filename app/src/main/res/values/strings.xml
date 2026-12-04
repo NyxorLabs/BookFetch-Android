@@ -61,7 +61,7 @@
     <string name="epub_save">Saving file</string>
     <string name="epub_saved">EPUB saved to the selected folder.</string>
     <string name="epub_canceled">Download canceled.</string>
-    <string name="epub_folder">Select a writable download folder in Settings.</string>
+    <string name="epub_folder">Cannot write to the download folder. Check access in Settings.</string>
     <string name="epub_auth">Separate book export authorization is required.</string>
     <string name="epub_denied">Export permission denied.</string>
     <string name="epub_unavailable">No explicitly authorized EPUB export is available.</string>
@@ -115,4 +115,12 @@
     <string name="queue_bytes_total">%1$d / %2$d bytes</string>
     <string name="queue_retry">Download from the beginning</string>
     <string name="queue_remove">Remove record (keep file)</string>
+    <string name="storage_default">Downloads (default)</string>
+    <string name="storage_default_note">Files are saved in the public Downloads folder.</string>
+    <string name="storage_reset">Use Downloads folder</string>
+    <string name="storage_probe">Check write access</string>
+    <string name="storage_probe_ok">Write test passed. Temporary file removed.</string>
+    <string name="storage_probe_failed">Write test failed. Check folder permissions or free space.</string>
+    <string name="storage_permission_missing">Storage permission is required on Android 8–9 for public Downloads.</string>
+    <string name="storage_permission_grant">Grant storage permission</string>
 </resources>

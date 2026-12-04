@@ -96,7 +96,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYan
                 YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue)
             }
             if (page == Page.SETTINGS) {
-                SettingsScreen(app.settings, settings)
+                SettingsScreen(app.settings, app.downloadStorage, settings)
             } else if (page == Page.CATALOGS) {
                 CatalogsScreen(app, catalogCount, onYandexLogin)
             } else if (page == Page.DOWNLOADS) {
@@ -108,7 +108,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, onYan
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsScreen(repository: SettingsRepository, settings: AppSettings) {
+private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStorage, settings: AppSettings) {
     val scope = rememberCoroutineScope()
     var error by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -154,19 +154,48 @@ private fun SettingsScreen(repository: SettingsRepository, settings: AppSettings
     HorizontalDivider()
     Text(stringResource(R.string.download_folder), style = MaterialTheme.typography.titleMedium)
     val folder = settings.folderUri
-    Text(folder ?: stringResource(R.string.folder_unset))
+    var folderLabel by remember(folder) { mutableStateOf(folder.orEmpty()) }
+    var probeStatus by remember(folder) { mutableStateOf<Int?>(null) }
+    var permissionRevision by remember { mutableIntStateOf(0) }
+    val legacyPermission = remember(folder, permissionRevision) { storage.requiresLegacyPermission(folder) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissionRevision++
+        probeStatus = if (granted) null else R.string.storage_permission_missing
+    }
+    LaunchedEffect(folder) {
+        if (folder != null) folderLabel = storage.folderLabel(folder)
+    }
+    Text(if (folder == null) stringResource(R.string.storage_default) else folderLabel)
+    if (folder == null) Text(stringResource(R.string.storage_default_note), style = MaterialTheme.typography.bodySmall)
     if (folder != null && !repository.hasFolderAccess(folder)) {
         Text(stringResource(R.string.folder_lost), color = MaterialTheme.colorScheme.error)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = {
-            try { picker.launch(null) }
-            catch (_: Exception) { error = true }
-        }, enabled = !busy) { Text(stringResource(R.string.choose_folder)) }
-        if (folder != null) OutlinedButton(onClick = { save { repository.clearFolder() } }, enabled = !busy) {
-            Text(stringResource(R.string.clear_folder))
-        }
+    if (legacyPermission) {
+        Text(stringResource(R.string.storage_permission_missing), color = MaterialTheme.colorScheme.error)
+        Button(enabled = !busy, onClick = {
+            permission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }) { Text(stringResource(R.string.storage_permission_grant)) }
     }
+    Button(onClick = {
+        try { picker.launch(folder?.let { android.net.Uri.parse(it) }) }
+        catch (_: Exception) { error = true }
+    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.choose_folder)) }
+    if (folder != null) OutlinedButton(onClick = { save { repository.clearFolder() } }, enabled = !busy,
+        modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.storage_reset))
+    }
+    OutlinedButton(enabled = !busy && !legacyPermission, modifier = Modifier.fillMaxWidth(), onClick = {
+        probeStatus = null
+        save {
+            try {
+                storage.probe(folder)
+                probeStatus = R.string.storage_probe_ok
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { probeStatus = R.string.storage_probe_failed }
+        }
+    }) { Text(stringResource(R.string.storage_probe)) }
+    probeStatus?.let { Text(stringResource(it), color = if (it == R.string.storage_probe_ok)
+        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
     if (error) Text(stringResource(R.string.settings_error), color = MaterialTheme.colorScheme.error)
     HorizontalDivider()
     Text(stringResource(R.string.settings_empty))

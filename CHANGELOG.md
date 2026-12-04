@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.0.0-alpha.6 (development)
+## 1.0.0-alpha.6.1 (development)
+- Use public Downloads by default: MediaStore pending entries on Android 10+, legacy write permission on Android 8–9.
+- Retain custom SAF folder, readable folder name, reset to Downloads and real create/write/delete probe.
+- Share storage implementation between probe and EPUB saver; failed writes are cleaned up on a best-effort basis.
+- No broad storage permission on modern Android. Existing valid custom folders remain selected.
+
+## 1.0.0-alpha.6 (CI passed; storage issue reported)
 - Persistent single-transfer application-process download queue with provider-specific handlers, duplicate detection, cancel, retry from start and record-only removal.
 - Move EPUB request/progress into Downloads; preserve jobs on restart, mark interrupted running jobs, require explicit restart for pending jobs after process death.
 - Room v1→v2 migration adds stage/error/output URI without destructive reset. No credential schema change.

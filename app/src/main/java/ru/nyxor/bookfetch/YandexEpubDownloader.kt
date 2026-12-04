@@ -1,8 +1,6 @@
 package ru.nyxor.bookfetch
 
 import android.content.Context
-import android.net.Uri
-import android.provider.DocumentsContract
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -21,7 +19,7 @@ data class EpubProgress(val stage: String, val bytes: Long = 0, val total: Long?
 data class SavedEpub(val uri: String, val bytes: Long)
 
 class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault,
-    private val settings: SettingsRepository) {
+    private val storage: DownloadStorage) {
     private val app = context.applicationContext
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).connectTimeout(10, TimeUnit.SECONDS)
@@ -53,11 +51,9 @@ class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault
             if (book.providerId != "yandex" || book.kind != "TextBook" ||
                 !book.id.startsWith("TextBook:") || !uid.matches(Regex("[A-Za-z0-9_-]{1,160}")))
                 throw EpubFailure("unavailable")
-            if (folder == null || !settings.hasFolderAccess(folder)) throw EpubFailure("folder")
+            if (!storage.hasAccess(folder)) throw EpubFailure("folder")
             val token = try { vault.token() } catch (_: Exception) { null } ?: throw EpubFailure("auth")
             val temp = File.createTempFile("epub-", ".part", app.cacheDir)
-            var output: Uri? = null
-            var complete = false
             try {
                 progress(EpubProgress("metadata"))
                 val archive = client.newCall(request("https://api.bookmate.yandex.net/api/v5/books/$uid", token, false)).execute().use { response ->
@@ -110,26 +106,7 @@ class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault
                 EpubArchive.validate(temp) { ctx.ensureActive() }
                 progress(EpubProgress("save", temp.length()))
                 ctx.ensureActive()
-                val tree = Uri.parse(folder)
-                val directory = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                val resolver = app.contentResolver
-                val document = DocumentsContract.createDocument(resolver, directory, "application/epub+zip",
-                    EpubArchive.fileName(book.title)) ?: throw EpubFailure("folder")
-                output = document
-                (resolver.openOutputStream(document, "w") ?: throw EpubFailure("folder")).use { out ->
-                    temp.inputStream().use { input ->
-                        val buffer = ByteArray(65536)
-                        while (true) {
-                            ctx.ensureActive()
-                            val n = input.read(buffer)
-                            if (n < 0) break
-                            out.write(buffer, 0, n)
-                        }
-                    }
-                }
-                ctx.ensureActive()
-                complete = true
-                SavedEpub(document.toString(), temp.length())
+                storage.saveEpub(folder, book.title, temp) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { throw e }
             catch (_: SecurityException) { throw EpubFailure("folder") }
@@ -137,7 +114,6 @@ class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault
             catch (_: Exception) { throw EpubFailure("invalid") }
             finally {
                 temp.delete()
-                if (!complete) output?.let { runCatching { DocumentsContract.deleteDocument(app.contentResolver, it) } }
             }
         }
 
