@@ -227,6 +227,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
             "audio_verify" -> R.string.audio_verify
+            "audio_cover" -> R.string.audio_cover_stage
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -283,6 +284,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
             "audio_verify" -> R.string.audio_verify
+            "audio_cover" -> R.string.audio_cover_stage
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage

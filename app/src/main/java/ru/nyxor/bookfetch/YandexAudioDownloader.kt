@@ -187,6 +187,43 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
         throw EpubFailure("audio_invalid")
     }
 
+    /** Optional artwork from the original catalog. Never forward credentials. */
+    private suspend fun sourceArtwork(root: JSONObject, job: DownloadJobEntity): File? {
+        val ctx = currentCoroutineContext()
+        val target = File(cache.partialFile(job.id).parentFile, "cover.jpg")
+        if (target.exists() && !target.delete()) return null
+        var keep = false
+        try {
+            val url = DownloadPresentation.sourceCover(root)
+                ?: DownloadPresentation.cover(job.providerId,job.coverUrl) ?: return null
+            val req = Request.Builder().url(url).header("Accept-Encoding","identity")
+                .header("Accept","image/jpeg,image/png,image/webp").build()
+            val bytes = execute(req) { response ->
+                val body = response.body ?: throw EpubFailure("audio_invalid")
+                if (body.contentType()?.toString()?.substringBefore(';') !in
+                    setOf("image/jpeg","image/png","image/webp","application/octet-stream"))
+                    throw EpubFailure("audio_invalid")
+                if (body.contentLength() > AudioCover.MAX_BYTES) throw EpubFailure("audio_limit")
+                val out = java.io.ByteArrayOutputStream()
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(16384)
+                    while (true) {
+                        ctx.ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        if (out.size().toLong() + n > AudioCover.MAX_BYTES) throw EpubFailure("audio_limit")
+                        out.write(buffer,0,n)
+                    }
+                }
+                out.toByteArray()
+            }
+            keep = AudioCover.jpeg(bytes,target) { ctx.ensureActive() }
+            return if (keep) target else null
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { ctx.ensureActive(); return null }
+        finally { if (!keep) target.delete() }
+    }
+
     suspend fun download(job: DownloadJobEntity, folder: String?, progress: suspend (EpubProgress) -> Unit): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
@@ -267,9 +304,11 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     }
                 }
                 staged.addAll(verified.map { requireNotNull(it) })
+                progress(EpubProgress("audio_cover", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
+                val cover = sourceArtwork(root,job)
                 progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                 ctx.ensureActive()
-                storage.saveAudioFolder(folder, path, staged) { ctx.ensureActive() }
+                storage.saveAudioFolder(folder, path, staged, cover) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }

@@ -31,7 +31,7 @@ internal object QueueStates {
         (job.state == FAILED && job.bookId.startsWith("AudioBook:") && retainsAudioCache(job.errorCode) && job.bytesDownloaded > 0)
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
-        (job.state == RUNNING && job.stage in setOf("metadata", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify"))
+        (job.state == RUNNING && job.stage in setOf("metadata", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify", "audio_cover"))
     fun canDeleteFile(job: DownloadJobEntity) = job.state == COMPLETED && !job.outputUri.isNullOrBlank()
     fun canCancel(job: DownloadJobEntity) = job.state in setOf(QUEUED, PAUSED) ||
         (job.state == RUNNING && job.stage != "save")
@@ -335,5 +335,5 @@ internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARAL
  * repeat a potentially partially published final save. */
 internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =
     if (reschedule && row.stage in setOf("metadata", "audio_cache_check", "audio_connect",
-            "audio_network_retry", "download", "audio_verify"))
+            "audio_network_retry", "download", "audio_verify", "audio_cover"))
         QueueStates.QUEUED else QueueStates.INTERRUPTED

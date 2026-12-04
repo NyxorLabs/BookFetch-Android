@@ -200,4 +200,5 @@
     <string name="download_low_power_note">Включено энергосбережение в режиме ожидания. Android может ограничивать сеть при выключенном экране даже при работающей службе загрузок.</string>
     <string name="download_battery_settings">Настройки фоновой работы</string>
     <string name="download_battery_open_failed">Не удалось открыть системные настройки. Откройте сведения о приложении BookFetch вручную.</string>
+    <string name="audio_cover_stage">Подготовка обложки аудиокниги</string>
 </resources>

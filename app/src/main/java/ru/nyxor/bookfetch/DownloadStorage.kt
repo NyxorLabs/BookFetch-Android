@@ -151,8 +151,11 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         check()
     }
 
-    private fun audioMime(file: File): String =
-        if (file.extension == "mp3") "audio/mpeg" else "audio/mp4"
+    private fun audioMime(file: File): String = when {
+        file.name == "cover.jpg" -> "image/jpeg"
+        file.extension == "mp3" -> "audio/mpeg"
+        else -> "audio/mp4"
+    }
 
     // Reuse only unambiguous directories in the selected document tree.
     private fun safParent(tree: Uri, parent: Uri, name: String): Uri {
@@ -265,7 +268,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     internal suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
-        check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
+        cover: File? = null, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
         audioPublishLock.withLock {
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
@@ -274,13 +277,16 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     !it.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")) ||
                     it.length() !in 1..AudioExport.MAX_CHAPTER_BYTES } ||
                 files.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("folder")
+            if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioCover.MAX_BYTES))
+                throw EpubFailure("folder")
+            val outputs = if (cover != null) files + cover else files
             val published = mutableListOf<AudioOutputFile>()
             var success = false
             try {
                 when {
-                    folder != null -> saveSafAudio(folder, path, files, published, check)
-                    Build.VERSION.SDK_INT >= 29 -> saveMediaAudio(path, files, published, check)
-                    else -> saveLegacyAudio(path, files, published, check)
+                    folder != null -> saveSafAudio(folder, path, outputs, published, check)
+                    Build.VERSION.SDK_INT >= 29 -> saveMediaAudio(path, outputs, published, check)
+                    else -> saveLegacyAudio(path, outputs, published, check)
                 }
                 check()
                 val result = SavedEpub(AudioOutput.encode(published), published.sumOf { it.bytes })
@@ -336,7 +342,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 val file = File(uri.path ?: throw EpubFailure("delete_file"))
                 val canonical = file.canonicalFile
                 if (canonical != file.absoluteFile || !canonical.path.startsWith(root.path + File.separator) ||
-                    !file.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)"))) throw EpubFailure("delete_file")
+                    !(file.name == "cover.jpg" || file.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")))) throw EpubFailure("delete_file")
                 if (file.exists() && (!file.isFile || file.length() != entry.bytes || !file.delete()))
                     throw EpubFailure("delete_file")
             }

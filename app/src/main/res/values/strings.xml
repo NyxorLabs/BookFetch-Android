@@ -200,4 +200,5 @@
     <string name="download_low_power_note">Low Power Standby is enabled. Android may restrict network access with the screen off even while a download service is running.</string>
     <string name="download_battery_settings">Background battery settings</string>
     <string name="download_battery_open_failed">Could not open system settings. Open BookFetch\'s app information manually.</string>
+    <string name="audio_cover_stage">Preparing audiobook cover</string>
 </resources>

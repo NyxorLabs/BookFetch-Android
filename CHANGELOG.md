@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.7.11 (development; Android compatibility build fix)
+## 1.0.0-alpha.8 (development; audio cover sidecar)
+- Optional original Yandex catalog cover, without credentials or redirects. Bound response to 8 MiB and source pixels to 16 million; JPEG/PNG/WebP fitted to white 512x512 JPEG at quality 92, matching server geometry. Android EXIF orientation not yet applied. Missing/invalid artwork does not fail audio export.
+- Publish cover.jpg with chapters through existing storage and record the exact output reference for optional deletion. Keep chapter limits unchanged; permit one extra cover and up to 8 MiB additional output size. Add geometry and ledger tests. No audio tags/transcoding yet.
+
+## 1.0.0-alpha.7.11 (CI passed; owner confirmed screen-off downloads work)
 - Enable DownloadTransferJob only on API 34+ using a version-qualified boolean manifest resource. Mark the component's API level explicitly for lint. Keep minSdk 26 and the existing runtime-guarded legacy foreground service fallback. No database or download/cache changes.
 
 ## 1.0.0-alpha.7.10 (lint failed; superseded)

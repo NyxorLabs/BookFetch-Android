@@ -31,7 +31,7 @@ internal object AudioOutput {
     }
 
     fun encode(files: List<AudioOutputFile>): String {
-        require(files.size in 1..AudioExport.MAX_CHAPTERS)
+        require(files.size in 1..(AudioExport.MAX_CHAPTERS + 1))
         require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 && it.bytes in 1..AudioExport.MAX_CHAPTER_BYTES })
         require(files.map { it.reference }.distinct().size == files.size)
         return PREFIX + JSONArray().apply {
@@ -42,14 +42,14 @@ internal object AudioOutput {
     fun decode(reference: String, expectedBytes: Long): List<AudioOutputFile> {
         require(isGroup(reference) && reference.length <= 5 * 1024 * 1024)
         val arr = JSONArray(reference.removePrefix(PREFIX))
-        require(arr.length() in 1..AudioExport.MAX_CHAPTERS)
+        require(arr.length() in 1..(AudioExport.MAX_CHAPTERS + 1))
         val files = (0 until arr.length()).map {
             val entry = arr.getJSONObject(it)
             AudioOutputFile(entry.getString("uri"), entry.getLong("bytes"))
         }
         require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 && it.bytes in 1..AudioExport.MAX_CHAPTER_BYTES })
         require(files.map { it.reference }.distinct().size == files.size)
-        require(files.sumOf { it.bytes } == expectedBytes && expectedBytes in 1..AudioExport.MAX_SOURCE_BYTES)
+        require(files.sumOf { it.bytes } == expectedBytes && expectedBytes in 1..(AudioExport.MAX_SOURCE_BYTES + AudioCover.MAX_BYTES))
         return files
     }
 }
