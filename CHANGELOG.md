@@ -1,6 +1,7 @@
 # Changelog
 
-## 1.0.0-alpha.5.2 (development)
+## 1.0.0-alpha.5.2 (CI passed; owner sign-in PASS)
+- Owner confirmed successful official Yandex ID authorization on a physical Android device. Profile display, restart persistence, account switching, disconnect and book export are not separately confirmed.
 - Official Yandex LoginSDK 3.1.3, registered BookFetch public client ID and automatic activity result.
 - Fetch and verify profile through official Yandex ID API, display name and avatar, encrypted profile-only token, local disconnect.
 - Keep profile credentials separate from existing experimental book-export credentials; no Books scope available or verified.
