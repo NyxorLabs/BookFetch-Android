@@ -333,7 +333,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 dao.upsert(when {
                     output != null -> row.copy(state = QueueStates.COMPLETED, stage = null,
                         bytesDownloaded = output.bytes, totalBytes = output.bytes,
-                        outputUri = output.uri, errorCode = null, chapterBytes = null, chapterTotalBytes = null, currentChapter = null)
+                        outputUri = output.uri, errorCode = output.warning, chapterBytes = null, chapterTotalBytes = null, currentChapter = null)
                     row.state == QueueStates.PAUSING -> retained(row, QueueStates.PAUSED)
                     cancelled || row.state == QueueStates.CANCELLING ->
                         row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null,

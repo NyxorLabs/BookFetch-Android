@@ -306,6 +306,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             else -> stringResource(R.string.queue_bytes, downloaded)
         }, style = MaterialTheme.typography.bodySmall)
     }
+    if (job.state == QueueStates.COMPLETED && job.errorCode == "audio_tags_skipped")
+        Text(stringResource(R.string.audio_tags_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     if (job.state == QueueStates.FAILED && job.stage != null) {
         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
             "audio_cache_check" -> R.string.audio_cache_check

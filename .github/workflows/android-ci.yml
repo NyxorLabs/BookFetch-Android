@@ -25,11 +25,15 @@ jobs:
           command -v sdkmanager
           sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
           test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+      - name: Verify host audio test tools
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
       - name: Build and lint
         run: gradle --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.0.0-alpha.8.4-debug
+          name: BookFetch-Android-1.0.0-alpha.9-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -62,10 +66,10 @@ jobs:
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
           mkdir -p "$RUNNER_TEMP/signed"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.8.4.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.9.apk"
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
         with:
-          name: BookFetch-Android-1.0.0-alpha.8.4-signed
-          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.8.4.apk
+          name: BookFetch-Android-1.0.0-alpha.9-signed
+          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.9.apk
           if-no-files-found: error

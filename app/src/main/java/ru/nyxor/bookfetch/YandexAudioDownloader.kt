@@ -310,8 +310,42 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 ctx.ensureActive()
                 val tags = AudioMetadata.write(root,uid,File(cache.partialFile(job.id).parentFile,"metadata.json"))
                 ctx.ensureActive()
-                progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
-                storage.saveAudioFolder(folder, path, staged, cover, tags) { ctx.ensureActive() }
+                val tagData = JSONObject(tags.readText())
+                val taggedDir = File(cache.partialFile(job.id).parentFile,"tagged")
+                if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
+                try {
+                    var outputBytes = received
+                    var skipped = false
+                    val outputs = staged.mapIndexed { i, source ->
+                        ctx.ensureActive()
+                        val target = File(taggedDir,source.name)
+                        progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size,
+                            chaptersTotal = chapters.size, currentChapter = i+1))
+                        val fields = AudioTags.fields(tagData,chapters[i].title,i+1,chapters.size)
+                        val written = try { AudioTags.write(source,target,fields) { ctx.ensureActive() } }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: IOException) { throw EpubFailure("audio_metadata") }
+                        val next = outputBytes - source.length() + target.length()
+                        val usable = written && target.length() in 1..AudioExport.MAX_CHAPTER_BYTES &&
+                            next <= AudioExport.MAX_SOURCE_BYTES && try {
+                                validateAudio(target,source.extension) { ctx.ensureActive() }
+                                true
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: EpubFailure) { false }
+                        if (usable) {
+                            outputBytes = next
+                            target
+                        } else {
+                            target.delete()
+                            skipped = true
+                            source
+                        }
+                    }
+                    ctx.ensureActive()
+                    progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
+                    storage.saveAudioFolder(folder, path, outputs, cover, tags) { ctx.ensureActive() }
+                        .copy(warning = if (skipped) "audio_tags_skipped" else null)
+                } finally { taggedDir.deleteRecursively() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }

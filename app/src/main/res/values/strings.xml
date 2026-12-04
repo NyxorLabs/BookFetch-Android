@@ -206,4 +206,5 @@
     <string name="queue_deleting_files">Deleting files…</string>
     <string name="queue_deleting_record">Removing download…</string>
     <string name="audio_chapters_unknown">Chapters: —</string>
+    <string name="audio_tags_skipped">Some chapters retain original audio tags: unsupported container or size limit.</string>
 </resources>

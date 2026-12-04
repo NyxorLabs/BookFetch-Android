@@ -1,0 +1,110 @@
+package ru.nyxor.bookfetch
+
+import java.io.File
+import java.nio.ByteBuffer
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class AudioTagsTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val fields = AudioTags.fields(JSONObject().put("book_title","Дозоры").put("authors","Автор")
+        .put("narrator","Чтец").put("series","Серия").put("series_index","2").put("date","2024-01-02")
+        .put("description","Описание").put("source","https://books.yandex.ru/audiobooks/test"),"Глава",2,3)
+    private fun atom(name: String, body: ByteArray) =
+        ByteBuffer.allocate(8+body.size).putInt(8+body.size).put(name.toByteArray(Charsets.ISO_8859_1)).put(body).array()
+
+    @Test fun mp3WritesUnicodeAndPreservesAudioAndExistingArtwork() {
+        val audio = byteArrayOf(0xff.toByte(),0xfb.toByte(),1,2,3,4)
+        val art = byteArrayOf(0,1,2,3)
+        val frame = "APIC".toByteArray() + ByteBuffer.allocate(4).putInt(art.size).array() + byteArrayOf(0,0) + art
+        val original = "ID3".toByteArray() + byteArrayOf(3,0,0,0,0,0,frame.size.toByte()) + frame + audio
+        val source = temp.newFile("01.mp3").apply { writeBytes(original) }
+        val target = File(temp.newFolder(),"01.mp3")
+        assertTrue(AudioTags.write(source,target,fields) {})
+        val result = target.readBytes()
+        assertArrayEquals(original,source.readBytes())
+        assertArrayEquals(audio,result.takeLast(audio.size).toByteArray())
+        val text = String(result,Charsets.ISO_8859_1)
+        for (key in listOf("TIT2","TALB","TPE1","TPE2","TCOM","TIT1","TRCK","COMM","APIC"))
+            assertTrue(key,text.contains(key))
+        assertTrue(String(result,Charsets.UTF_16).contains("Глава") ||
+            result.toList().windowed("Глава".toByteArray(Charsets.UTF_16BE).size).any { it == "Глава".toByteArray(Charsets.UTF_16BE).toList() })
+    }
+
+    @Test fun m4aKeepsMediaAtOriginalOffsetsAndWritesItunesMetadata() {
+        val media = atom("mdat",byteArrayOf(1,2,3,4,5))
+        val ftyp = atom("ftyp","M4A ".toByteArray())
+        val moov = atom("moov",atom("mvhd",byteArrayOf(0)) + atom("trak",atom("stco",byteArrayOf(0,0,0,0))))
+        val source = temp.newFile("01.m4a").apply { writeBytes(ftyp+moov+media) }
+        val target = File(temp.newFolder(),"01.m4a")
+        assertTrue(AudioTags.write(source,target,fields) {})
+        val result = target.readBytes()
+        assertArrayEquals(ftyp+moov+media,source.readBytes())
+        assertArrayEquals(media,result.copyOfRange(ftyp.size+moov.size,ftyp.size+moov.size+media.size))
+        assertEquals("free",String(result,ftyp.size+4,4))
+        val text = String(result,Charsets.ISO_8859_1)
+        for (key in listOf("moov","udta","meta","ilst","©nam","©alb","©ART","aART","©wrt","©grp","trkn"))
+            assertTrue(key,text.contains(key))
+        assertTrue(String(result,Charsets.UTF_8).contains("Глава"))
+    }
+
+    @Test fun unsupportedLayoutLeavesSourceAndNoPartialOutput() {
+        val original = atom("ftyp",byteArrayOf(0)) + atom("moof",byteArrayOf(0))
+        val source = temp.newFile("01.m4a").apply { writeBytes(original) }
+        val target = File(temp.newFolder(),"01.m4a")
+        assertFalse(AudioTags.write(source,target,fields) {})
+        assertFalse(target.exists())
+        assertArrayEquals(original,source.readBytes())
+    }
+
+    @Test fun cancellationRemovesOutputAndKeepsSource() {
+        val original = ByteArray(100000) { 1 }
+        val source = temp.newFile("01.mp3").apply { writeBytes(original) }
+        val target = File(temp.newFolder(),"01.mp3")
+        var checks = 0
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            AudioTags.write(source,target,fields) {
+                if (++checks > 1) throw java.util.concurrent.CancellationException()
+            }
+        }
+        assertFalse(target.exists())
+        assertArrayEquals(original,source.readBytes())
+    }
+
+    private fun command(vararg args: String): String {
+        val process = ProcessBuilder(*args).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        assertEquals(output, 0, process.waitFor())
+        return output
+    }
+
+    /** Generate short genuine audio on CI; compare decoded samples and reader tags. */
+    @Test fun realMp3AndM4aRoundTrip() {
+        org.junit.Assume.assumeTrue(runCatching {
+            command("ffmpeg","-version"); command("ffprobe","-version"); true
+        }.getOrDefault(false))
+        for ((extension,codec,fastStart) in listOf(Triple("mp3","libmp3lame",false),
+                Triple("m4a","aac",false),Triple("m4a","aac",true))) {
+            val source = File(temp.newFolder(),"01.$extension")
+            val target = File(temp.newFolder(),"01.$extension")
+            val args = mutableListOf("ffmpeg","-hide_banner","-loglevel","error","-f","lavfi","-i",
+                "sine=frequency=440:duration=0.25","-c:a",codec,"-metadata","title=Old")
+            if (fastStart) args.addAll(listOf("-movflags","+faststart"))
+            args.add(source.absolutePath)
+            command(*args.toTypedArray())
+            assertTrue(extension,AudioTags.write(source,target,fields) {})
+            val tags = command("ffprobe","-v","error","-show_entries","format_tags","-of","json",target.absolutePath)
+            val actual = JSONObject(tags).getJSONObject("format").getJSONObject("tags")
+            assertEquals("Глава",actual.getString("title"))
+            assertEquals("Дозоры",actual.getString("album"))
+            assertEquals("Автор",actual.getString("artist"))
+            assertEquals("2/3",actual.getString("track"))
+            fun hash(file: File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0",
+                "-f","hash","-hash","sha256","-")
+            assertEquals(hash(source),hash(target))
+        }
+    }
+}

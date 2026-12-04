@@ -206,4 +206,5 @@
     <string name="queue_deleting_files">Удаление файлов…</string>
     <string name="queue_deleting_record">Удаление записи…</string>
     <string name="audio_chapters_unknown">Главы: —</string>
+    <string name="audio_tags_skipped">Часть глав сохранена с исходными тегами: неподдерживаемый контейнер или ограничение размера.</string>
 </resources>

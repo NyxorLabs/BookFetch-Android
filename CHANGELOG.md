@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.8.4 (development; stable search progress and per-job deletion)
+## 1.0.0-alpha.9 (development; embedded chapter tags)
+- Write ID3v2.3/v2.4 MP3 and iTunes-style M4A tags for source chapter/book/author/narrator/series/date/description, track index/count, matching server fields. Preserve encoded audio and unrelated supported tags; no transcoding or new embedded artwork.
+- Tag temporary copies after original chapter cache verification; validate tagged audio again and retain original source chapters with a visible warning for unsupported layouts or limits. Existing source cache is never rewritten. Additional temporary storage may be needed. No new dependency or signing changes.
+- Add synthetic format and cancellation regression tests.
+
+## 1.0.0-alpha.8.4 (CI and owner acceptance passed; stable search progress and per-job deletion)
 - Reserve fixed text/progress slots in active search cards; show detailed stage information in Downloads without shifting adjacent search results on every chapter transition.
 - Show a per-book deletion indicator and error, keep other job controls available, and continue confirmed removal across screen changes. Reserve the deleting job while storage I/O runs outside the queue mutex; preserve output references on failure and prevent conflicting actions on that job.
 - Add queue deletion concurrency and failure regression tests. No transfer or signing configuration changes.
