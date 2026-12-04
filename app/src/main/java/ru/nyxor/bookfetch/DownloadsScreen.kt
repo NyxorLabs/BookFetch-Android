@@ -49,7 +49,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
     pendingRetry?.let { id ->
         AlertDialog(onDismissRequest = { pendingRetry = null },
             title = { Text(stringResource(R.string.queue_retry)) },
-            text = { Text(stringResource(R.string.epub_confirm)) },
+            text = { Text(stringResource(if (jobs.firstOrNull { it.id == id }?.bookId?.startsWith("AudioBook:") == true) R.string.audio_confirm else R.string.epub_confirm)) },
             confirmButton = { TextButton(onClick = {
                 pendingRetry = null
                 change {
@@ -121,7 +121,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(job.title, style = MaterialTheme.typography.titleMedium)
-                    Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + " · EPUB" else job.providerId,
+                    Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + if (job.bookId.startsWith("AudioBook:")) " · ZIP (MP3/M4A)" else " · EPUB" else job.providerId,
                         style = MaterialTheme.typography.bodySmall)
                     DownloadJobSummary(job)
                     if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
@@ -171,16 +171,16 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     Text(stringResource(when(job.state) {
         QueueStates.QUEUED -> R.string.queue_queued
         QueueStates.RUNNING -> when(job.stage) {
-            "download" -> R.string.epub_transfer
+            "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
-            "save" -> R.string.epub_save
+            "save" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
         }
         QueueStates.CANCELLING -> R.string.queue_cancelling
         QueueStates.PAUSING -> R.string.queue_pausing
         QueueStates.PAUSED -> R.string.queue_paused
-        QueueStates.COMPLETED -> R.string.epub_saved
+        QueueStates.COMPLETED -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_saved else R.string.epub_saved
         QueueStates.FAILED -> R.string.queue_failed
         QueueStates.CANCELED -> R.string.epub_canceled
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
@@ -203,10 +203,10 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
     }
     if (job.state == QueueStates.FAILED && job.stage != null) {
         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
-            "download" -> R.string.epub_transfer
+            "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
-            "save" -> R.string.epub_save
+            "save" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
         })), style = MaterialTheme.typography.bodySmall)
     }
@@ -228,6 +228,11 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         "epub_mime" -> R.string.epub_mime
         "epub_zip" -> R.string.epub_zip
         "epub_prepare" -> R.string.epub_prepare
+        "audio_export_unavailable" -> R.string.audio_export_unavailable
+        "audio_origin" -> R.string.audio_origin
+        "audio_incomplete" -> R.string.audio_incomplete
+        "audio_limit" -> R.string.audio_limit
+        "audio_invalid" -> R.string.audio_invalid
         "rate" -> R.string.search_rate
         "network" -> R.string.search_network
         else -> R.string.epub_invalid

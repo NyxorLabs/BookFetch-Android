@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.6.10 (development)
+## 1.0.0-alpha.7 (development)
+- Experimental audio export adapter for explicitly authorized MP3/M4A chapter links or per-track explicit download grants. No guessed file URLs, streaming reconstruction, decryption or third-party metadata.
+- Validate media via Android MediaExtractor, preserve original chapter bytes in numbered ZIP entries, reuse queue and storage; token only on fixed service host, public IPv4 DNS and no redirects. Bounded 500 chapters, 128 MiB/chapter, 1 GiB source.
+- Audio resume currently restarts; conversion, merging, tags and chapter cache remain pending. Live source export grants and device tests are unverified.
+
+## 1.0.0-alpha.6.10 (CI passed; device acceptance pending)
 - Configurable concurrent jobs (1–4, default 1), FIFO scheduling, independently cancellable/pausable transfers and live limit changes without stopping active jobs.
 - Show active and queued counts and weighted aggregate notification progress when all totals are known. Test concurrent queue scheduling and independent pause.
 

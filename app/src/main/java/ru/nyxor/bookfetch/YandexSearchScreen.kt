@@ -77,9 +77,9 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     pending?.let { book ->
         AlertDialog(onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.queue_add)) },
-            text = { Text(stringResource(R.string.epub_confirm)) },
+            text = { Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm)) },
             confirmButton = { TextButton(onClick = { pending = null; startDownload(book) }) {
-                Text(stringResource(R.string.epub_download))
+                Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
     }
@@ -117,7 +117,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                             "TextSerial" -> R.string.kind_serial
                             else -> R.string.kind_series
                         }))
-                        if (book.kind == "TextBook") {
+                        if (book.kind in setOf("TextBook", "AudioBook")) {
                             val queued = byBook[book.providerId to book.id]
                             val adding = enqueueBusy == book.id
                             val message = enqueueMessages[book.id]
@@ -132,7 +132,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)
                             } else {
                                 Button(enabled = enqueueBusy == null, onClick = { pending = book }) {
-                                    Text(stringResource(R.string.epub_download))
+                                    Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
                                 }
                                 message?.let {
                                     Text(stringResource(it), style = MaterialTheme.typography.bodySmall,

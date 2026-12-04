@@ -94,7 +94,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     // True means a new job was inserted. An existing job is not silently restarted.
     suspend fun enqueue(book: BookReference, exportAuthorized: Boolean): Boolean {
         require(exportAuthorized)
-        require(book.providerId in handlers && book.kind == "TextBook")
+        require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook") && book.id.startsWith(book.kind + ":"))
         initialized.await()
         val inserted = mutex.withLock {
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false

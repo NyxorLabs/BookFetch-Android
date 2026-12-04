@@ -110,10 +110,10 @@ class DownloadForegroundService : Service() {
             QueueStates.PAUSING -> R.string.queue_pausing
             else -> when (job?.stage) {
                 "metadata" -> R.string.epub_metadata
-                "download" -> R.string.epub_transfer
+                "download" -> if (job?.bookId?.startsWith("AudioBook:") == true) R.string.audio_transfer else R.string.epub_transfer
                 "validate" -> R.string.epub_validate
                 "prepare" -> R.string.epub_prepare_stage
-                "save" -> R.string.epub_save
+                "save" -> if (job?.bookId?.startsWith("AudioBook:") == true) R.string.audio_save else R.string.epub_save
                 else -> R.string.download_notification_start
             }
         }

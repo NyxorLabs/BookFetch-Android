@@ -170,4 +170,14 @@
     <string name="parallel_downloads_note">От 1 до 4 активных заданий. При уменьшении лимита текущие загрузки завершатся.</string>
     <string name="queue_counts">Активных: %1$d · В очереди: %2$d</string>
     <string name="download_notification_multiple">Загрузка книг: %1$d</string>
+    <string name="audio_confirm">Скачивайте аудиофайлы только при наличии права на их сохранение вне приложения источника. Исходные главы будут сохранены в ZIP. Продолжение пока запускает аудиозагрузку сначала.</string>
+    <string name="audio_download">Скачать аудио (ZIP)</string>
+    <string name="audio_transfer">Загрузка аудиоглав</string>
+    <string name="audio_save">Сохранение аудиоархива</string>
+    <string name="audio_saved">Аудиоархив сохранён в выбранную папку.</string>
+    <string name="audio_export_unavailable">Источник не предоставил явно разрешённые для скачивания файлы MP3/M4A этой аудиокниги.</string>
+    <string name="audio_origin">Неподдерживаемый адрес аудиофайла или перенаправление.</string>
+    <string name="audio_incomplete">Неполный или неоднозначный список глав.</string>
+    <string name="audio_limit">Превышено ограничение размера аудио или количества глав.</string>
+    <string name="audio_invalid">Некорректные или неподдерживаемые аудиоданные.</string>
 </resources>

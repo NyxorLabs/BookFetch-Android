@@ -2,7 +2,7 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.6.10 concurrent downloads
+## Status: 1.0.0-alpha.7 experimental audio export
 
 Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret or verified authenticated Books API access. Alpha.4 adds experimental anonymous catalog metadata search, cover images, pagination and links to the official website. No token is sent to the catalog. Alpha.5 adds an experimental foreground EPUB export pipeline: requires explicit job export confirmation, checks authenticated metadata and the fixed service archive endpoint, validates archive structure and CRCs, rejects protected archives and saves to the chosen SAF folder. The Android registered client's access has not been verified against the live Books API; ordinary reading access is not an export grant. No background queue yet. Initial icon is temporary. License must be finalized before public distribution.
 
@@ -29,6 +29,10 @@ The anonymous search is an experimental, undocumented interface and can stop wor
 ## EPUB preparation
 
 For standard unprotected EPUBs only, a missing MIME marker or a marker padded with ASCII whitespace can be normalized after validating the archive and checking container.xml, package metadata, manifest and spine. The original is unchanged, and the repaired copy is revalidated. Protected or invalid archives are rejected; the job reports a specific error and its last stage. Metadata preparation now uses the server field model to update package tags, preserve identifiers, rights, existing cover declarations and image/chapter payloads, and derive a safe Author - Title.epub filename. Embedded cover discovery and EPUB 2/3 metadata compatibility are implemented for unambiguous raster images and simple image-only first XHTML pages. Existing conflicting declarations are preserved. No image conversion yet. Book metadata and cover provenance are limited to the downloaded file and its original provider (including cover URLs explicitly supplied by that provider). Never query independent metadata or image services, search engines, or another provider to fill gaps. Preserve existing file metadata and artwork when provider data is absent; leave unknown fields empty and use a neutral UI placeholder when no cover is available. The original temporary archive is not modified.
+
+## Audio export
+
+Experimental: explicitly authorized direct MP3/M4A chapters only, packaged without transcoding into a numbered ZIP archive. No guessed URLs or conversion of streaming references. Source metadata and direct download grants are rechecked; protected content is rejected. MediaExtractor checks readable audio samples and recognized protection. Remote media requests use public IPv4 DNS and no redirects, with credentials restricted to the service origin. Limits: 500 chapters, 128 MiB per chapter, 1 GiB total source. Audio pause/resume restarts from the beginning in this version. Source support for explicit export links and live audio behavior remain unverified. Audio metadata tags, cover embedding and format conversion are planned.
 
 ## Storage
 

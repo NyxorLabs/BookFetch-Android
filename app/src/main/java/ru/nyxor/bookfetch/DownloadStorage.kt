@@ -114,9 +114,15 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         catch (_: Exception) { throw EpubFailure("folder") }
     }
 
-    fun saveEpub(folder: String?, fileStem: String, file: File, check: () -> Unit): SavedEpub {
+    fun saveEpub(folder: String?, fileStem: String, file: File, check: () -> Unit): SavedEpub =
+        saveFile(folder, fileStem, file, ".epub", "application/epub+zip", check)
+
+    fun saveAudioZip(folder: String?, fileStem: String, file: File, check: () -> Unit): SavedEpub =
+        saveFile(folder, fileStem, file, ".zip", "application/zip", check)
+
+    private fun saveFile(folder: String?, fileStem: String, file: File, extension: String, mime: String, check: () -> Unit): SavedEpub {
         val size = file.length()
-        val uri = write(folder, EpubMetadata.fileStem(fileStem, emptyList()) + ".epub", "application/epub+zip", true) { output ->
+        val uri = write(folder, EpubMetadata.fileStem(fileStem, emptyList()) + extension, mime, true) { output ->
             file.inputStream().use { input ->
                 val buffer = ByteArray(65536)
                 while (true) {
@@ -154,7 +160,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     val canonical = file.canonicalFile
                     // Refuse links, changed sizes, directories and non-output paths.
                     if (canonical != file.absoluteFile || canonical.parentFile != directory ||
-                        !file.name.endsWith(".epub", ignoreCase = true) ||
+                        !(file.name.endsWith(".epub", ignoreCase = true) || file.name.endsWith(".zip", ignoreCase = true)) ||
                         !file.isFile || file.length() != expectedBytes || !file.delete())
                         throw EpubFailure("delete_file")
                 }

@@ -20,10 +20,15 @@ class BookFetchApplication : Application() {
     val downloadStorage by lazy { DownloadStorage(this, settings) }
     private val partials by lazy { EpubPartialCache(java.io.File(cacheDir, "epub-partials")) }
     private val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage, partials) }
+    private val audioDownloader by lazy { YandexAudioDownloader(this, yandexId, downloadStorage) }
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
-            val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")
-            epubDownloader.download(job.id, book, settings.settings.first().folderUri, job.exportAuthorized, progress)
+            val folder = settings.settings.first().folderUri
+            if (job.bookId.startsWith("AudioBook:")) audioDownloader.download(job, folder, progress)
+            else {
+                val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")
+                epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress)
+            }
         }), deleteOutput = downloadStorage::deleteSavedOutput,
             clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { partials.clear(id) } },
             readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
