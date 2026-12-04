@@ -111,8 +111,8 @@
     <string name="queue_cancelling">Отмена…</string>
     <string name="queue_failed">Ошибка загрузки</string>
     <string name="queue_interrupted">Загрузка прервана. Повтор начнётся с начала.</string>
-    <string name="queue_bytes">%1$d байт</string>
-    <string name="queue_bytes_total">%1$d / %2$d байт</string>
+    <string name="queue_bytes">%1$s</string>
+    <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Скачать сначала</string>
     <string name="queue_remove">Удалить запись (файл оставить)</string>
     <string name="storage_default">Загрузки (по умолчанию)</string>
@@ -137,4 +137,13 @@
     <string name="epub_mime">Неподдерживаемый MIME-маркер EPUB.</string>
     <string name="epub_zip">Не удалось прочитать ZIP-архив (повреждённый или неподдерживаемый формат).</string>
     <string name="epub_prepare">Не удалось подготовить EPUB.</string>
+    <string name="queue_final_size">Размер: %1$s</string>
+    <string name="size_value">%1$s %2$s</string>
+    <string name="size_unit_b">Б</string>
+    <string name="size_unit_kb">КБ</string>
+    <string name="size_unit_mb">МБ</string>
+    <string name="size_unit_gb">ГБ</string>
+    <string name="size_unit_tb">ТБ</string>
+    <string name="size_unit_pb">ПБ</string>
+    <string name="size_unit_eb">ЭБ</string>
 </resources>

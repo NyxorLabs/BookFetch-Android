@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.6.4 (development)
+- Display localized decimal file sizes in Downloads with automatically selected units, up to two fractional digits, and a single final size for completed jobs.
+- Keep exact byte counters and the existing download and storage logic unchanged. Add three formatter tests.
+
 ## 1.0.0-alpha.6.3 (CI passed; owner EPUB smoke test PASS)
 - Owner screenshots confirm a completed EPUB job (1,703,104 bytes), saved output and successful opening in an external Android reader. One earlier failed job remains in history. This verifies the tested file path, not every book, complete textual integrity or general export authorization.
 - Port server-style MIME marker normalization for standard, unprotected EPUB packages with valid container, manifest and spine. No DRM removal; reject unsafe paths, wrong MIME, invalid package and corrupted data.

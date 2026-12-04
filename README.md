@@ -2,7 +2,7 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.6.3 EPUB normalization and error diagnostics
+## Status: 1.0.0-alpha.6.4 readable download sizes
 
 Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret or verified authenticated Books API access. Alpha.4 adds experimental anonymous catalog metadata search, cover images, pagination and links to the official website. No token is sent to the catalog. Alpha.5 adds an experimental foreground EPUB export pipeline: requires explicit job export confirmation, checks authenticated metadata and the fixed service archive endpoint, validates archive structure and CRCs, rejects protected archives and saves to the chosen SAF folder. The Android registered client's access has not been verified against the live Books API; ordinary reading access is not an export grant. No background queue yet. Initial icon is temporary. License must be finalized before public distribution.
 
@@ -35,6 +35,8 @@ For standard unprotected EPUBs only, a missing MIME marker or a marker padded wi
 The default destination is public Download. On Android 10+ use MediaStore.Downloads with IS_PENDING until the complete file is written; no storage permission needed. On Android 8–9 the Settings screen requests legacy WRITE_EXTERNAL_STORAGE (max SDK 28). Custom SAF folders remain supported; reset restores the default. Settings includes a write probe using the same storage implementation, creating a temporary text file and deleting it. Abrupt termination may leave pending entries or partial custom/legacy files; cleanup is best effort. Existing custom destinations are preserved.
 
 ## Download queue
+
+The Downloads screen displays localized decimal sizes (1 KB = 1000 bytes), with up to two fractional digits. Completed jobs show one final file size; active jobs show transferred and total size when known. Database byte counters remain exact.
 
 EPUB requests are persisted in Room and executed sequentially in the application process, independently of the visible screen. Queue records survive restart; active interrupted jobs require manual retry from the beginning. Pending jobs can be started manually after process restart. Cancel is available before the final save stage; removing a history record never deletes the file. The chosen folder is read at the beginning of each transfer. OS-managed background execution, pause and byte-range resume are not implemented yet. Abrupt process termination during a SAF write may leave an incomplete document; recovery does not claim that such files are valid. Yandex export requires an authorized token accepted by the provider and an explicit user export confirmation; any provider denial stops the job.
 

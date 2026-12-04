@@ -111,8 +111,8 @@
     <string name="queue_cancelling">Canceling…</string>
     <string name="queue_failed">Download failed</string>
     <string name="queue_interrupted">Interrupted. Retry starts from the beginning.</string>
-    <string name="queue_bytes">%1$d bytes</string>
-    <string name="queue_bytes_total">%1$d / %2$d bytes</string>
+    <string name="queue_bytes">%1$s</string>
+    <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Download from the beginning</string>
     <string name="queue_remove">Remove record (keep file)</string>
     <string name="storage_default">Downloads (default)</string>
@@ -137,4 +137,13 @@
     <string name="epub_mime">Unsupported EPUB MIME marker.</string>
     <string name="epub_zip">Cannot read ZIP archive (invalid or unsupported ZIP).</string>
     <string name="epub_prepare">Could not normalize the EPUB archive.</string>
+    <string name="queue_final_size">Size: %1$s</string>
+    <string name="size_value">%1$s %2$s</string>
+    <string name="size_unit_b">B</string>
+    <string name="size_unit_kb">KB</string>
+    <string name="size_unit_mb">MB</string>
+    <string name="size_unit_gb">GB</string>
+    <string name="size_unit_tb">TB</string>
+    <string name="size_unit_pb">PB</string>
+    <string name="size_unit_eb">EB</string>
 </resources>

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,9 +80,12 @@ fun DownloadsScreen(queue: DownloadQueue) {
                         else LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     if (job.bytesDownloaded > 0 || total != null) {
-                        Text(if (total != null) stringResource(R.string.queue_bytes_total, job.bytesDownloaded, total)
-                            else stringResource(R.string.queue_bytes, job.bytesDownloaded),
-                            style = MaterialTheme.typography.bodySmall)
+                        val downloaded = downloadSizeText(job.bytesDownloaded)
+                        Text(when {
+                            job.state == QueueStates.COMPLETED -> stringResource(R.string.queue_final_size, downloaded)
+                            total != null -> stringResource(R.string.queue_bytes_total, downloaded, downloadSizeText(total))
+                            else -> stringResource(R.string.queue_bytes, downloaded)
+                        }, style = MaterialTheme.typography.bodySmall)
                     }
                     if (job.state == QueueStates.FAILED && job.stage != null) {
                         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
@@ -126,4 +130,20 @@ fun DownloadsScreen(queue: DownloadQueue) {
             }
         }
     }
+}
+
+@Composable
+private fun downloadSizeText(bytes: Long): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val size = remember(bytes, locale) { formatDownloadSize(bytes, locale) }
+    val unit = stringResource(when (size.unit) {
+        DownloadSizeUnit.BYTE -> R.string.size_unit_b
+        DownloadSizeUnit.KB -> R.string.size_unit_kb
+        DownloadSizeUnit.MB -> R.string.size_unit_mb
+        DownloadSizeUnit.GB -> R.string.size_unit_gb
+        DownloadSizeUnit.TB -> R.string.size_unit_tb
+        DownloadSizeUnit.PB -> R.string.size_unit_pb
+        DownloadSizeUnit.EB -> R.string.size_unit_eb
+    })
+    return stringResource(R.string.size_value, size.number, unit)
 }
