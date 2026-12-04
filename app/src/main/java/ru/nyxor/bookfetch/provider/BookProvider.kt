@@ -5,7 +5,9 @@ data class BookReference(
     val id: String,
     val title: String,
     val authors: List<String> = emptyList(),
-    val coverUrl: String? = null
+    val coverUrl: String? = null,
+    val kind: String = "unknown",
+    val sourceUrl: String? = null
 )
 
 data class SearchPage(val books: List<BookReference>, val nextCursor: String? = null)

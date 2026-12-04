@@ -40,4 +40,17 @@
     <string name="yandex_cancel">Cancel</string>
     <string name="yandex_clear">Remove local token</string>
     <string name="yandex_error">Authorization result is invalid, expired or could not be saved. Start again if needed.</string>
+    <string name="yandex_search_title">Yandex Books</string>
+    <string name="yandex_search_note">Experimental public catalog search. No account token is sent. Downloads are not available yet.</string>
+    <string name="search_network">Network error. Try again.</string>
+    <string name="search_rate">The service has limited requests. Try again later.</string>
+    <string name="search_failed">Catalog unavailable or invalid response.</string>
+    <string name="search_no_results">No books found.</string>
+    <string name="search_more">Next page</string>
+    <string name="kind_text">Electronic book</string>
+    <string name="kind_audio">Audiobook</string>
+    <string name="kind_comic">Comic</string>
+    <string name="kind_serial">Serial</string>
+    <string name="kind_series">Series</string>
+    <string name="open_source">Open in Yandex Books</string>
 </resources>

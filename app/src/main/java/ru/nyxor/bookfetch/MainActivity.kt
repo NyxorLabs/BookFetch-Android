@@ -58,7 +58,6 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
 @Composable
 private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings) {
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
-    var query by rememberSaveable { mutableStateOf("") }
     val page = Page.valueOf(selected)
     val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
     val downloadCount by remember(app) { app.database.downloads().observeCount() }.collectAsStateWithLifecycle(0)
@@ -78,15 +77,13 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings) {
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
             if (page == Page.SEARCH) {
-                OutlinedTextField(value = query, onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.search_hint)) },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader)
             }
             if (page == Page.SETTINGS) {
                 SettingsScreen(app.settings, settings)
                 HorizontalDivider()
                 YandexAccountScreen(app.yandexVault)
-            } else Text(stringResource(page.message))
+            } else if (page != Page.SEARCH) Text(stringResource(page.message))
             if (page == Page.CATALOGS) Text(stringResource(R.string.saved_catalogs, catalogCount))
             if (page == Page.DOWNLOADS) Text(stringResource(R.string.saved_jobs, downloadCount))
         }

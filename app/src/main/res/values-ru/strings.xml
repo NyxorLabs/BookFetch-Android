@@ -40,4 +40,17 @@
     <string name="yandex_cancel">Отмена</string>
     <string name="yandex_clear">Удалить локальный токен</string>
     <string name="yandex_error">Результат авторизации неверен, просрочен или не сохранён. При необходимости начните заново.</string>
+    <string name="yandex_search_title">Яндекс Книги</string>
+    <string name="yandex_search_note">Экспериментальный поиск по открытому каталогу. Токен аккаунта не передаётся. Загрузка пока недоступна.</string>
+    <string name="search_network">Ошибка сети. Повторите запрос.</string>
+    <string name="search_rate">Сервис ограничил запросы. Попробуйте позже.</string>
+    <string name="search_failed">Каталог недоступен или получен неверный ответ.</string>
+    <string name="search_no_results">Книги не найдены.</string>
+    <string name="search_more">Следующая страница</string>
+    <string name="kind_text">Электронная книга</string>
+    <string name="kind_audio">Аудиокнига</string>
+    <string name="kind_comic">Комикс</string>
+    <string name="kind_serial">Сериал</string>
+    <string name="kind_series">Серия</string>
+    <string name="open_source">Открыть в Яндекс Книгах</string>
 </resources>

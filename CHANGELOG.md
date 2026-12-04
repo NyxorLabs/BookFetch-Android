@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.3 (development)
+## 1.0.0-alpha.4 (development)
+- Experimental anonymous Yandex catalog search via native Kotlin provider.
+- Result cards, cover images, pagination, cancellation and official book links.
+- Add normalization tests and upstream MIT notice. No acquisitions yet.
+
+## 1.0.0-alpha.3 (CI passed; device acceptance pending)
 - Add manual Yandex OAuth developer preview with explicitly authorized Client ID and state-bound result validation.
 - Store token in Android Keystore-backed AES-GCM vault with expiration and local removal.
 - Add parser tests; Books API access remains unverified.
