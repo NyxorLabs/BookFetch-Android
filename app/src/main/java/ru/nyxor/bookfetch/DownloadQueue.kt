@@ -68,18 +68,20 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     val engineError = _engineError.asStateFlow()
     val jobs = dao.observeAll()
 
-    // Only the foreground service invokes this. Serial ownership prevents
+    // Both transfer hosts use this. Serial ownership prevents
     // overlapping workers even if Android recreates a stopping service.
     private val runner = Mutex()
 
     fun reportStartFailure() { _engineError.value = true }
 
-    suspend fun runUntilIdle() = runner.withLock {
+    suspend fun runUntilIdle(requeueOnCancellation: () -> Boolean = { false }) = runner.withLock {
+        var interruptedByHost = false
         try {
             initialized.await()
             _engineError.value = false
             drain()
         } catch (e: CancellationException) {
+            interruptedByHost = true
             throw e
         } catch (_: Exception) {
             _engineError.value = true
@@ -95,7 +97,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                             val state = when (row.state) {
                                 QueueStates.PAUSING -> QueueStates.PAUSED
                                 QueueStates.CANCELLING -> QueueStates.CANCELED
-                                else -> QueueStates.INTERRUPTED
+                                else -> interruptedTransferState(row, interruptedByHost && requeueOnCancellation())
                             }
                             if (state == QueueStates.CANCELED) clearPartial(row.id)
                             dao.upsert(retained(row, state))
@@ -221,6 +223,10 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private suspend fun drain() = supervisorScope {
         val wake = Channel<Unit>(Channel.CONFLATED)
         val limit = MutableStateFlow(normalizeParallelism(parallelism.first()))
+        val queuedWatcher = launch {
+            jobs.map { rows -> rows.filter { it.state == QueueStates.QUEUED }.map { it.id } }
+                .distinctUntilChanged().collect { wake.trySend(Unit) }
+        }
         val watcher = launch {
             parallelism.collect {
                 limit.value = normalizeParallelism(it)
@@ -273,6 +279,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             }
         } finally {
             watcher.cancel()
+            queuedWatcher.cancel()
             // Includes lazy transfers whose database claim failed before start.
             withContext(NonCancellable) { mutex.withLock { active.values.forEach { it.transfer.cancel() } } }
             wake.close()
@@ -323,3 +330,10 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
 
 internal const val MAX_PARALLEL_DOWNLOADS = 4
 internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARALLEL_DOWNLOADS)
+
+/** A system-stopped transfer may return to the queue, but never automatically
+ * repeat a potentially partially published final save. */
+internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =
+    if (reschedule && row.stage in setOf("metadata", "audio_cache_check", "audio_connect",
+            "audio_network_retry", "download", "audio_verify"))
+        QueueStates.QUEUED else QueueStates.INTERRUPTED

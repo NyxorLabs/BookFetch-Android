@@ -11,8 +11,8 @@ android {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "1.0.0-alpha.7.9"
+        versionCode = 30
+        versionName = "1.0.0-alpha.7.10"
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
         buildConfigField("String", "YANDEX_CLIENT_ID", "\"93bce4cd1e4945d38dd7566b66bd3d3e\"")
     }

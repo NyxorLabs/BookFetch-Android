@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.7.9 (development; locked-screen download diagnostics)
+## 1.0.0-alpha.7.10 (development; system-managed transfer)
+- Use Android 14+ user-initiated data transfer JobScheduler job for explicitly started downloads, with required network connectivity and ongoing notification; retain legacy foreground service for Android 8–13. One system job drains existing persistent queue. No battery exemption or network routing changes.
+- Requeue safe in-flight stages on system stop when rescheduling is permitted; final save remains interrupted for manual inspection. Explicit pause/cancel and user stop do not automatically restart. Add network blocked-state and stop reason diagnostics, queue wakeup on queued-job changes and interruption-policy tests.
+- Locked-screen behavior remains to be verified on device. No database or cache format change.
+
+## 1.0.0-alpha.7.9 (CI passed; owner confirmed resume works, screen-off transfer FAIL)
 - Move queue orchestration to IO dispatcher under the existing foreground service and partial wake lock; add sanitized service/individual chapter transition logs. No new wake lock privileges or automatic battery exemption.
 - Show connect, chapter verification/cache commit, and bounded network retry stages, including actual chapter number in notifications. Retry transient chapter network errors up to three times (5/15/30s), preserving validated chapters and conditional range resume. Do not retry explicit denial, invalid media, local cache errors or cancellation.
 - Show system battery-settings shortcut when power management may interfere. Device-specific battery restrictions and the reported locked-screen stall require physical verification; root cause is not established.
