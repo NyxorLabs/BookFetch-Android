@@ -153,6 +153,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
 
     private fun audioMime(file: File): String = when {
         file.name == "cover.jpg" -> "image/jpeg"
+        file.name == "metadata.json" -> "application/json"
         file.extension == "mp3" -> "audio/mpeg"
         else -> "audio/mp4"
     }
@@ -268,7 +269,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     internal suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
-        cover: File? = null, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
+        cover: File? = null, metadata: File? = null, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
         audioPublishLock.withLock {
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
@@ -279,7 +280,9 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 files.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("folder")
             if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioCover.MAX_BYTES))
                 throw EpubFailure("folder")
-            val outputs = if (cover != null) files + cover else files
+            if (metadata != null && (!metadata.isFile || metadata.name != "metadata.json" || metadata.length() !in 1..AudioMetadata.MAX_BYTES))
+                throw EpubFailure("folder")
+            val outputs = files + listOfNotNull(cover,metadata)
             val published = mutableListOf<AudioOutputFile>()
             var success = false
             try {
@@ -342,7 +345,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 val file = File(uri.path ?: throw EpubFailure("delete_file"))
                 val canonical = file.canonicalFile
                 if (canonical != file.absoluteFile || !canonical.path.startsWith(root.path + File.separator) ||
-                    !(file.name == "cover.jpg" || file.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")))) throw EpubFailure("delete_file")
+                    !(file.name in setOf("cover.jpg","metadata.json") || file.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")))) throw EpubFailure("delete_file")
                 if (file.exists() && (!file.isFile || file.length() != entry.bytes || !file.delete()))
                     throw EpubFailure("delete_file")
             }

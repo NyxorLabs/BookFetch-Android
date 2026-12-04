@@ -201,4 +201,6 @@
     <string name="download_battery_settings">Настройки фоновой работы</string>
     <string name="download_battery_open_failed">Не удалось открыть системные настройки. Откройте сведения о приложении BookFetch вручную.</string>
     <string name="audio_cover_stage">Подготовка обложки аудиокниги</string>
+    <string name="audio_metadata_stage">Подготовка метаданных аудиокниги</string>
+    <string name="audio_metadata_error">Не удалось записать метаданные аудиокниги. Скачанные главы сохранены в кэше.</string>
 </resources>

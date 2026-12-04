@@ -201,4 +201,6 @@
     <string name="download_battery_settings">Background battery settings</string>
     <string name="download_battery_open_failed">Could not open system settings. Open BookFetch\'s app information manually.</string>
     <string name="audio_cover_stage">Preparing audiobook cover</string>
+    <string name="audio_metadata_stage">Saving audiobook metadata</string>
+    <string name="audio_metadata_error">Could not write audiobook metadata. Cached chapters are retained.</string>
 </resources>

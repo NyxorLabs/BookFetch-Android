@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.8 (development; audio cover sidecar)
+## 1.0.0-alpha.8.1 (development; audiobook metadata)
+- Write UTF-8 metadata.json with the eight server book_tags fields: book_title, authors, narrator, series, series_index, date, description, source. Use original provider metadata, leave unknown or ambiguous values empty, and include only canonical public book URL, never raw API responses or signed media URLs.
+- Publish metadata.json alongside chapters and optional cover.jpg through existing storage and track its output reference for deletion. Metadata is bounded to 64 KiB; preserve cached chapters on metadata write failure. No embedded audio tags, format conversion, database or background transfer changes. Add synthetic metadata and output tests.
+
+## 1.0.0-alpha.8 (CI passed; cover device acceptance pending)
 - Optional original Yandex catalog cover, without credentials or redirects. Bound response to 8 MiB and source pixels to 16 million; JPEG/PNG/WebP fitted to white 512x512 JPEG at quality 92, matching server geometry. Android EXIF orientation not yet applied. Missing/invalid artwork does not fail audio export.
 - Publish cover.jpg with chapters through existing storage and record the exact output reference for optional deletion. Keep chapter limits unchanged; permit one extra cover and up to 8 MiB additional output size. Add geometry and ledger tests. No audio tags/transcoding yet.
 

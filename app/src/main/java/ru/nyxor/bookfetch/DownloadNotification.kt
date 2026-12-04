@@ -24,6 +24,7 @@ internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pendi
             "audio_network_retry" -> R.string.audio_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
+            "audio_metadata" -> R.string.audio_metadata_stage
             "metadata" -> R.string.epub_metadata
             "download" -> if (job?.bookId?.startsWith("AudioBook:") == true) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate

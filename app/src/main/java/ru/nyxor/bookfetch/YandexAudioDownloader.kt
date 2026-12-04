@@ -306,9 +306,12 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 staged.addAll(verified.map { requireNotNull(it) })
                 progress(EpubProgress("audio_cover", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                 val cover = sourceArtwork(root,job)
-                progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
+                progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                 ctx.ensureActive()
-                storage.saveAudioFolder(folder, path, staged, cover) { ctx.ensureActive() }
+                val tags = AudioMetadata.write(root,uid,File(cache.partialFile(job.id).parentFile,"metadata.json"))
+                ctx.ensureActive()
+                progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
+                storage.saveAudioFolder(folder, path, staged, cover, tags) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
