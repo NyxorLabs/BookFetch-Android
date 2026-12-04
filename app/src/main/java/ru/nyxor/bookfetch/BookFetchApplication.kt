@@ -13,6 +13,7 @@ class BookFetchApplication : Application() {
     val coverLoader by lazy { coil.ImageLoader.Builder(this).okHttpClient(publicHttp).build() }
     val yandexVault by lazy { YandexTokenVault(this) }
     val settings by lazy { SettingsRepository(this) }
+    val epubDownloader by lazy { YandexEpubDownloader(this, yandexVault, settings) }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db").build()
     }

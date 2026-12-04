@@ -77,7 +77,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings) {
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
             if (page == Page.SEARCH) {
-                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader)
+                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, app.epubDownloader, settings.folderUri)
             }
             if (page == Page.SETTINGS) {
                 SettingsScreen(app.settings, settings)

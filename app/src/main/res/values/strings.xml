@@ -41,7 +41,7 @@
     <string name="yandex_clear">Remove local token</string>
     <string name="yandex_error">Authorization result is invalid, expired or could not be saved. Start again if needed.</string>
     <string name="yandex_search_title">Yandex Books</string>
-    <string name="yandex_search_note">Experimental public catalog search. No account token is sent. Downloads are not available yet.</string>
+    <string name="yandex_search_note">Experimental public catalog search. No account token is sent. EPUB export is experimental.</string>
     <string name="search_network">Network error. Try again.</string>
     <string name="search_rate">The service has limited requests. Try again later.</string>
     <string name="search_failed">Catalog unavailable or invalid response.</string>
@@ -53,4 +53,18 @@
     <string name="kind_serial">Serial</string>
     <string name="kind_series">Series</string>
     <string name="open_source">Open in Yandex Books</string>
+    <string name="epub_download">Download EPUB</string>
+    <string name="epub_confirm">Download only if you have permission to export this book. Keep this screen open. Only explicitly permitted unencrypted files are supported.</string>
+    <string name="epub_metadata">Checking export availability</string>
+    <string name="epub_transfer">Downloading EPUB</string>
+    <string name="epub_validate">Checking EPUB archive</string>
+    <string name="epub_save">Saving file</string>
+    <string name="epub_saved">EPUB saved to the selected folder.</string>
+    <string name="epub_canceled">Download canceled.</string>
+    <string name="epub_folder">Select a writable download folder in Settings.</string>
+    <string name="epub_auth">Sign in to Yandex in Settings.</string>
+    <string name="epub_denied">Export permission denied.</string>
+    <string name="epub_unavailable">No explicitly authorized EPUB export is available.</string>
+    <string name="epub_protected">Protected EPUB is not supported.</string>
+    <string name="epub_invalid">Invalid EPUB, unsupported response or storage error.</string>
 </resources>

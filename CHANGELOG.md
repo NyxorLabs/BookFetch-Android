@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.4 (development)
+## 1.0.0-alpha.5 (development)
+- Experimental EPUB export path with explicit export grant and same-origin file URL; unconfirmed live contract, no download on reading access alone.
+- Single foreground transfer, bounded archive validation and SAF storage, cancellation and three unit tests.
+
+## 1.0.0-alpha.4 (owner acceptance 8/8)
 - Experimental anonymous Yandex catalog search via native Kotlin provider.
 - Result cards, cover images, pagination, cancellation and official book links.
 - Add normalization tests and upstream MIT notice. No acquisitions yet.
