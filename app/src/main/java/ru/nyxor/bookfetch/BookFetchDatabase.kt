@@ -26,7 +26,8 @@ data class DownloadJobEntity(
     val createdAt: Long,
     val stage: String? = null,
     val errorCode: String? = null,
-    val outputUri: String? = null
+    val outputUri: String? = null,
+    @ColumnInfo(defaultValue = "0") val exportAuthorized: Boolean = false
 )
 
 @Dao
@@ -52,12 +53,17 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 2, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 3, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN exportAuthorized INTEGER NOT NULL DEFAULT 0")
+            }
+        }
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN stage TEXT")

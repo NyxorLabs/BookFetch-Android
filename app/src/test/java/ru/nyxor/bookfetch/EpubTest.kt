@@ -32,13 +32,22 @@ class EpubTest {
             assertEquals("protected", (runCatching { EpubArchive.validate(file) }.exceptionOrNull() as EpubFailure).code)
         } finally { file.delete() }
     }
-    @Test fun exportRequiresExplicitGrantAndSameOriginFile() {
-        val good = """{"book":{"uuid":"abc","can_be_read":true,"export":{"allowed":true,"url":"https://api.bookmate.yandex.net/api/v5/books/abc/content/v4"}}}"""
-        assertTrue(YandexEpubDownloader.exportUrl(JSONObject(good), "abc").endsWith("/content/v4"))
-        listOf(good.replace("allowed\":true", "allowed\":false"),
-            good.replace("api.bookmate.yandex.net", "other.example"),
-            """{"book":{"can_be_read":true}}""").forEach {
-            assertTrue(runCatching { YandexEpubDownloader.exportUrl(JSONObject(it), "abc") }.isFailure)
-        }
+    @Test fun matchesServerOrdinaryEpubContract() {
+        val root = JSONObject("""{"book":{"uuid":"abc","can_be_read":true}}""")
+        assertEquals("https://api.bookmate.yandex.net/api/v5/books/abc/content/v4",
+            YandexEpubDownloader.exportUrl(root, "abc"))
+    }
+    @Test fun respectsExplicitDenialAndRejectsOtherOriginsOrProtectedContent() {
+        listOf(
+            """{"book":{"can_be_read":false}}""",
+            """{"book":{"can_be_read":true,"can_be_downloaded":false}}""",
+            """{"book":{"can_be_read":true,"export":{"allowed":false}}}""",
+            """{"book":{"can_be_read":true,"export":{"url":"https://other.example/book"}}}""",
+            """{"book":{"can_be_read":true,"drm":true}}""",
+            """{"book":{"can_be_read":true,"source_type":"serial"}}""",
+            """{"book":{"can_be_read":true,"uuid":"other"}}"""
+        ).forEach { assertTrue(runCatching {
+            YandexEpubDownloader.exportUrl(JSONObject(it), "abc")
+        }.isFailure) }
     }
 }

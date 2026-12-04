@@ -59,14 +59,15 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean): Boolean {
+        require(exportAuthorized)
         require(book.providerId in handlers && book.kind == "TextBook")
         initialized.await()
         val inserted = mutex.withLock {
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
                 providerId = book.providerId, bookId = book.id, title = book.title,
-                state = QueueStates.QUEUED, createdAt = System.currentTimeMillis()))
+                state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized))
             true
         }
         if (inserted) start()
@@ -77,12 +78,13 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     // or when a new job/retry starts the queue.
     fun start() { wake.trySend(Unit) }
 
-    suspend fun retry(id: String) {
+    suspend fun retry(id: String, exportAuthorized: Boolean) {
+        require(exportAuthorized)
         initialized.await()
         val changed = mutex.withLock {
             val row = dao.find(id) ?: return@withLock false
             if (!QueueStates.canRetry(row.state)) return@withLock false
-            dao.upsert(QueueStates.reset(row))
+            dao.upsert(QueueStates.reset(row).copy(exportAuthorized = exportAuthorized))
             true
         }
         if (changed) start()

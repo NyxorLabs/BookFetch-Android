@@ -94,6 +94,14 @@ class YandexIdAccount(context: Context, private val http: OkHttpClient) {
         }
     }
 
+    // Only the token issued to our registered client; never substitute another client.
+    internal suspend fun bookToken(): String? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (vault.clientId() != BuildConfig.YANDEX_CLIENT_ID) null
+            else vault.token()
+        }
+    }
+
     fun disconnect() = scope.launch {
         lock.withLock {
             _state.value = YandexIdState("loading")

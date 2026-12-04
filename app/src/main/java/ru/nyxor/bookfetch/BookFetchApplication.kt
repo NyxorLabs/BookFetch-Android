@@ -17,15 +17,15 @@ class BookFetchApplication : Application() {
     val yandexVault by lazy { YandexTokenVault(this) }
     val settings by lazy { SettingsRepository(this) }
     val downloadStorage by lazy { DownloadStorage(this, settings) }
-    val epubDownloader by lazy { YandexEpubDownloader(this, yandexVault, downloadStorage) }
+    val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage) }
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")
-            epubDownloader.download(book, settings.settings.first().folderUri, progress)
+            epubDownloader.download(book, settings.settings.first().folderUri, job.exportAuthorized, progress)
         }))
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")
-            .addMigrations(BookFetchDatabase.MIGRATION_1_2).build()
+            .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3).build()
     }
 }

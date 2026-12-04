@@ -2,9 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.6.1 default Downloads storage
+## Status: 1.0.0-alpha.6.2 server-compatible EPUB adapter
 
-Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret or verified authenticated Books API access. Alpha.4 adds experimental anonymous catalog metadata search, cover images, pagination and links to the official website. No token is sent to the catalog. Alpha.5 adds an experimental foreground EPUB export pipeline: requires an explicit export grant and file URL, validates archive structure and CRCs, rejects protected archives and saves to the chosen SAF folder. The export metadata contract has not been verified against a live provider; ordinary reading access is not an export grant. No background queue yet. Initial icon is temporary. License must be finalized before public distribution.
+Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret or verified authenticated Books API access. Alpha.4 adds experimental anonymous catalog metadata search, cover images, pagination and links to the official website. No token is sent to the catalog. Alpha.5 adds an experimental foreground EPUB export pipeline: requires explicit job export confirmation, checks authenticated metadata and the fixed service archive endpoint, validates archive structure and CRCs, rejects protected archives and saves to the chosen SAF folder. The Android registered client's access has not been verified against the live Books API; ordinary reading access is not an export grant. No background queue yet. Initial icon is temporary. License must be finalized before public distribution.
 
 ## Build
 
@@ -16,11 +16,11 @@ Configure repository Actions secrets ANDROID_KEYSTORE_BASE64 (base64 PKCS12), AN
 
 ## Yandex ID
 
-Official Android LoginSDK 3.1.3 uses the registered public BookFetch Client ID and the distribution signing certificate. No client secret is packaged. Profile information is fetched from https://login.yandex.ru/info using the OAuth header and checked against the registered client ID. The profile token is encrypted in a distinct Android Keystore vault and is never passed to the book downloader. Local disconnect does not revoke the provider session. Previous experimental book credentials can be removed separately. Books export permission is not established by this login. Use the permanently signed APK for testing.
+Official Android LoginSDK 3.1.3 uses the registered public BookFetch Client ID and the distribution signing certificate. No client secret is packaged. Profile information is fetched from https://login.yandex.ru/info using the OAuth header and checked against the registered client ID. The registered client's token is encrypted in Android Keystore and used for explicitly confirmed Yandex Books export jobs only on the fixed service origin. Provider acceptance is not established. Local disconnect does not revoke the provider session. Previous experimental book credentials can be removed separately. Books export permission is not established by this login. Use the permanently signed APK for testing.
 
 ## Source settings
 
-Open Catalogs → Yandex Books to manage the Yandex ID account, refresh the profile, disconnect locally, inspect the separate legacy export credential and run a public search connectivity test. Public search availability is not a check of book export rights. No authenticated book-export test is implemented without a confirmed authorized interface. Custom OPDS management remains planned.
+Open Catalogs → Yandex Books to manage the Yandex ID account, refresh the profile, disconnect locally, inspect the unused legacy credential and run a public search connectivity test. Public search availability is not a check of book export rights. No authenticated book-export test is implemented without a confirmed authorized interface. Custom OPDS management remains planned.
 
 ## Catalog notice
 
@@ -32,7 +32,7 @@ The default destination is public Download. On Android 10+ use MediaStore.Downlo
 
 ## Download queue
 
-EPUB requests are persisted in Room and executed sequentially in the application process, independently of the visible screen. Queue records survive restart; active interrupted jobs require manual retry from the beginning. Pending jobs can be started manually after process restart. Cancel is available before the final save stage; removing a history record never deletes the file. The chosen folder is read at the beginning of each transfer. OS-managed background execution, pause and byte-range resume are not implemented yet. Abrupt process termination during a SAF write may leave an incomplete document; recovery does not claim that such files are valid. Yandex export still requires a separate authorized credential and explicit provider grant.
+EPUB requests are persisted in Room and executed sequentially in the application process, independently of the visible screen. Queue records survive restart; active interrupted jobs require manual retry from the beginning. Pending jobs can be started manually after process restart. Cancel is available before the final save stage; removing a history record never deletes the file. The chosen folder is read at the beginning of each transfer. OS-managed background execution, pause and byte-range resume are not implemented yet. Abrupt process termination during a SAF write may leave an incomplete document; recovery does not claim that such files are valid. Yandex export requires an authorized token accepted by the provider and an explicit user export confirmation; any provider denial stops the job.
 
 ## Next
 

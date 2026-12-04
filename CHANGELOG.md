@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.6.1 (development)
+## 1.0.0-alpha.6.2 (development)
+- Align ordinary EPUB adapter with server BookFetch: explicit job export confirmation, authenticated metadata and fixed same-origin archive endpoint; no invented mandatory export metadata field.
+- Use only the registered Android client's token, distinguish missing token from HTTP 401/403; no credential fallback or redirects, preserve archive protection checks.
+- Room v2→v3 migration stores export confirmation; previous jobs require confirmation on retry. Live Books API acceptance is not established by SDK sign-in.
+
+## 1.0.0-alpha.6.1 (CI passed; storage device test pending)
 - Use public Downloads by default: MediaStore pending entries on Android 10+, legacy write permission on Android 8–9.
 - Retain custom SAF folder, readable folder name, reset to Downloads and real create/write/delete probe.
 - Share storage implementation between probe and EPUB saver; failed writes are cleaned up on a best-effort basis.

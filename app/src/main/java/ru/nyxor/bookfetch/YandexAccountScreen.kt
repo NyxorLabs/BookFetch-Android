@@ -58,6 +58,7 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
     Text(stringResource(R.string.yandex_books_separate), style = MaterialTheme.typography.bodySmall)
     HorizontalDivider()
     Text(stringResource(R.string.catalog_export_credentials), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.books_current_account_note), style = MaterialTheme.typography.bodySmall)
     Text(stringResource(when(legacyStatus) {
         "loading" -> R.string.catalog_probe_checking
         "stored" -> R.string.catalog_export_token_stored

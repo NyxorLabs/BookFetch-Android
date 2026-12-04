@@ -18,7 +18,7 @@ import ru.nyxor.bookfetch.provider.BookReference
 data class EpubProgress(val stage: String, val bytes: Long = 0, val total: Long? = null)
 data class SavedEpub(val uri: String, val bytes: Long)
 
-class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault,
+class YandexEpubDownloader(context: Context, private val account: YandexIdAccount,
     private val storage: DownloadStorage) {
     private val app = context.applicationContext
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
@@ -33,8 +33,8 @@ class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault
 
     private fun status(response: Response) {
         if (response.code != 200) throw EpubFailure(when(response.code) {
-            401 -> "auth"
-            403 -> "denied"
+            401 -> "books_401"
+            403 -> "books_403"
             404 -> "unavailable"
             429 -> "rate"
             in 300..399 -> "redirect"
@@ -44,15 +44,17 @@ class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault
             throw EpubFailure("invalid")
     }
 
-    suspend fun download(book: BookReference, folder: String?, progress: suspend (EpubProgress) -> Unit): SavedEpub =
+    suspend fun download(book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
             val uid = book.id.removePrefix("TextBook:")
             if (book.providerId != "yandex" || book.kind != "TextBook" ||
                 !book.id.startsWith("TextBook:") || !uid.matches(Regex("[A-Za-z0-9_-]{1,160}")))
                 throw EpubFailure("unavailable")
+            if (!exportAuthorized) throw EpubFailure("consent")
             if (!storage.hasAccess(folder)) throw EpubFailure("folder")
-            val token = try { vault.token() } catch (_: Exception) { null } ?: throw EpubFailure("auth")
+            val token = try { account.bookToken() } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { null } ?: throw EpubFailure("auth")
             val temp = File.createTempFile("epub-", ".part", app.cacheDir)
             try {
                 progress(EpubProgress("metadata"))
@@ -118,23 +120,27 @@ class YandexEpubDownloader(context: Context, private val vault: YandexTokenVault
         }
 
     companion object {
-        // Conservative experimental contract: no download inferred from reading access.
-        // Require an explicit export grant AND a service-provided file URL.
+        // Same ordinary EPUB contract as server/yandex.py. A user-confirmed
+        // export job is required independently of the provider's reading flag.
+        // Respect every explicit provider denial and reject protected content.
         fun exportUrl(root: JSONObject, uid: String): String {
+            if (!uid.matches(Regex("[A-Za-z0-9_-]{1,160}"))) throw EpubFailure("unavailable")
             val book = root.optJSONObject("book") ?: root
-            if (book.opt("can_be_read") != true) throw EpubFailure("denied")
+            if (book.opt("can_be_read") != true || book.opt("can_be_downloaded") == false)
+                throw EpubFailure("denied")
             if (book.optString("source_type") == "serial" || book.optString("uuid", uid) != uid)
                 throw EpubFailure("unavailable")
-            val export = book.optJSONObject("export") ?: throw EpubFailure("unavailable")
-            if (export.opt("allowed") != true || book.opt("can_be_downloaded") == false)
-                throw EpubFailure("denied")
-            val url = export.opt("url") as? String ?: throw EpubFailure("unavailable")
-            val uri = try { java.net.URI(url) } catch (_: Exception) { throw EpubFailure("invalid") }
-            if (uri.scheme != "https" || uri.host != "api.bookmate.yandex.net" ||
-                uri.port !in listOf(-1, 443) || uri.rawUserInfo != null || uri.rawFragment != null ||
-                uri.rawPath != "/api/v5/books/$uid/content/v4" || uri.rawQuery != null)
+            if (book.opt("encrypted") == true || book.opt("drm") == true)
+                throw EpubFailure("protected")
+            val export = book.optJSONObject("export")
+            if (export?.opt("allowed") == false) throw EpubFailure("denied")
+            if (export?.opt("encrypted") == true || export?.opt("drm") == true)
+                throw EpubFailure("protected")
+            val fixed = "https://api.bookmate.yandex.net/api/v5/books/$uid/content/v4"
+            // Never follow a supplied alternate origin or switch credentials.
+            if (export?.has("url") == true && export.opt("url") != fixed)
                 throw EpubFailure("unavailable")
-            return url
+            return fixed
         }
     }
 }

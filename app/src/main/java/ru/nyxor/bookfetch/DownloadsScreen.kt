@@ -17,6 +17,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var pendingRetry by remember { mutableStateOf<String?>(null) }
     fun change(action: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -27,6 +28,18 @@ fun DownloadsScreen(queue: DownloadQueue) {
             catch (_: Exception) { error = true }
             finally { busy = false }
         }
+    }
+    pendingRetry?.let { id ->
+        AlertDialog(onDismissRequest = { pendingRetry = null },
+            title = { Text(stringResource(R.string.queue_retry)) },
+            text = { Text(stringResource(R.string.epub_confirm)) },
+            confirmButton = { TextButton(onClick = {
+                pendingRetry = null
+                change { queue.retry(id, exportAuthorized = true) }
+            }) { Text(stringResource(R.string.queue_retry)) } },
+            dismissButton = { TextButton(onClick = { pendingRetry = null }) {
+                Text(stringResource(R.string.yandex_cancel))
+            } })
     }
     Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
     if (jobs.any { it.state == QueueStates.QUEUED }) {
@@ -73,6 +86,9 @@ fun DownloadsScreen(queue: DownloadQueue) {
                     if (job.state == QueueStates.FAILED) Text(stringResource(when(job.errorCode) {
                         "folder" -> R.string.epub_folder
                         "auth" -> R.string.epub_auth
+                        "books_401" -> R.string.books_http_401
+                        "books_403" -> R.string.books_http_403
+                        "consent" -> R.string.books_consent_required
                         "denied" -> R.string.epub_denied
                         "unavailable" -> R.string.epub_unavailable
                         "protected" -> R.string.epub_protected
@@ -84,7 +100,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
                         change { queue.cancel(job.id) }
                     }) { Text(stringResource(R.string.yandex_cancel)) }
                     if (QueueStates.canRetry(job.state)) Button(enabled = !busy, onClick = {
-                        change { queue.retry(job.id) }
+                        pendingRetry = job.id
                     }) { Text(stringResource(R.string.queue_retry)) }
                     if (QueueStates.canRemove(job.state)) TextButton(enabled = !busy, onClick = {
                         change { queue.remove(job.id) }

@@ -40,7 +40,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
         enqueueStatus = null
         scope.launch {
             try {
-                enqueueStatus = if (queue.enqueue(book)) R.string.queue_added else R.string.queue_duplicate
+                enqueueStatus = if (queue.enqueue(book, exportAuthorized = true)) R.string.queue_added else R.string.queue_duplicate
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { enqueueStatus = R.string.queue_error }
             finally { enqueueBusy = false }
