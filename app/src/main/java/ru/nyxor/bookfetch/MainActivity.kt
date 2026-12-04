@@ -241,7 +241,7 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
 
 /** One accessible radio target for the entire row, including its label and empty space. */
 @Composable
-private fun SettingsRadioRow(
+internal fun SettingsRadioRow(
     label: String,
     selected: Boolean,
     enabled: Boolean,

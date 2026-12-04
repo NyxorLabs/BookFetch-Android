@@ -49,7 +49,7 @@ internal object AudioExport {
     }
 
     /** Authorized export jobs: direct files or the source-provided offline convention. */
-    fun chapters(book: JSONObject, playlist: JSONObject? = null): List<AudioChapter> {
+    fun chapters(book: JSONObject, playlist: JSONObject? = null, quality: AudioQuality = AudioQuality.MAX): List<AudioChapter> {
         checkAccess(book)
         val export = book.optJSONObject("export")
         export?.let(::checkAccess)
@@ -75,7 +75,7 @@ internal object AudioExport {
                     // Source-supplied offline variants, not guessed chapters or
                     // arbitrary streaming URLs. Explicit denial always stops the job.
                     var chosen: AudioChapter? = null
-                    for (tier in listOf("max_bit_rate", "min_bit_rate")) {
+                    for (tier in quality.tiers()) {
                         val variant = offline.optJSONObject(tier) ?: continue
                         checkAccess(variant)
                         val candidate = chapter(n, title, variant.opt("url"), offline = true, variant = tier)

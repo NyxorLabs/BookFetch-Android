@@ -3,6 +3,7 @@ package ru.nyxor.bookfetch
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,19 +33,20 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var job by remember { mutableStateOf<Job?>(null) }
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
+    var quality by remember { mutableStateOf(AudioQuality.MAX) }
     var enqueueBusy by remember { mutableStateOf<String?>(null) }
     val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
-    fun startDownload(book: BookReference) {
+    fun startDownload(book: BookReference, selectedQuality: AudioQuality) {
         if (enqueueBusy != null) return
         enqueueBusy = book.id
         enqueueMessages.remove(book.id)
         scope.launch {
             try {
-                val added = queue.enqueue(book, exportAuthorized = true)
+                val added = queue.enqueue(book, exportAuthorized = true, quality = selectedQuality)
                 enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
                 if (added) DownloadForegroundService.requestStart(context, queue)
             } catch (e: CancellationException) { throw e }
@@ -80,8 +82,22 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     pending?.let { book ->
         AlertDialog(onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.queue_add)) },
-            text = { Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm)) },
-            confirmButton = { TextButton(onClick = { pending = null; startDownload(book) }) {
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
+                    if (book.kind == "AudioBook") {
+                        Text(stringResource(R.string.audio_quality), style = MaterialTheme.typography.titleSmall)
+                        Column(Modifier.fillMaxWidth().selectableGroup()) {
+                            AudioQuality.entries.forEach { option ->
+                                SettingsRadioRow(label = stringResource(audioQualityLabel(option)),
+                                    selected = quality == option, enabled = true, onClick = { quality = option })
+                            }
+                        }
+                        Text(stringResource(R.string.audio_quality_note), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, quality) }) {
                 Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
@@ -134,7 +150,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)
                             } else {
-                                Button(enabled = enqueueBusy == null, onClick = { pending = book }) {
+                                Button(enabled = enqueueBusy == null, onClick = { quality = AudioQuality.MAX; pending = book }) {
                                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
                                 }
                                 message?.let {

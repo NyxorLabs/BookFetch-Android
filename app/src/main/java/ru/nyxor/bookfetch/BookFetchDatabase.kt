@@ -33,7 +33,8 @@ data class DownloadJobEntity(
     val chaptersTotal: Int? = null,
     val chapterBytes: Long? = null,
     val chapterTotalBytes: Long? = null,
-    val currentChapter: Int? = null
+    val currentChapter: Int? = null,
+    val audioQuality: String? = null
 )
 
 @Dao
@@ -59,12 +60,17 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 5, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 6, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN audioQuality TEXT")
+            }
+        }
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN currentChapter INTEGER")

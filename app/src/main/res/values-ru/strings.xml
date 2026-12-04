@@ -187,4 +187,9 @@
     <string name="audio_chapters_cached">Главы в кэше: %1$d / %2$d</string>
     <string name="audio_cache_error">Не удалось записать или восстановить кэш аудиоглав.</string>
     <string name="audio_cache_check">Проверка сохранённых аудиоглав</string>
+    <string name="audio_quality">Предпочтительное качество источника</string>
+    <string name="audio_quality_max">Максимальное</string>
+    <string name="audio_quality_min">Минимальное</string>
+    <string name="audio_quality_note">Если выбранного варианта нет, используется другой доступный. Прямой экспорт может предоставлять только один вариант. Без перекодирования.</string>
+    <string name="audio_quality_preference">Предпочтительное качество: %1$s</string>
 </resources>

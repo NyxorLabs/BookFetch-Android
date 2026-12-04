@@ -187,4 +187,9 @@
     <string name="audio_chapters_cached">Cached chapters: %1$d / %2$d</string>
     <string name="audio_cache_error">Could not write or recover the audio chapter cache.</string>
     <string name="audio_cache_check">Checking saved audio chapters</string>
+    <string name="audio_quality">Preferred source quality</string>
+    <string name="audio_quality_max">Maximum</string>
+    <string name="audio_quality_min">Minimum</string>
+    <string name="audio_quality_note">Uses the other available source variant when necessary. Explicit direct exports may offer only one quality. No audio transcoding.</string>
+    <string name="audio_quality_preference">Preferred quality: %1$s</string>
 </resources>

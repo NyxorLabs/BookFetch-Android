@@ -120,7 +120,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX): Boolean {
         require(exportAuthorized)
         require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook") && book.id.startsWith(book.kind + ":"))
         initialized.await()
@@ -129,7 +129,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
                 providerId = book.providerId, bookId = book.id, title = book.title,
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
-                coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl)))
+                coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl),
+                audioQuality = if (book.kind == "AudioBook") quality.stored else null))
             true
         }
         return inserted

@@ -198,7 +198,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val book = AudioExport.book(root, uid)
                 val playlist = if (book.optJSONObject("export")?.opt("allowed") == true) null
                     else metadata("audiobooks/$uid/playlists.json", token, 16 * 1048576)
-                val chapters = AudioExport.chapters(book, playlist)
+                val chapters = AudioExport.chapters(book, playlist, AudioQuality.fromStored(job.audioQuality))
                 val owner = cache.prepare(job.id, uid, token, chapters.size)
                 progress(EpubProgress("audio_cache_check", job.bytesDownloaded, chaptersDone = job.chaptersDone,
                     chaptersTotal = chapters.size, coverUrl = DownloadPresentation.sourceCover(root)))

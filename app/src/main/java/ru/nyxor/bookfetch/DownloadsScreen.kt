@@ -58,7 +58,15 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
     pendingRetry?.let { id ->
         AlertDialog(onDismissRequest = { pendingRetry = null },
             title = { Text(stringResource(R.string.queue_retry)) },
-            text = { Text(stringResource(if (jobs.firstOrNull { it.id == id }?.bookId?.startsWith("AudioBook:") == true) R.string.audio_confirm else R.string.epub_confirm)) },
+            text = {
+                val row = jobs.firstOrNull { it.id == id }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(if (row?.bookId?.startsWith("AudioBook:") == true) R.string.audio_confirm else R.string.epub_confirm))
+                    if (row?.bookId?.startsWith("AudioBook:") == true) {
+                        Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
+                    }
+                }
+            },
             confirmButton = { TextButton(onClick = {
                 pendingRetry = null
                 change {
@@ -223,6 +231,10 @@ internal fun DownloadJobSummary(job: DownloadJobEntity) {
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
         else -> R.string.queue_error
     }))
+    if (job.bookId.startsWith("AudioBook:")) {
+        Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
+            style = MaterialTheme.typography.bodySmall)
+    }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
     val chapterFraction = DownloadPresentation.chapterFraction(job)

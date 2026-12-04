@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.7.7 (development; audio resume fix)
+## 1.0.0-alpha.7.8 (development)
+- Select preferred maximum or minimum source audio quality before enqueueing, following server tier priority and fallback. Direct export references retain their supplied format. No transcoding or changes to network URLs or access checks.
+- Persist each job's preference using non-destructive Room migration 5→6. Existing jobs default to maximum preference; pause/resume and restart retain the choice. Show preferred quality in search/download summaries and retry confirmation. Add synthetic tier/fallback/denial tests.
+
+## 1.0.0-alpha.7.7 (CI passed; owner confirmed audio resume works)
 - Match server cache identity handling for renewed Bookmate CDN signatures, preserve source tier and media-defining query fields. Network URLs and access checks unchanged. Older exact-URL cache records can migrate only when the original URL still matches.
 - Prevalidate all cached chapters before reporting network progress; preserve displayed counts during metadata/cache verification and process a matching partial first. Save the actual current chapter number separately from completed count (Room migration 4→5).
 - Add signed-path rotation and legacy cache tests. Real provider behavior needs device verification; quality selection deferred.
