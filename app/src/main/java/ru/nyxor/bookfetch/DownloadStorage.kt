@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.OutputStream
@@ -20,6 +23,7 @@ import kotlinx.coroutines.withContext
 class DownloadStorage(context: Context, private val settings: SettingsRepository) {
     private val app = context.applicationContext
     private val resolver = app.contentResolver
+    private val audioPublishLock = Mutex()
 
     fun requiresLegacyPermission(folder: String?): Boolean =
         folder == null && Build.VERSION.SDK_INT <= 28 &&
@@ -117,9 +121,6 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     fun saveEpub(folder: String?, fileStem: String, file: File, check: () -> Unit): SavedEpub =
         saveFile(folder, fileStem, file, ".epub", "application/epub+zip", check)
 
-    fun saveAudioZip(folder: String?, fileStem: String, file: File, check: () -> Unit): SavedEpub =
-        saveFile(folder, fileStem, file, ".zip", "application/zip", check)
-
     private fun saveFile(folder: String?, fileStem: String, file: File, extension: String, mime: String, check: () -> Unit): SavedEpub {
         val size = file.length()
         val uri = write(folder, EpubMetadata.fileStem(fileStem, emptyList()) + extension, mime, true) { output ->
@@ -137,10 +138,221 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         return SavedEpub(uri.toString(), size)
     }
 
+    private fun copyFile(file: File, out: OutputStream, check: () -> Unit) {
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                check()
+                val n = input.read(buffer)
+                if (n < 0) break
+                out.write(buffer, 0, n)
+            }
+        }
+        check()
+    }
+
+    private fun audioMime(file: File): String =
+        if (file.extension == "mp3") "audio/mpeg" else "audio/mp4"
+
+    // Reuse only unambiguous directories in the selected document tree.
+    private fun safParent(tree: Uri, parent: Uri, name: String): Uri {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent))
+        val fields = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val matches = mutableListOf<Pair<String, String>>()
+        resolver.query(children, fields, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (cursor.getString(1) == name) matches.add(cursor.getString(0) to cursor.getString(2))
+            }
+        } ?: throw EpubFailure("folder")
+        if (matches.size > 1 || matches.any { it.second != DocumentsContract.Document.MIME_TYPE_DIR })
+            throw EpubFailure("folder")
+        return if (matches.isNotEmpty())
+            DocumentsContract.buildDocumentUriUsingTree(tree, matches.single().first)
+        else DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
+            ?: throw EpubFailure("folder")
+    }
+
+    private fun saveSafAudio(folder: String, path: List<String>, files: List<File>,
+        published: MutableList<AudioOutputFile>, check: () -> Unit) {
+        val tree = Uri.parse(folder)
+        var parent = treeDirectory(folder)
+        for (part in path.dropLast(1)) {
+            check()
+            parent = safParent(tree, parent, part)
+        }
+        // createDocument creates a new document rather than replacing an old one.
+        val book = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, path.last())
+            ?: throw EpubFailure("folder")
+        for (file in files) {
+            check()
+            val uri = DocumentsContract.createDocument(resolver, book, audioMime(file), file.name)
+                ?: throw EpubFailure("folder")
+            published.add(AudioOutputFile(uri.toString(), file.length()))
+            (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use { copyFile(file, it, check) }
+        }
+    }
+
+    @RequiresApi(29)
+    private fun saveMediaAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>,
+        check: () -> Unit) {
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val base = Environment.DIRECTORY_DOWNLOADS + "/" + path.dropLast(1).joinToString("/") + "/"
+        var index = 0
+        var relative: String
+        // Check visible rows and the directory when accessible. MediaStore insertion
+        // itself never overwrites existing content; deletion uses the returned IDs.
+        while (true) {
+            check()
+            val name = path.last() + if (index == 0) "" else " ($index)"
+            relative = base + name + "/"
+            val exists = resolver.query(collection, arrayOf(MediaStore.MediaColumns._ID),
+                MediaStore.MediaColumns.RELATIVE_PATH + "=?", arrayOf(relative), null)
+                ?.use { it.moveToFirst() } ?: throw EpubFailure("folder")
+            @Suppress("DEPRECATION")
+            val local = File(Environment.getExternalStorageDirectory(), relative)
+            if (!exists && !local.exists()) break
+            if (++index > 10000) throw EpubFailure("folder")
+        }
+        for (file in files) {
+            check()
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, audioMime(file))
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(collection, values) ?: throw EpubFailure("folder")
+            published.add(AudioOutputFile(uri.toString(), file.length()))
+            (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use { copyFile(file, it, check) }
+        }
+        for (entry in published) {
+            check()
+            val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            if (resolver.update(Uri.parse(entry.reference), values, null, null) != 1) throw EpubFailure("folder")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun saveLegacyAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>,
+        check: () -> Unit) {
+        if (requiresLegacyPermission(null)) throw EpubFailure("folder")
+        val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
+        if (!root.isDirectory && !root.mkdirs()) throw EpubFailure("folder")
+        var parent = root
+        for (part in path.dropLast(1)) {
+            check()
+            val child = File(parent, part)
+            if (!child.isDirectory && !child.mkdir()) throw EpubFailure("folder")
+            if (child.canonicalFile != child.absoluteFile) throw EpubFailure("folder")
+            parent = child
+        }
+        var index = 0
+        var book: File
+        do {
+            check()
+            book = File(parent, path.last() + if (index == 0) "" else " ($index)")
+            if (++index > 10000) throw EpubFailure("folder")
+        } while (!book.mkdir() && book.exists())
+        if (!book.isDirectory || book.canonicalFile != book.absoluteFile) throw EpubFailure("folder")
+        for (file in files) {
+            check()
+            val target = File(book, file.name)
+            if (!target.createNewFile()) throw EpubFailure("folder")
+            published.add(AudioOutputFile(Uri.fromFile(target).toString(), file.length()))
+            target.outputStream().use { copyFile(file, it, check) }
+        }
+    }
+
+    internal suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
+        check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
+        audioPublishLock.withLock {
+            if (!hasAccess(folder) || path.size !in 2..3 ||
+                path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
+                files.size !in 1..AudioExport.MAX_CHAPTERS ||
+                files.any { !it.isFile || it.extension !in setOf("mp3","m4a") ||
+                    !it.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")) ||
+                    it.length() !in 1..AudioExport.MAX_CHAPTER_BYTES } ||
+                files.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("folder")
+            val published = mutableListOf<AudioOutputFile>()
+            var success = false
+            try {
+                when {
+                    folder != null -> saveSafAudio(folder, path, files, published, check)
+                    Build.VERSION.SDK_INT >= 29 -> saveMediaAudio(path, files, published, check)
+                    else -> saveLegacyAudio(path, files, published, check)
+                }
+                check()
+                val result = SavedEpub(AudioOutput.encode(published), published.sumOf { it.bytes })
+                success = true
+                result
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { throw EpubFailure("folder") }
+            finally {
+                // Roll back only entries created in this attempt; never recursively
+                // remove a user-visible directory or files added by another app.
+                if (!success) for (entry in published.asReversed()) runCatching {
+                    val uri = Uri.parse(entry.reference)
+                    if (uri.scheme == "file") File(requireNotNull(uri.path)).delete()
+                    else if (uri.authority == "media") resolver.delete(uri, null, null)
+                    else DocumentsContract.deleteDocument(resolver, uri)
+                }
+            }
+        }
+    }
+
+    private fun deleteAudioMember(entry: AudioOutputFile) {
+        val uri = Uri.parse(entry.reference)
+        when {
+            uri.scheme == "content" && uri.authority == "media" -> {
+                val parts = uri.pathSegments
+                if (parts.size != 3 || parts[1] != "downloads" || parts[2].toLongOrNull() == null)
+                    throw EpubFailure("delete_file")
+                val exists = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                    ?.use { cursor ->
+                        if (!cursor.moveToFirst()) false
+                        else {
+                            if (!cursor.isNull(0) && cursor.getLong(0) != entry.bytes) throw EpubFailure("delete_file")
+                            true
+                        }
+                    } ?: throw EpubFailure("delete_file")
+                if (exists && resolver.delete(uri, null, null) != 1) throw EpubFailure("delete_file")
+            }
+            uri.scheme == "content" && DocumentsContract.isDocumentUri(app, uri) -> {
+                val exists = resolver.query(uri, arrayOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_MIME_TYPE),
+                    null, null, null)?.use { cursor ->
+                    if (!cursor.moveToFirst()) false
+                    else {
+                        if (cursor.getString(1) == DocumentsContract.Document.MIME_TYPE_DIR ||
+                            (!cursor.isNull(0) && cursor.getLong(0) != entry.bytes)) throw EpubFailure("delete_file")
+                        true
+                    }
+                } ?: throw EpubFailure("delete_file")
+                if (exists && !DocumentsContract.deleteDocument(resolver, uri)) throw EpubFailure("delete_file")
+            }
+            uri.scheme == "file" && Build.VERSION.SDK_INT <= 28 -> {
+                @Suppress("DEPRECATION")
+                val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
+                val file = File(uri.path ?: throw EpubFailure("delete_file"))
+                val canonical = file.canonicalFile
+                if (canonical != file.absoluteFile || !canonical.path.startsWith(root.path + File.separator) ||
+                    !file.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)"))) throw EpubFailure("delete_file")
+                if (file.exists() && (!file.isFile || file.length() != entry.bytes || !file.delete()))
+                    throw EpubFailure("delete_file")
+            }
+            else -> throw EpubFailure("delete_file")
+        }
+    }
+
     /** Delete only the exact persisted output reference; never search by title. */
     @Suppress("DEPRECATION")
     suspend fun deleteSavedOutput(reference: String, expectedBytes: Long) = withContext(Dispatchers.IO) {
         try {
+            if (AudioOutput.isGroup(reference)) {
+                val members = AudioOutput.decode(reference, expectedBytes)
+                for (member in members) deleteAudioMember(member)
+                return@withContext
+            }
             val uri = Uri.parse(reference)
             when {
                 uri.scheme == "content" && uri.authority == "media" -> {

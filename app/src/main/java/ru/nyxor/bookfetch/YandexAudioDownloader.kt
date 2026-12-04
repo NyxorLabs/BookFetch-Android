@@ -9,8 +9,6 @@ import java.net.Proxy
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.*
 import okhttp3.*
 import org.json.JSONObject
@@ -118,7 +116,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 !uid.matches(Regex("[A-Za-z0-9_-]{1,160}"))) throw EpubFailure("unavailable")
             if (!storage.hasAccess(folder)) throw EpubFailure("folder")
             val token = account.bookToken() ?: throw EpubFailure("auth")
-            val zipFile = File.createTempFile("audio-", ".zip", app.cacheDir)
+            val stage = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "audio-").toFile()
+            val staged = mutableListOf<File>()
             try {
                 progress(EpubProgress("metadata"))
                 val root = metadata("audiobooks/$uid", token, 1048576)
@@ -126,15 +125,13 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val playlist = if (book.optJSONObject("export")?.opt("allowed") == true) null
                     else metadata("audiobooks/$uid/playlists.json", token, 16 * 1048576)
                 val chapters = AudioExport.chapters(book, playlist)
-                val title = book.optString("title").ifBlank { job.title }
-                val author = EpubMetadata.fromYandex(JSONObject().put("book",book)).authors
+                val details = EpubMetadata.fromYandex(JSONObject(root.toString()).put("book", book))
+                val path = AudioOutput.path(details, job.title, app.getString(R.string.audio_unknown_author), app.getString(R.string.audio_unknown_title))
                 var received = 0L
-                ZipOutputStream(zipFile.outputStream().buffered()).use { zip ->
-                    zip.setLevel(0)
-                    for ((index, chapter) in chapters.withIndex()) {
+                for ((index, chapter) in chapters.withIndex()) {
                         ctx.ensureActive()
-                        val tmp = File.createTempFile("chapter-", "." + chapter.extension, app.cacheDir)
-                        try {
+                        val tmp = File(stage, AudioOutput.chapterName(index + 1, chapters.size, chapter.extension))
+                        run {
                             execute(request(chapter.url, token, false)) { response ->
                                 val body = response.body ?: throw EpubFailure("audio_invalid")
                                 val mime = body.contentType()?.toString()?.substringBefore(';').orEmpty()
@@ -166,31 +163,18 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                                 if (done == 0L || (length >= 0 && done != length)) throw EpubFailure("audio_invalid")
                             }
                             validateAudio(tmp, chapter.extension) { ctx.ensureActive() }
-                            val label = EpubMetadata.fileStem(chapter.title.ifBlank { "Chapter" },emptyList())
-                            val name = (index+1).toString().padStart(3,'0') + " - " + label + "." + chapter.extension
-                            zip.putNextEntry(ZipEntry(name))
-                            tmp.inputStream().use { input ->
-                                val buffer = ByteArray(65536)
-                                while (true) {
-                                    ctx.ensureActive()
-                                    val n = input.read(buffer)
-                                    if (n < 0) break
-                                    zip.write(buffer,0,n)
-                                }
-                            }
-                            zip.closeEntry()
+                            staged.add(tmp)
                             received += tmp.length()
                             progress(EpubProgress("download",received,null))
-                        } finally { tmp.delete() }
-                    }
+                        }
                 }
                 progress(EpubProgress("save",received))
                 ctx.ensureActive()
-                storage.saveAudioZip(folder,EpubMetadata.fileStem(title,author),zipFile) { ctx.ensureActive() }
+                storage.saveAudioFolder(folder, path, staged) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
             catch (_: Exception) { ctx.ensureActive(); throw EpubFailure("audio_invalid") }
-            finally { zipFile.delete() }
+            finally { stage.deleteRecursively() }
         }
 }

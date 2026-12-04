@@ -170,14 +170,16 @@
     <string name="parallel_downloads_note">Choose 1–4 active jobs. Reducing the limit lets current downloads finish.</string>
     <string name="queue_counts">Active: %1$d · Queued: %2$d</string>
     <string name="download_notification_multiple">Downloading books: %1$d</string>
-    <string name="audio_confirm">Export the audio files only if you have permission to save them outside the source app. Original chapters will be saved in a ZIP archive. Resume currently restarts audio downloads.</string>
-    <string name="audio_download">Download audio (ZIP)</string>
+    <string name="audio_confirm">Export audio files only if you have permission to save them outside the source app. Original chapters will be saved in a book folder. Resume currently restarts audio downloads.</string>
+    <string name="audio_download">Download audio</string>
     <string name="audio_transfer">Downloading audio chapters</string>
-    <string name="audio_save">Saving audio archive</string>
-    <string name="audio_saved">Audio archive saved to the selected folder.</string>
+    <string name="audio_save">Saving audio chapters</string>
+    <string name="audio_saved">Audiobook saved as separate files.</string>
     <string name="audio_export_unavailable">The source did not provide usable downloadable audio chapter references.</string>
     <string name="audio_origin">Unsupported audio file origin or redirect.</string>
     <string name="audio_incomplete">Incomplete or ambiguous chapter listing.</string>
     <string name="audio_limit">Audio file or chapter limit exceeded.</string>
     <string name="audio_invalid">Invalid or unsupported audio data.</string>
+    <string name="audio_unknown_author">Unknown author</string>
+    <string name="audio_unknown_title">Untitled</string>
 </resources>

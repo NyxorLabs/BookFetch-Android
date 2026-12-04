@@ -121,7 +121,7 @@ fun DownloadsScreen(queue: DownloadQueue) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(job.title, style = MaterialTheme.typography.titleMedium)
-                    Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + if (job.bookId.startsWith("AudioBook:")) " · ZIP (MP3/M4A)" else " · EPUB" else job.providerId,
+                    Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + if (job.bookId.startsWith("AudioBook:")) " · MP3/M4A" else " · EPUB" else job.providerId,
                         style = MaterialTheme.typography.bodySmall)
                     DownloadJobSummary(job)
                     if (QueueStates.canPause(job)) OutlinedButton(enabled = !busy, onClick = {
