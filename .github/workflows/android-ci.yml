@@ -29,6 +29,43 @@ jobs:
         run: gradle --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.0.0-alpha.1-debug
+          name: BookFetch-Android-1.0.0-alpha.2-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Room-schema
+          path: app/schemas/
+          if-no-files-found: error
+      - name: Build permanently signed APK if configured
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          BOOKFETCH_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BOOKFETCH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          BOOKFETCH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64$BOOKFETCH_STORE_PASSWORD$BOOKFETCH_KEY_ALIAS$BOOKFETCH_KEY_PASSWORD" ]]; then
+            echo "Distribution signing is not configured; debug APK only."
+            exit 0
+          fi
+          : "${KEYSTORE_BASE64:?Missing keystore}"
+          : "${BOOKFETCH_STORE_PASSWORD:?Missing store password}"
+          : "${BOOKFETCH_KEY_ALIAS:?Missing key alias}"
+          : "${BOOKFETCH_KEY_PASSWORD:?Missing key password}"
+          umask 077
+          export BOOKFETCH_SIGNING_FILE="$RUNNER_TEMP/bookfetch-signing.p12"
+          trap 'rm -f "$BOOKFETCH_SIGNING_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$BOOKFETCH_SIGNING_FILE"
+          unset KEYSTORE_BASE64
+          gradle --no-daemon :app:assembleRelease
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          mkdir -p "$RUNNER_TEMP/signed"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.2.apk"
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
+        with:
+          name: BookFetch-Android-1.0.0-alpha.2-signed
+          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.2.apk
           if-no-files-found: error

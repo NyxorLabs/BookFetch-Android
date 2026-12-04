@@ -12,4 +12,19 @@
     <string name="library_empty">No local books yet.</string>
     <string name="settings_empty">Native Android foundation. No Python or server required.</string>
     <string name="version">Version %1$s</string>
+    <string name="appearance">Appearance</string>
+    <string name="system_default">System default</string>
+    <string name="light">Light</string>
+    <string name="dark">Dark</string>
+    <string name="language">Language</string>
+    <string name="russian">Русский</string>
+    <string name="english">English</string>
+    <string name="download_folder">Download folder</string>
+    <string name="folder_unset">No folder selected</string>
+    <string name="folder_lost">Folder permission is missing. Select it again.</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="clear_folder">Clear</string>
+    <string name="settings_error">Could not save setting or access folder.</string>
+    <string name="saved_catalogs">Saved catalogs: %1$d</string>
+    <string name="saved_jobs">Saved jobs: %1$d</string>
 </resources>

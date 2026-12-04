@@ -12,4 +12,19 @@
     <string name="library_empty">Локальных книг пока нет.</string>
     <string name="settings_empty">Нативное приложение Android. Python и сервер не требуются.</string>
     <string name="version">Версия %1$s</string>
+    <string name="appearance">Оформление</string>
+    <string name="system_default">Как в системе</string>
+    <string name="light">Светлая</string>
+    <string name="dark">Тёмная</string>
+    <string name="language">Язык</string>
+    <string name="russian">Русский</string>
+    <string name="english">English</string>
+    <string name="download_folder">Папка загрузок</string>
+    <string name="folder_unset">Папка не выбрана</string>
+    <string name="folder_lost">Нет доступа к папке. Выберите её заново.</string>
+    <string name="choose_folder">Выбрать папку</string>
+    <string name="clear_folder">Сбросить</string>
+    <string name="settings_error">Не удалось сохранить настройку или получить доступ к папке.</string>
+    <string name="saved_catalogs">Сохранённые каталоги: %1$d</string>
+    <string name="saved_jobs">Сохранённые задания: %1$d</string>
 </resources>

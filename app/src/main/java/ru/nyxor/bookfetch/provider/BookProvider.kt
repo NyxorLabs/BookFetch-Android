@@ -1,0 +1,25 @@
+package ru.nyxor.bookfetch.provider
+
+data class BookReference(
+    val providerId: String,
+    val id: String,
+    val title: String,
+    val authors: List<String> = emptyList(),
+    val coverUrl: String? = null
+)
+
+data class SearchPage(val books: List<BookReference>, val nextCursor: String? = null)
+data class Acquisition(val url: String, val mediaType: String, val fileName: String? = null)
+
+interface BookProvider {
+    val id: String
+    suspend fun search(query: String, cursor: String? = null): SearchPage
+    suspend fun acquisitions(bookId: String): List<Acquisition>
+}
+
+class ProviderRegistry(providers: List<BookProvider> = emptyList()) {
+    private val entries = providers.associateBy { it.id }
+    init { require(entries.size == providers.size) { "Duplicate provider ID" } }
+    fun get(id: String): BookProvider? = entries[id]
+    fun all(): List<BookProvider> = entries.values.toList()
+}

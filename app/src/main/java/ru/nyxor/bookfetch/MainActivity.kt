@@ -1,11 +1,17 @@
 package ru.nyxor.bookfetch
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,16 +22,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val app = application as BookFetchApplication
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme())
-                darkColorScheme(primary = Color(0xFFC9B5FF))
-            else lightColorScheme(primary = Color(0xFF5635B5))) {
-                BookFetchApp()
+            val settings by app.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val dark = when(settings.theme) {
+                AppTheme.SYSTEM -> isSystemInDarkTheme()
+                AppTheme.LIGHT -> false
+                AppTheme.DARK -> true
+            }
+            MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B5FF))
+                else lightColorScheme(primary = Color(0xFF5635B5))) {
+                BookFetchApp(app, settings)
             }
         }
     }
@@ -41,26 +56,25 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookFetchApp() {
+private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings) {
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
     var query by rememberSaveable { mutableStateOf("") }
     val page = Page.valueOf(selected)
+    val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
+    val downloadCount by remember(app) { app.database.downloads().observeCount() }.collectAsStateWithLifecycle(0)
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
         bottomBar = {
             NavigationBar {
                 Page.entries.forEach { item ->
-                    NavigationBarItem(
-                        selected = page == item,
-                        onClick = { selected = item.name },
+                    NavigationBarItem(selected = page == item, onClick = { selected = item.name },
                         icon = { Icon(item.icon, contentDescription = null) },
-                        label = { Text(stringResource(item.title), maxLines = 1) }
-                    )
+                        label = { Text(stringResource(item.title), maxLines = 1) })
                 }
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(20.dp),
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
             if (page == Page.SEARCH) {
@@ -68,8 +82,71 @@ private fun BookFetchApp() {
                     label = { Text(stringResource(R.string.search_hint)) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true)
             }
-            Text(stringResource(page.message))
-            if (page == Page.SETTINGS) Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
+            if (page == Page.SETTINGS) SettingsScreen(app.settings, settings)
+            else Text(stringResource(page.message))
+            if (page == Page.CATALOGS) Text(stringResource(R.string.saved_catalogs, catalogCount))
+            if (page == Page.DOWNLOADS) Text(stringResource(R.string.saved_jobs, downloadCount))
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsScreen(repository: SettingsRepository, settings: AppSettings) {
+    val scope = rememberCoroutineScope()
+    var error by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    fun save(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = false
+        scope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error = true }
+            finally { busy = false }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) save { repository.selectFolder(uri) }
+    }
+    Text(stringResource(R.string.appearance), style = MaterialTheme.typography.titleMedium)
+    val themes = listOf(AppTheme.SYSTEM to R.string.system_default, AppTheme.LIGHT to R.string.light, AppTheme.DARK to R.string.dark)
+    themes.forEach { (theme, label) ->
+        Row {
+            RadioButton(selected = settings.theme == theme, enabled = !busy, onClick = { save { repository.setTheme(theme) } })
+            Text(stringResource(label), modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+    HorizontalDivider()
+    Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
+    val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+    listOf("" to R.string.system_default, "ru" to R.string.russian, "en" to R.string.english).forEach { (tag, label) ->
+        Row {
+            RadioButton(selected = current == tag, enabled = !busy, onClick = {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+            })
+            Text(stringResource(label), modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+    HorizontalDivider()
+    Text(stringResource(R.string.download_folder), style = MaterialTheme.typography.titleMedium)
+    val folder = settings.folderUri
+    Text(folder ?: stringResource(R.string.folder_unset))
+    if (folder != null && !repository.hasFolderAccess(folder)) {
+        Text(stringResource(R.string.folder_lost), color = MaterialTheme.colorScheme.error)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = {
+            try { picker.launch(null) }
+            catch (_: Exception) { error = true }
+        }, enabled = !busy) { Text(stringResource(R.string.choose_folder)) }
+        if (folder != null) OutlinedButton(onClick = { save { repository.clearFolder() } }, enabled = !busy) {
+            Text(stringResource(R.string.clear_folder))
+        }
+    }
+    if (error) Text(stringResource(R.string.settings_error), color = MaterialTheme.colorScheme.error)
+    HorizontalDivider()
+    Text(stringResource(R.string.settings_empty))
+    Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
 }
