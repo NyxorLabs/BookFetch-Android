@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.9 embedded chapter tags
+## Status: 1.0.0-alpha.9.1 embedded chapter tags
+
+CI installs FFmpeg/ffprobe on the build host if missing for audio integrity tests; neither is bundled in the Android app.
 
 Active search cards reserve consistent progress slots across chapter stages. Confirmed deletion shows an indicator on the affected download, continues across navigation, and leaves other job controls available. Failed deletion retains the record and displays a per-book error.
 

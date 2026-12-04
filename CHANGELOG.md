@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0-alpha.9 (development; embedded chapter tags)
+## 1.0.0-alpha.9.1 (development; CI host dependency fix)
+- Install FFmpeg and ffprobe on GitHub Actions runners when missing, then verify both before running audio integrity tests. No Android runtime or signing changes.
+
+## 1.0.0-alpha.9 (CI stopped before compilation; embedded chapter tags)
 - Write ID3v2.3/v2.4 MP3 and iTunes-style M4A tags for source chapter/book/author/narrator/series/date/description, track index/count, matching server fields. Preserve encoded audio and unrelated supported tags; no transcoding or new embedded artwork.
 - Tag temporary copies after original chapter cache verification; validate tagged audio again and retain original source chapters with a visible warning for unsupported layouts or limits. Existing source cache is never rewritten. Additional temporary storage may be needed. No new dependency or signing changes.
 - Add synthetic format and cancellation regression tests.
