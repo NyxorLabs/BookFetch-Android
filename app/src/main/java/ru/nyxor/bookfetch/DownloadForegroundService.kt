@@ -155,7 +155,7 @@ internal fun jobNotificationPercent(job: DownloadJobEntity): Int? {
     if (job.state != QueueStates.RUNNING) return null
     if (DownloadPresentation.isMergeStage(job.stage)) {
         return when (job.stage) {
-            "audio_merge", "audio_merge_verify" -> notificationPercent(job.chapterBytes ?: 0L, job.chapterTotalBytes)
+            "audio_merge", "audio_merge_verify", "audio_transcode" -> notificationPercent(job.chapterBytes ?: 0L, job.chapterTotalBytes)
             else -> null
         }
     }

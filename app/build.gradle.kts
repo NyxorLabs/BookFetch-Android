@@ -4,15 +4,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+val mp3NativeDir = providers.gradleProperty("bookfetchMp3NativeDir").orNull
 android {
+    if (mp3NativeDir != null) sourceSets.getByName("main").jniLibs.srcDir(mp3NativeDir)
     namespace = "ru.nyxor.bookfetch"
     compileSdk = 36
     defaultConfig {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 56
-        versionName = "1.0.0-alpha.12.1"
+        versionCode = 57
+        versionName = "1.0.0-alpha.12.2"
+        buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
         buildConfigField("String", "YANDEX_CLIENT_ID", "\"93bce4cd1e4945d38dd7566b66bd3d3e\"")
     }

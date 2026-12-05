@@ -2,7 +2,7 @@ package ru.nyxor.bookfetch.mp3;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.io.OutputStream;
+import java.io.RandomAccessFile;
 
 public final class EncoderSmoke {
     private static void mustReject(Runnable action) {
@@ -12,9 +12,9 @@ public final class EncoderSmoke {
         } catch (IllegalArgumentException | IllegalStateException expected) { }
     }
 
-    private static void encode(Path path, int rate, int channels, int kbps) throws Exception {
-        try (LameEncoder encoder = new LameEncoder(rate, channels, kbps);
-             OutputStream out = Files.newOutputStream(path)) {
+    private static void encode(Path path, int rate, int channels, int kbps, int vbr) throws Exception {
+        try (LameEncoder encoder = new LameEncoder(rate, channels, kbps, vbr);
+             RandomAccessFile out = new RandomAccessFile(path.toFile(),"rw")) {
             int frame = 0;
             while (frame < 2 * rate) {
                 int n = Math.min(1151, 2 * rate - frame);
@@ -31,6 +31,10 @@ public final class EncoderSmoke {
                 catch (java.io.IOException e) { throw new AssertionError(e); }
             });
             out.write(encoder.finish());
+            byte[] tag = encoder.finalTag();
+            if (tag.length > out.length()) throw new AssertionError("Invalid tag length");
+            out.seek(0);
+            out.write(tag);
             mustReject(() -> {
                 try { encoder.finish(); }
                 catch (java.io.IOException e) { throw new AssertionError(e); }
@@ -50,7 +54,8 @@ public final class EncoderSmoke {
             try (LameEncoder ignored = new LameEncoder(12345, 2, 64)) { }
             catch (java.io.IOException e) { throw new AssertionError(e); }
         });
-        encode(dir.resolve("mono-22050-64.mp3"),22050,1,64);
-        encode(dir.resolve("stereo-44100-128.mp3"),44100,2,128);
+        encode(dir.resolve("mono-22050-64.mp3"),22050,1,64,-1);
+        encode(dir.resolve("stereo-44100-128.mp3"),44100,2,128,-1);
+        encode(dir.resolve("stereo-44100-vbr4.mp3"),44100,2,0,4);
     }
 }

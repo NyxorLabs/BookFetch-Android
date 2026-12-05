@@ -323,7 +323,29 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     var merged = false
                     var mergeProof: AudioMerge.Proof? = null
                     var sources: List<File> = staged
-                    if (job.mergeAudio) {
+                    if (outputMode.transcodes) {
+                        val encoding = Mp3Encoding.fromStored(job.audioEncoding) ?: throw EpubFailure("audio_transcode")
+                        if (!BuildConfig.MP3_NATIVE || !mergeDir.mkdir()) throw EpubFailure("audio_transcode")
+                        val groups = if (outputMode.merge) listOf(staged) else staged.map { listOf(it) }
+                        var processed = 0L
+                        var encodedBytes = 0L
+                        val units = staged.size * 1000L
+                        sources = groups.mapIndexed { i, group ->
+                            val target = File(mergeDir,AudioOutput.chapterName(i+1,groups.size,"mp3"))
+                            val limit = minOf(AudioExport.MAX_SOURCE_BYTES-encodedBytes,
+                                if (outputMode.merge) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES)
+                            if (limit <= 0) throw EpubFailure("audio_transcode_limit")
+                            Mp3Transcoder.convert(group,target,encoding,limit,
+                                progress = { done ->
+                                    progress(EpubProgress("audio_transcode",received,chaptersDone=chapters.size,
+                                        chaptersTotal=chapters.size,chapterBytes=processed+done,chapterTotalBytes=units))
+                                }) { ctx.ensureActive() }
+                            processed += group.size * 1000L
+                            encodedBytes += target.length()
+                            target
+                        }
+                        merged = outputMode.merge
+                    } else if (job.mergeAudio) {
                         progress(EpubProgress("audio_merge", received, chaptersDone = chapters.size, chaptersTotal = chapters.size,
                             chapterBytes = 0, chapterTotalBytes = chapters.size.toLong()))
                         if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
@@ -397,6 +419,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         } else {
                             target.delete()
                             record(failure)
+                            if (outputMode.transcodes) validateAudio(source,"mp3") { ctx.ensureActive() }
                             source
                         }
                     }

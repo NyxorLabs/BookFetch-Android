@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.1 MP3 encoder foundation
+## Status: 1.0.0-alpha.12.2 internal MP3 and processing profiles candidate
+
+Internal CI candidate: native MediaCodec PCM16 decode and LAME MP3 encoding, source chapters / lossless merged M4A/M4B / separate or merged MP3, CBR 64/96/128 and VBR V2/V4/V6/V8, five built-in profiles and up to 20 named custom profiles. Settings can select a default and create, edit or delete custom profiles. Each queued job snapshots source quality, output mode and encoding. Migration 8 to 9 preserves existing jobs. MP3 conversion progress is separate from network transfer and appears in app and notifications. No automatic fallback to another format on MP3 failure; cached authorized source files can be retried. Merged MP3 requires matching PCM rates/channels (no resampling); internal M4B chapter markers are not implemented. Android native execution and full device acceptance remain pending.
+
+CI assembles an internal APK with four ABIs but does not publish an APK containing LAME before distribution-license preparation is finalized. Normal local builds without the native property keep the source/M4A/M4B modes and retain any stored MP3 profiles without selecting them. See native/mp3/README.md.
 
 The existing APK remains unchanged in functionality. CI builds a pinned LAME 3.100 encoder and a separate JNI bridge for Android arm64-v8a, armeabi-v7a, x86_64 and x86 at API 26; the host smoke test exercises the same bridge with generated PCM and checks real MP3 decoding. The native libraries are not yet packaged or distributed in the APK. See [native/mp3/README.md](native/mp3/README.md) for reproduction and license requirements. The Android AAC decoder, download integration and MP3 output option are a subsequent stage.
 

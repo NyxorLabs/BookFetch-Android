@@ -26,7 +26,7 @@ internal object QueueStates {
 
     fun canRetry(state: String) = state in setOf(FAILED, CANCELED, INTERRUPTED)
     fun canResume(state: String) = state == PAUSED || state == INTERRUPTED
-    fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid", "audio_metadata")
+    fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
     fun canResume(job: DownloadJobEntity) = canResume(job.state) ||
         (job.state == FAILED && job.bookId.startsWith("AudioBook:") && retainsAudioCache(job.errorCode) && job.bytesDownloaded > 0)
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
@@ -126,9 +126,12 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null): Boolean {
         require(exportAuthorized)
-        require(audioContainer == null || (audioContainer == "m4b" && mergeAudio && book.kind == "AudioBook"))
+        require(audioContainer == null || (book.kind == "AudioBook" &&
+            ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
+        require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
+            else audioEncoding == null)
         require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook") && book.id.startsWith(book.kind + ":"))
         initialized.await()
         val inserted = mutex.withLock {
@@ -139,7 +142,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
-                audioContainer = audioContainer))
+                audioContainer = audioContainer, audioEncoding = audioEncoding))
             true
         }
         return inserted
@@ -362,5 +365,5 @@ internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARAL
 internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =
     if (reschedule && row.stage in setOf("metadata", "audio_cache_check", "audio_connect",
             "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata", "audio_merge",
-            "audio_merge_finalize", "audio_merge_verify"))
+            "audio_merge_finalize", "audio_merge_verify", "audio_transcode"))
         QueueStates.QUEUED else QueueStates.INTERRUPTED

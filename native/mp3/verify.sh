@@ -59,14 +59,14 @@ build_one() {
     "$BIN/llvm-readelf" --dynamic "$dest/libbookfetch_lame_jni.so" > "$dest/dynamic.txt"
     grep -F 'Shared library: [libmp3lame.so]' "$dest/dynamic.txt"
     "$BIN/llvm-nm" --defined-only --dynamic "$dest/libbookfetch_lame_jni.so" > "$dest/symbols.txt"
-    for method in nativeOpen nativeEncode nativeFinish nativeClose; do
+    for method in nativeOpen nativeEncode nativeFinish nativeTag nativeClose; do
         grep -F "Java_ru_nyxor_bookfetch_mp3_LameEncoder_$method" "$dest/symbols.txt"
     done
 }
 
 build_one host "$(command -v cc)" "$(command -v ar)" "$(command -v ranlib)" "$(command -v nm)" "$(command -v strip)" ""
 mkdir "$WORK/classes"
-javac --release 17 -d "$WORK/classes" "$ROOT/java/ru/nyxor/bookfetch/mp3/"*.java
+javac --release 17 -d "$WORK/classes" "$ROOT/../../app/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$ROOT/java/ru/nyxor/bookfetch/mp3/EncoderSmoke.java"
 java -Djava.library.path="$WORK/host" -cp "$WORK/classes" ru.nyxor.bookfetch.mp3.EncoderSmoke "$WORK"
 python3 - "$WORK" <<'PY'
 import json, pathlib, subprocess, sys
@@ -74,6 +74,7 @@ root = pathlib.Path(sys.argv[1])
 for name, rate, channels, kbps in [
     ('mono-22050-64.mp3', 22050, 1, 64),
     ('stereo-44100-128.mp3', 44100, 2, 128),
+    ('stereo-44100-vbr4.mp3', 44100, 2, None),
 ]:
     p = root / name
     data = json.loads(subprocess.check_output([
@@ -84,7 +85,10 @@ for name, rate, channels, kbps in [
     assert stream['codec_name'] == 'mp3', stream
     assert int(stream['sample_rate']) == rate, stream
     assert stream['channels'] == channels, stream
-    assert abs(int(stream['bit_rate']) - kbps * 1000) <= 1000, stream
+    if kbps is not None:
+        assert abs(int(stream['bit_rate']) - kbps * 1000) <= 1000, stream
+    else:
+        assert b'Xing' in p.read_bytes()[:4096], 'Missing Xing header'
     assert 1.9 <= float(data['format']['duration']) <= 2.2, data
     pcm = subprocess.check_output(['ffmpeg','-v','error','-xerror','-i',str(p),
                                   '-f','s16le','-acodec','pcm_s16le','-'])

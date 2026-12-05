@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
 @Composable
-fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, onOpenDownloads: () -> Unit) {
+fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings, onOpenDownloads: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
@@ -35,21 +35,22 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var job by remember { mutableStateOf<Job?>(null) }
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
-    var quality by remember { mutableStateOf(AudioQuality.MAX) }
-    var outputMode by remember { mutableStateOf(AudioSaveMode.CHAPTERS) }
+    var selection by remember { mutableStateOf(AudioSelection()) }
     var enqueueBusy by remember { mutableStateOf<String?>(null) }
     val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
-    fun startDownload(book: BookReference, selectedQuality: AudioQuality, mode: AudioSaveMode) {
+    fun startDownload(book: BookReference, selected: AudioSelection) {
         if (enqueueBusy != null) return
         enqueueBusy = book.id
         enqueueMessages.remove(book.id)
         scope.launch {
             try {
-                val added = queue.enqueue(book, exportAuthorized = true, quality = selectedQuality, mergeAudio = mode.merge, audioContainer = mode.container)
+                val added = queue.enqueue(book, exportAuthorized = true, quality = selected.quality, mergeAudio = selected.mode.merge,
+                    audioContainer = selected.mode.container,
+                    audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes })
                 enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
                 if (added) DownloadForegroundService.requestStart(context, queue)
             } catch (e: CancellationException) { throw e }
@@ -89,27 +90,13 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
                     if (book.kind == "AudioBook") {
-                        Text(stringResource(R.string.audio_quality), style = MaterialTheme.typography.titleSmall)
-                        Column(Modifier.fillMaxWidth().selectableGroup()) {
-                            AudioQuality.entries.forEach { option ->
-                                SettingsRadioRow(label = stringResource(audioQualityLabel(option)),
-                                    selected = quality == option, enabled = true, onClick = { quality = option })
-                            }
-                        }
-                        Text(stringResource(R.string.audio_quality_note), style = MaterialTheme.typography.bodySmall)
-                        Text(stringResource(R.string.audio_output_mode), style = MaterialTheme.typography.titleSmall)
-                        Column(Modifier.fillMaxWidth().selectableGroup()) {
-                            AudioSaveMode.entries.forEach { mode ->
-                                SettingsRadioRow(label = stringResource(audioSaveModeLabel(mode)),
-                                    selected = outputMode == mode, enabled = true, onClick = { outputMode = mode })
-                            }
-                        }
-                        if (outputMode.merge) Text(stringResource(R.string.audio_merge_note), style = MaterialTheme.typography.bodySmall)
-                        if (outputMode == AudioSaveMode.M4B) Text(stringResource(R.string.audio_m4b_note), style = MaterialTheme.typography.bodySmall)
+                        AudioProfilePicker(settings.audioProfiles, label = stringResource(R.string.audio_profile_choose),
+                            enabled = true, onSelect = { _, value -> selection = value })
+                        AudioProfileFields(selection,onChange = { selection = it })
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, quality, outputMode) }) {
+            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selection else AudioSelection()) }) {
                 Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
@@ -162,7 +149,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)
                             } else {
-                                Button(enabled = enqueueBusy == null, onClick = { quality = AudioQuality.MAX; outputMode = AudioSaveMode.CHAPTERS; pending = book }) {
+                                Button(enabled = enqueueBusy == null, onClick = { selection = AudioProfiles.defaultSelection(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE); pending = book }) {
                                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
                                 }
                                 message?.let {

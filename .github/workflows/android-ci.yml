@@ -37,8 +37,26 @@ jobs:
         run: sdkmanager --install 'ndk;28.2.13676358'
       - name: Verify native MP3 encoder (host and Android ABIs)
         run: bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
-      - name: Build and lint
-        run: gradle --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
+      - name: Stage native libraries for internal build
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            mkdir -p "$root/jniLibs/$abi"
+            cp "$root/$abi/"*.so "$root/jniLibs/$abi/"
+          done
+      - name: Build and lint internal MP3 candidate
+        run: gradle --no-daemon -PbookfetchMp3NativeDir="$RUNNER_TEMP/bookfetch-mp3/jniLibs" :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify native APK layout without publishing
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as apk:
+              files = set(apk.namelist())
+              for abi in ('arm64-v8a','armeabi-v7a','x86_64','x86'):
+                  for lib in ('libmp3lame.so','libbookfetch_lame_jni.so'):
+                      assert f'lib/{abi}/{lib}' in files, (abi, lib)
+          PY
       - name: Report failed unit tests
         if: failure()
         run: |
@@ -63,43 +81,8 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.0.0-alpha.12.1-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
           name: Room-schema
           path: app/schemas/
           if-no-files-found: error
-      - name: Build permanently signed APK if configured
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          BOOKFETCH_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          BOOKFETCH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          BOOKFETCH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$KEYSTORE_BASE64$BOOKFETCH_STORE_PASSWORD$BOOKFETCH_KEY_ALIAS$BOOKFETCH_KEY_PASSWORD" ]]; then
-            echo "Distribution signing is not configured; debug APK only."
-            exit 0
-          fi
-          : "${KEYSTORE_BASE64:?Missing keystore}"
-          : "${BOOKFETCH_STORE_PASSWORD:?Missing store password}"
-          : "${BOOKFETCH_KEY_ALIAS:?Missing key alias}"
-          : "${BOOKFETCH_KEY_PASSWORD:?Missing key password}"
-          umask 077
-          export BOOKFETCH_SIGNING_FILE="$RUNNER_TEMP/bookfetch-signing.p12"
-          trap 'rm -f "$BOOKFETCH_SIGNING_FILE"' EXIT
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$BOOKFETCH_SIGNING_FILE"
-          unset KEYSTORE_BASE64
-          gradle --no-daemon :app:assembleRelease
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
-          mkdir -p "$RUNNER_TEMP/signed"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.12.1.apk"
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
-        with:
-          name: BookFetch-Android-1.0.0-alpha.12.1-signed
-          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.12.1.apk
-          if-no-files-found: error
+      # Internal candidate only: do not distribute an APK containing LAME
+      # until the corresponding-source and replacement terms are finalized.

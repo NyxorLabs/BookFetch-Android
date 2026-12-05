@@ -22,6 +22,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "audio_merge" -> R.string.audio_merge_stage
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
+            "audio_transcode" -> R.string.audio_transcode_stage
             "metadata" -> R.string.epub_metadata
             "download" -> if (job.bookId.startsWith("AudioBook:") == true) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
@@ -37,6 +38,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
     return when {
         job.stage == "audio_merge" && total != null && total in 1..AudioExport.MAX_CHAPTERS.toLong() && done != null && percent != null ->
             getString(R.string.audio_merge_progress, done.coerceIn(0L,total).toInt(),total.toInt(),percent)
+        job.stage == "audio_transcode" && percent != null -> getString(R.string.audio_transcode_progress,percent)
         job.stage == "audio_merge_verify" && percent != null ->
             getString(R.string.audio_merge_verify_progress,percent)
         job.stage == "download" && job.chaptersTotal != null ->

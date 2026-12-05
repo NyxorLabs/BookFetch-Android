@@ -299,7 +299,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
                 files.size !in 1..AudioExport.MAX_CHAPTERS ||
-                (merged && (files.size != 1 || files.single().name !in setOf("01.m4a","01.m4b"))) ||
+                (merged && (files.size != 1 || files.single().name !in setOf("01.m4a","01.m4b","01.mp3"))) ||
                 files.any { !it.isFile || !AudioOutput.isAudioName(it.name) ||
                     (!merged && it.extension == "m4b") ||
                     it.length() !in 1..(if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES) } ||

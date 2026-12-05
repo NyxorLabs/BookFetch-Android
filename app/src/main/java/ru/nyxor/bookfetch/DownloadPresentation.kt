@@ -16,11 +16,11 @@ internal object DownloadPresentation {
     }
 
     fun isMergeStage(stage: String?): Boolean =
-        stage in setOf("audio_merge","audio_merge_finalize","audio_merge_verify")
+        stage in setOf("audio_merge","audio_merge_finalize","audio_merge_verify","audio_transcode")
 
     /** Processing counters are independent of downloaded bytes. */
     fun mergeFraction(job: DownloadJobEntity): Float? {
-        if (job.stage !in setOf("audio_merge","audio_merge_verify")) return null
+        if (job.stage !in setOf("audio_merge","audio_merge_verify","audio_transcode")) return null
         val total = job.chapterTotalBytes?.takeIf { it > 0 } ?: return null
         return ((job.chapterBytes ?: 0L).coerceIn(0L,total).toDouble()/total).toFloat()
     }

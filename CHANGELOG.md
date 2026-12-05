@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.12.1 (development; MP3 feasibility and native encoder foundation)
+## 1.0.0-alpha.12.2 (internal development; MP3 and audio profiles)
+- Add streaming Android MediaCodec PCM16 decode and LAME encode for separate MP3 chapters or one MP3; reject incompatible merged PCM, protected audio and output beyond existing limits. Retain cached source on conversion failure; no mislabeled fallback. Write finalized Xing/Info frames for CBR/VBR, apply existing ID3 metadata and artwork.
+- Persist audio encoding snapshot via Room migration 8 to 9. Add five built-in and up to twenty custom profiles, edit/delete/default selection, and per-download overrides. Add conversion progress to app and shared notification; manual pause remains disabled during processing. Preserve earlier formats and deletion safety.
+- Extend host encoder tests to VBR and add profile/queue/notification regression tests. Internal native APK is built and its ABI layout checked but not distributed pending licensing. No device acceptance yet; do not install this iteration.
+
+## 1.0.0-alpha.12.1 (CI passed; MP3 feasibility and native encoder foundation)
 - Add isolated streaming PCM16-to-MP3 JNI bridge using pinned LAME 3.100 and separate shared library. Build host and four Android ABIs with pinned NDK; verify generated mono/stereo MP3 using FFprobe and FFmpeg. Validate buffer sizes, supported parameters, finalization and native resource lifetime.
 - Document LGPL source/replacement and distribution requirements. Do not package native binaries or expose MP3 conversion in APK until integration and licensing are ready. No runtime, download, database or signing changes in this iteration.
 

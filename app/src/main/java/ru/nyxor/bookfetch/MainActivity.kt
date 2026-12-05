@@ -116,7 +116,7 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openD
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
             if (page == Page.SEARCH) {
-                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue) { selected = Page.DOWNLOADS.name }
+                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue, settings) { selected = Page.DOWNLOADS.name }
             }
             if (page == Page.SETTINGS) {
                 SettingsScreen(app.settings, app.downloadStorage, settings)
@@ -188,6 +188,11 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
             save { repository.setParallelDownloads(settings.parallelDownloads + 1) }
         }) { Text("+") }
     }
+    HorizontalDivider()
+    AudioProfilesSection(settings, enabled = !busy,
+        onSave = { profile -> save { repository.upsertAudioProfile(profile) } },
+        onDelete = { id -> save { repository.deleteAudioProfile(id) } },
+        onDefault = { id -> save { repository.setDefaultAudioProfile(id) } })
     HorizontalDivider()
     Text(stringResource(R.string.download_folder), style = MaterialTheme.typography.titleMedium)
     val folder = settings.folderUri

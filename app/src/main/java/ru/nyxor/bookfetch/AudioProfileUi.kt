@@ -1,0 +1,139 @@
+package ru.nyxor.bookfetch
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+
+@Composable
+internal fun mp3EncodingLabel(encoding: Mp3Encoding): String =
+    if (encoding.vbr < 0) stringResource(R.string.audio_cbr_value,encoding.kbps)
+    else stringResource(R.string.audio_vbr_value,encoding.vbr)
+
+@Composable
+private fun profileLabel(id: String, custom: List<AudioProfile>): String =
+    when(id) {
+        "source" -> stringResource(R.string.audio_profile_original)
+        "m4a" -> stringResource(R.string.audio_profile_m4a)
+        "m4b" -> stringResource(R.string.audio_profile_m4b)
+        "mp3_compact" -> stringResource(R.string.audio_profile_mp3_compact)
+        "mp3_book" -> stringResource(R.string.audio_profile_mp3_book)
+        else -> custom.firstOrNull { it.id == id }?.name ?: stringResource(R.string.audio_profile_original)
+    }
+
+@Composable
+private fun <T> AudioChoice(label: String, items: List<T>, labelFor: @Composable (T) -> String,
+    enabled: Boolean = true,onChoose: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { open = true }, enabled = enabled,modifier = Modifier.fillMaxWidth()) { Text(label) }
+        DropdownMenu(expanded=open,onDismissRequest={open=false}) {
+            items.forEach { item ->
+                DropdownMenuItem(text={Text(labelFor(item))},onClick={open=false;onChoose(item)})
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AudioProfilePicker(custom: List<AudioProfile>, label: String, enabled: Boolean,
+    onSelect: (String,AudioSelection) -> Unit) {
+    val ids = AudioProfiles.builtIn.keys.toList()+custom.map { it.id }
+    val available = ids.filter { id -> AudioProfiles.find(id,custom)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes } == true }
+    AudioChoice(label,available,{ id -> profileLabel(id,custom) },enabled) {
+        AudioProfiles.find(it,custom)?.let { selection -> onSelect(it,selection) }
+    }
+}
+
+@Composable
+internal fun AudioProfileFields(value: AudioSelection, onChange: (AudioSelection)->Unit) {
+    Text(stringResource(R.string.audio_quality),style=MaterialTheme.typography.titleSmall)
+    AudioChoice(stringResource(audioQualityLabel(value.quality)),AudioQuality.entries.toList(),
+        { stringResource(audioQualityLabel(it)) }) { onChange(value.copy(quality=it)) }
+    Text(stringResource(R.string.audio_quality_note),style=MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.audio_output_mode),style=MaterialTheme.typography.titleSmall)
+    AudioChoice(stringResource(audioSaveModeLabel(value.mode)),AudioSaveMode.available(BuildConfig.MP3_NATIVE),
+        { stringResource(audioSaveModeLabel(it)) }) { onChange(value.copy(mode=it)) }
+    if (value.mode.transcodes) {
+        Text(stringResource(R.string.audio_encoding),style=MaterialTheme.typography.titleSmall)
+        AudioChoice(mp3EncodingLabel(value.encoding),Mp3Encoding.entries.toList(),{mp3EncodingLabel(it)}) {
+            onChange(value.copy(encoding=it))
+        }
+        Text(stringResource(R.string.audio_mp3_note),style=MaterialTheme.typography.bodySmall)
+        if(value.encoding.vbr>=0) Text(stringResource(R.string.audio_vbr_note),style=MaterialTheme.typography.bodySmall)
+    } else {
+        if(value.mode.merge) Text(stringResource(R.string.audio_merge_note),style=MaterialTheme.typography.bodySmall)
+        if(value.mode==AudioSaveMode.M4B) Text(stringResource(R.string.audio_m4b_note),style=MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
+    onSave: (AudioProfile)->Unit,onDelete: (String)->Unit,onDefault: (String)->Unit) {
+    var editing by remember { mutableStateOf<AudioProfile?>(null) }
+    var removing by remember { mutableStateOf<AudioProfile?>(null) }
+    Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.audio_profiles_snapshot_note),style=MaterialTheme.typography.bodySmall)
+    if(!BuildConfig.MP3_NATIVE) Text(stringResource(R.string.audio_profile_native_unavailable),style=MaterialTheme.typography.bodySmall)
+    val default = settings.defaultAudioProfile
+    val availableDefault = AudioProfiles.find(default,settings.audioProfiles)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes } == true
+    val defaultLabel = profileLabel(if(availableDefault) default else AudioProfiles.DEFAULT,settings.audioProfiles)
+    AudioProfilePicker(settings.audioProfiles,stringResource(R.string.audio_profile_default_value,defaultLabel),enabled) { id,_ -> onDefault(id) }
+    for(profile in settings.audioProfiles) {
+        key(profile.id) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(profile.name,style=MaterialTheme.typography.titleSmall)
+                    Text(stringResource(audioSaveModeLabel(profile.selection.mode)))
+                    Text(stringResource(audioQualityLabel(profile.selection.quality)),style=MaterialTheme.typography.bodySmall)
+                    if(profile.selection.mode.transcodes) Text(mp3EncodingLabel(profile.selection.encoding),style=MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        TextButton(enabled=enabled && (BuildConfig.MP3_NATIVE || !profile.selection.mode.transcodes),onClick={editing=profile}) {
+                            Text(stringResource(R.string.audio_profile_edit))
+                        }
+                        TextButton(enabled=enabled,onClick={removing=profile}) { Text(stringResource(R.string.audio_profile_delete)) }
+                    }
+                }
+            }
+        }
+    }
+    Button(enabled=enabled && settings.audioProfiles.size<AudioProfiles.MAX_CUSTOM,modifier=Modifier.fillMaxWidth(),
+        onClick={editing=AudioProfile(java.util.UUID.randomUUID().toString(),"",AudioSelection())}) {
+        Text(stringResource(R.string.audio_profile_add))
+    }
+    Text(stringResource(R.string.audio_profile_limit),style=MaterialTheme.typography.bodySmall)
+    editing?.let { profile ->
+        key(profile.id) {
+            var name by remember { mutableStateOf(profile.name) }
+            var selection by remember { mutableStateOf(profile.selection) }
+            val valid = AudioProfiles.validName(name.trim()) && settings.audioProfiles.none {
+                it.id!=profile.id && it.name.equals(name.trim(),true)
+            }
+            AlertDialog(onDismissRequest={editing=null},
+                title={Text(stringResource(R.string.audio_profile_edit))},
+                text={
+                    Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value=name,onValueChange={name=it.take(64)},
+                            label={Text(stringResource(R.string.audio_profile_name))},
+                            singleLine=true,isError=name.isNotBlank() && !valid,modifier=Modifier.fillMaxWidth())
+                        if(!valid) Text(stringResource(R.string.audio_profile_invalid_name),style=MaterialTheme.typography.bodySmall)
+                        AudioProfileFields(selection){selection=it}
+                    }
+                },
+                confirmButton={TextButton(enabled=valid,onClick={editing=null;onSave(profile.copy(name=name.trim(),selection=selection))}) {
+                    Text(stringResource(R.string.audio_profile_save))
+                }},
+                dismissButton={TextButton(onClick={editing=null}){Text(stringResource(R.string.yandex_cancel))}})
+        }
+    }
+    removing?.let { profile ->
+        AlertDialog(onDismissRequest={removing=null},title={Text(stringResource(R.string.audio_profile_delete))},
+            text={Text(stringResource(R.string.audio_profile_delete_note,profile.name))},
+            confirmButton={TextButton(onClick={removing=null;onDelete(profile.id)}){Text(stringResource(R.string.audio_profile_delete))}},
+            dismissButton={TextButton(onClick={removing=null}){Text(stringResource(R.string.yandex_cancel))}})
+    }
+}

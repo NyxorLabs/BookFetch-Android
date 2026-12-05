@@ -19,7 +19,8 @@ enum class AppTheme {
     }
 }
 
-data class AppSettings(val theme: AppTheme = AppTheme.SYSTEM, val folderUri: String? = null, val parallelDownloads: Int = 1)
+data class AppSettings(val theme: AppTheme = AppTheme.SYSTEM, val folderUri: String? = null, val parallelDownloads: Int = 1,
+    val audioProfiles: List<AudioProfile> = emptyList(), val defaultAudioProfile: String = AudioProfiles.DEFAULT)
 private val Context.settingsStore by preferencesDataStore(name = "bookfetch_settings")
 
 class SettingsRepository(context: Context) {
@@ -29,10 +30,34 @@ class SettingsRepository(context: Context) {
     private val themeKey = stringPreferencesKey("theme")
     private val folderKey = stringPreferencesKey("folder_uri")
     private val parallelKey = intPreferencesKey("parallel_downloads")
+    private val profilesKey = stringPreferencesKey("audio_profiles_v1")
+    private val defaultProfileKey = stringPreferencesKey("audio_default_profile")
     private val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     val settings: Flow<AppSettings> = store.data.map {
-        AppSettings(AppTheme.fromStored(it[themeKey]), it[folderKey], normalizeParallelism(it[parallelKey] ?: 1))
+        AppSettings(AppTheme.fromStored(it[themeKey]), it[folderKey], normalizeParallelism(it[parallelKey] ?: 1),
+            AudioProfiles.decode(it[profilesKey]), it[defaultProfileKey] ?: AudioProfiles.DEFAULT)
+    }
+
+    suspend fun upsertAudioProfile(profile: AudioProfile) {
+        store.edit { prefs ->
+            val list = AudioProfiles.decode(prefs[profilesKey])
+            prefs[profilesKey] = AudioProfiles.encode(AudioProfiles.upsert(list,profile))
+        }
+    }
+
+    suspend fun deleteAudioProfile(id: String) {
+        store.edit { prefs ->
+            prefs[profilesKey] = AudioProfiles.encode(AudioProfiles.decode(prefs[profilesKey]).filterNot { it.id == id })
+            if (prefs[defaultProfileKey] == id) prefs.remove(defaultProfileKey)
+        }
+    }
+
+    suspend fun setDefaultAudioProfile(id: String) {
+        store.edit { prefs ->
+            require(AudioProfiles.find(id,AudioProfiles.decode(prefs[profilesKey])) != null)
+            prefs[defaultProfileKey] = id
+        }
     }
 
     suspend fun setParallelDownloads(value: Int) { store.edit { it[parallelKey] = normalizeParallelism(value) } }

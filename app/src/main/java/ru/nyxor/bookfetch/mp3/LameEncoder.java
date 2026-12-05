@@ -16,15 +16,19 @@ public final class LameEncoder implements AutoCloseable {
     private boolean finished;
 
     public LameEncoder(int sampleRate, int channels, int kbps) throws IOException {
+        this(sampleRate,channels,kbps,-1);
+    }
+
+    public LameEncoder(int sampleRate, int channels, int kbps, int vbr) throws IOException {
         if (sampleRate != 16000 && sampleRate != 22050 && sampleRate != 24000 &&
             sampleRate != 32000 && sampleRate != 44100 && sampleRate != 48000)
             throw new IllegalArgumentException("Unsupported PCM sample rate");
         if (channels != 1 && channels != 2)
             throw new IllegalArgumentException("Unsupported channel count");
-        if (kbps != 64 && kbps != 96 && kbps != 128)
-            throw new IllegalArgumentException("Unsupported CBR bitrate");
+        if (vbr == -1 ? (kbps != 64 && kbps != 96 && kbps != 128) : (kbps != 0 || vbr < 0 || vbr > 9))
+            throw new IllegalArgumentException("Unsupported MP3 rate control");
         this.channels = channels;
-        handle = nativeOpen(sampleRate, channels, kbps);
+        handle = nativeOpen(sampleRate, channels, kbps, vbr);
         if (handle == 0) throw new IOException("LAME initialization failed");
     }
 
@@ -53,6 +57,15 @@ public final class LameEncoder implements AutoCloseable {
         return Arrays.copyOf(scratch, n);
     }
 
+    /** LAME's final Xing/Info frame replaces the initial placeholder, with
+     * automatic ID3 disabled. Call only after finish(), before close(). */
+    public synchronized byte[] finalTag() throws IOException {
+        if (handle == 0 || !finished) throw new IllegalStateException("Encoder not finalized");
+        int n = nativeTag(handle,scratch);
+        if (n <= 0 || n > scratch.length) throw new IOException("Missing final MP3 header");
+        return Arrays.copyOf(scratch,n);
+    }
+
     @Override public synchronized void close() {
         if (handle != 0) {
             nativeClose(handle);
@@ -60,8 +73,9 @@ public final class LameEncoder implements AutoCloseable {
         }
     }
 
-    private static native long nativeOpen(int rate, int channels, int kbps);
+    private static native long nativeOpen(int rate, int channels, int kbps, int vbr);
     private static native int nativeEncode(long handle, short[] pcm, int frames, byte[] output);
     private static native int nativeFinish(long handle, byte[] output);
+    private static native int nativeTag(long handle, byte[] output);
     private static native void nativeClose(long handle);
 }

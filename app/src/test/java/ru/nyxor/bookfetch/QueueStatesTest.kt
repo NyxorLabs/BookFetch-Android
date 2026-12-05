@@ -37,7 +37,7 @@ class QueueStatesTest {
         assertTrue(QueueStates.canPause(job(QueueStates.QUEUED)))
         assertTrue(QueueStates.canPause(job(QueueStates.RUNNING, "download")))
         assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "prepare")))
-        for (stage in listOf("audio_cover","audio_metadata","audio_merge","audio_merge_finalize","audio_merge_verify")) {
+        for (stage in listOf("audio_cover","audio_metadata","audio_merge","audio_merge_finalize","audio_merge_verify","audio_transcode")) {
             val processing = job(QueueStates.RUNNING,stage).copy(bookId = "AudioBook:book")
             assertFalse(QueueStates.canPause(processing))
             assertTrue(QueueStates.canCancel(processing))
@@ -48,6 +48,16 @@ class QueueStatesTest {
         assertTrue(QueueStates.canResume(QueueStates.INTERRUPTED))
         assertFalse(QueueStates.canResume(QueueStates.PAUSING))
         assertFalse(QueueStates.canResume(QueueStates.COMPLETED))
+    }
+
+    @Test fun mp3ProfileSnapshotSurvivesRetryAndProcessingFailure() {
+        val original = job(QueueStates.FAILED).copy(bookId="AudioBook:book",
+            mergeAudio=true,audioContainer="mp3",audioEncoding="vbr4")
+        val reset = QueueStates.reset(original)
+        assertEquals(AudioSaveMode.MP3_BOOK,AudioSaveMode.fromStored(reset.mergeAudio,reset.audioContainer))
+        assertEquals(Mp3Encoding.VBR4,Mp3Encoding.fromStored(reset.audioEncoding))
+        assertTrue(QueueStates.retainsAudioCache("audio_transcode"))
+        assertTrue(QueueStates.retainsAudioCache("audio_transcode_limit"))
     }
 
     @Test fun retryRetainsM4bOutputChoice() {

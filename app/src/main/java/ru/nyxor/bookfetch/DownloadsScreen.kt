@@ -231,6 +231,7 @@ private fun mergeProgressText(job: DownloadJobEntity, fraction: Float?): String 
         "audio_merge" -> if (total != null && done != null)
             stringResource(R.string.audio_merge_progress,done.coerceIn(0,total).toInt(),total.toInt(),percent)
             else stringResource(R.string.audio_merge_stage)
+        "audio_transcode" -> stringResource(R.string.audio_transcode_progress,percent)
         "audio_merge_verify" -> if (fraction != null) stringResource(R.string.audio_merge_verify_progress,percent)
             else stringResource(R.string.audio_merge_verify)
         else -> stringResource(R.string.audio_merge_finalize)
@@ -255,6 +256,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge" -> R.string.audio_merge_stage
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
+            "audio_transcode" -> R.string.audio_transcode_stage
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -266,7 +268,11 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         QueueStates.PAUSED -> R.string.queue_paused
         QueueStates.COMPLETED -> if (job.bookId.startsWith("AudioBook:")) {
             if (job.mergeAudio && !mergeFailed) {
-                if (outputMode == AudioSaveMode.M4B) R.string.audio_m4b_saved else R.string.audio_merged_saved
+                when(outputMode) {
+                    AudioSaveMode.M4B -> R.string.audio_m4b_saved
+                    AudioSaveMode.MP3_BOOK -> R.string.audio_mp3_saved
+                    else -> R.string.audio_merged_saved
+                }
             } else R.string.audio_saved
         } else R.string.epub_saved
         QueueStates.FAILED -> R.string.queue_failed
@@ -279,7 +285,10 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (job.bookId.startsWith("AudioBook:")) {
         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
-        if (job.mergeAudio) Text(stringResource(audioSaveModeLabel(outputMode)), style = MaterialTheme.typography.bodySmall)
+        if (job.mergeAudio || outputMode.transcodes) Text(stringResource(audioSaveModeLabel(outputMode)), style = MaterialTheme.typography.bodySmall)
+        if (outputMode.transcodes) Mp3Encoding.fromStored(job.audioEncoding)?.let {
+            Text(mp3EncodingLabel(it),style = MaterialTheme.typography.bodySmall)
+        }
     }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
@@ -378,6 +387,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge" -> R.string.audio_merge_stage
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
+            "audio_transcode" -> R.string.audio_transcode_stage
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -410,6 +420,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_invalid" -> R.string.audio_invalid
         "audio_cache" -> R.string.audio_cache_error
         "audio_metadata" -> R.string.audio_metadata_error
+        "audio_transcode" -> R.string.audio_transcode_error
+        "audio_transcode_limit" -> R.string.audio_limit
         "rate" -> R.string.search_rate
         "network" -> R.string.search_network
         else -> R.string.epub_invalid

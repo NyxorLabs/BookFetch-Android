@@ -9,6 +9,7 @@ class NotificationProgressTest {
             state=QueueStates.RUNNING,stage="audio_merge",chaptersDone=82,chaptersTotal=82,
             bytesDownloaded=400000000L,totalBytes=400000000L,chapterBytes=34,chapterTotalBytes=82)
         assertEquals(41,jobNotificationPercent(row))
+        assertEquals(50,jobNotificationPercent(row.copy(stage="audio_transcode",chapterBytes=41000,chapterTotalBytes=82000)))
         assertEquals(0,jobNotificationPercent(row.copy(chapterBytes=0)))
         assertEquals(100,jobNotificationPercent(row.copy(chapterBytes=82)))
         assertNull(jobNotificationPercent(row.copy(stage="audio_merge_finalize")))
