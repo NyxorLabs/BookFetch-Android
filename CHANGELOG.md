@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.10 (internal development; disk headroom and direct instrumentation)
+## 1.0.0-alpha.12.11 (internal development; signed candidate and LAME replacement)
+- Alpha.12.10 passed all five Android instrumentation tests. Retain the proven setup and test both original and independently re-linked LAME replacement APKs, re-signed with a local debug key. Add an APK repacking tool and document local signing/rebuild.
+- Build the internal release candidate using the existing distribution certificate and verify exact certificate fingerprint, four ABI layouts, notices and 16 KiB ZIP alignment. Publish source archives and checksums, not APKs. Distribution remains gated on owner approval and durable source availability. No runtime or signing-key changes.
+
+## 1.0.0-alpha.12.10 (CI passed; five Android instrumentation tests passed)
 - Alpha.12.9 failed with 7293.30 MiB available versus 7372.80 MiB required despite a 2 GiB AVD setting. Reclaim the pinned NDK and compiled intermediates after APK assembly, increase the disk headroom target, keep the 2 GiB partition, and require 10 GiB free after SDK emulator installation.
 - Install the already-built APK and test APK directly with ADB. Run AndroidJUnitRunner without a second Gradle build. Parse the instrumentation protocol with independent unit tests, require all five integration tests to pass, and preserve raw output and JSON results. No test skipping, publication, runtime or signing changes.
 

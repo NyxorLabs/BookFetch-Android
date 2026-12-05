@@ -2,7 +2,10 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.10 disk headroom and direct instrumentation
+## Status: 1.0.0-alpha.12.11 signed and replaceable native candidate
+
+Alpha.12.10 passed the complete CI including five mandatory Android API 29 x86_64 instrumentation tests: CBR/VBR, joined MP3 and ID3/cover, cancellation and limit handling, DataStore profiles, Room migration and LAME notices. This iteration retains the proven emulator setup, builds an internal release APK with the historical distribution certificate, and exercises an independently re-linked replacement LAME binary in a locally re-signed debug APK on the same emulator. Both original and replacement must pass every integration test. CI packages the exact LAME source and exact checked-in application source with checksums and reproduction instructions. The signed binary is not yet uploaded pending explicit owner approval of distribution terms and durable corresponding-source hosting. See [distribution preparation](native/mp3/DISTRIBUTION.md). Physical ARM device acceptance is still pending.
+
 
 Alpha.12.9 passed compilation, native and APK checks, KVM and AVD discovery, but the emulator still required 7372.80 MiB of free space with 7293.30 MiB available. Keep the 2 GiB userdata configuration, uninstall the unused pinned NDK after APK assembly, remove build intermediates, reclaim unrelated hosted-runner SDKs earlier and require at least 10 GiB free after emulator/image installation. Run the existing application and test APKs directly through ADB, without recompilation. An independently unit-tested parser requires all five expected Android tests to start and finish successfully, rejects skipped, failed or incomplete runs, and records the raw output and JSON summary. APK publication remains gated; no runtime or signing changes.
 

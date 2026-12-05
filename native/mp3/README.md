@@ -1,4 +1,4 @@
-# Native MP3 development candidate
+# Native MP3 verification and distribution candidate
 
 LAME 3.100, pinned upstream source archive SHA-256:
 `ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e`.
@@ -42,7 +42,7 @@ The bridge accepts bounded signed interleaved PCM16 buffers, mono/stereo,
 The internal candidate uses MediaCodec PCM16 decode and a single streaming
 encoder per output, bounded output sizes, cancellation, and the final LAME
 Xing/Info header. Matching PCM rate/channels are required across merged chapters;
-no resampling or guaranteed gapless chapter transitions. Android emulator results are pending. CI runs stage.sh after verify.sh, then passes
+no resampling or guaranteed gapless chapter transitions. Alpha.12.10 passed all five Android API 29 x86_64 instrumentation tests. Alpha.12.11 adds the replacement and signed-candidate checks; these results are pending. CI runs stage.sh after verify.sh, then passes
 -PbookfetchMp3NativeDir=.../jniLibs and -PbookfetchMp3NoticeDir=.../assets.
 See DISTRIBUTION.md for the source package and user rebuild procedure.
 Distribution remains gated on licensing.

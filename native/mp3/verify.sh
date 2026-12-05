@@ -20,8 +20,13 @@ download() {
         --output "$ARCHIVE" "$1" &&
     echo "$HASH  $ARCHIVE" | sha256sum --check
 }
-download 'https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz' ||
-    download 'https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz'
+if [[ -n "${BOOKFETCH_LAME_ARCHIVE:-}" ]]; then
+    cp -- "$BOOKFETCH_LAME_ARCHIVE" "$ARCHIVE"
+    echo "$HASH  $ARCHIVE" | sha256sum --check
+else
+    download 'https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz' ||
+        download 'https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz'
+fi
 mkdir "$WORK/source"
 tar -xzf "$ARCHIVE" -C "$WORK/source" --strip-components=1
 SRC="$WORK/source"

@@ -1,4 +1,4 @@
-# Native MP3 distribution preparation (not yet a release authorization)
+# Native MP3 distribution preparation (owner approval required)
 
 BookFetch's optional MP3 module uses the unmodified upstream LAME 3.100
 archive, pinned SHA-256
@@ -23,8 +23,8 @@ or corresponding-source artifact. From that checkout:
 
 The work path must not exist before verify.sh. The source artifact contains
 the exact upstream archive, original notices, checksum, build identity and
-copies of the native build recipe. The exact repository commit contains the
-application and full build recipe. Keep the corresponding source available
+copies of the native build recipe. The exact checked-in application and full build recipe are additionally
+included as BookFetch-Android-source.tar.gz. SHA256SUMS covers both archives. Keep the corresponding source available
 alongside each distributed binary; CI artifact retention alone is not a
 permanent source distribution mechanism.
 
@@ -44,6 +44,29 @@ Android will not accept it as an update to an installation signed with the
 official different key. Use a separate test device/emulator or back up data
 before replacing that installation. Do not share the official signing key.
 No app-side signature lock is introduced by this module.
+
+## APK-level replacement without the official key
+
+Alternatively, use an existing APK and an independently rebuilt, interface-
+compatible libmp3lame.so. Android SDK build-tools 35.0.0 provides zipalign
+and apksigner. From the corresponding-source checkout, on a test device:
+
+    python3 native/mp3/repack_apk.py original.apk replacement.so x86_64 unsigned.apk
+    zipalign -P 16 -f 4 unsigned.apk aligned.apk
+    apksigner sign --ks /path/to/your-own-keystore --out local.apk aligned.apk
+    apksigner verify --print-certs local.apk
+
+Choose the actual device ABI, not necessarily x86_64. This removes old APK
+signatures and inserts only the replacement library; sign using your own
+key. Do not expect this to update the official installation with a different
+certificate. No official signing key is supplied or required.
+
+CI's verify-replacement.sh re-links LAME from the verified source build with
+a harmless additional exported symbol, verifies a distinct binary and
+dynamic dependency, replaces the x86_64 library in the debug APK, aligns
+and re-signs it using the local debug key, and runs all five Android
+instrumentation tests on both original and replacement APKs. This is a
+technical demonstration, not legal certification or physical ARM testing.
 
 ## Distribution gate
 

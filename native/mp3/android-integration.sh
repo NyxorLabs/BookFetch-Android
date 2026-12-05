@@ -194,3 +194,13 @@ timeout 480 "$ADB" shell am instrument -w -r \
     ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
     | tee "$OUT/instrumentation.txt"
 python3 native/mp3/instrumentation_report.py "$OUT/instrumentation.txt" "$OUT/instrumentation-summary.json"
+# The replacement was re-linked with an extra exported marker and re-signed
+# with the same debug key, not the distribution key. Verify an actual update.
+REPLACEMENT="$RUNNER_TEMP/bookfetch-mp3/replacement/app-replacement.apk"
+test -s "$REPLACEMENT"
+timeout 120 "$ADB" install -r -t "$REPLACEMENT"
+timeout 480 "$ADB" shell am instrument -w -r \
+    ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
+    | tee "$OUT/replacement-instrumentation.txt"
+python3 native/mp3/instrumentation_report.py "$OUT/replacement-instrumentation.txt" "$OUT/replacement-instrumentation-summary.json"
+echo "Original and independently re-linked replacement APKs passed all five integration tests."

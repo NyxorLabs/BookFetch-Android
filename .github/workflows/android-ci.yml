@@ -74,6 +74,47 @@ jobs:
                   assert apk.read(path) == staged.read_bytes(), f'Notice differs: {path}'
                   print(f'Verified {path}')
           PY
+      - name: Build signed candidate without publishing
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          BOOKFETCH_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BOOKFETCH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          BOOKFETCH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing distribution keystore}"
+          : "${BOOKFETCH_STORE_PASSWORD:?Missing store password}"
+          : "${BOOKFETCH_KEY_ALIAS:?Missing key alias}"
+          : "${BOOKFETCH_KEY_PASSWORD:?Missing key password}"
+          umask 077
+          export BOOKFETCH_SIGNING_FILE="$RUNNER_TEMP/bookfetch-signing.p12"
+          trap 'rm -f "$BOOKFETCH_SIGNING_FILE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$BOOKFETCH_SIGNING_FILE"
+          unset KEYSTORE_BASE64
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          gradle --no-daemon -PbookfetchMp3NativeDir="$root/jniLibs" \
+            -PbookfetchMp3NoticeDir="$root/assets" :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | tee "$root/corresponding-source/candidate-signature.txt"
+          # The already-installed alpha.12 APK uses this certificate.
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: 2367aa6a945101b1844203fa9c03c5014ac9f703335c09399e5b4a58bb552840' "$root/corresponding-source/candidate-signature.txt"
+          python3 - "$apk" "$root" <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              root=Path(sys.argv[2])
+              for abi in ('arm64-v8a','armeabi-v7a','x86_64','x86'):
+                  for lib in ('libmp3lame.so','libbookfetch_lame_jni.so'):
+                      assert apk.getinfo(f'lib/{abi}/{lib}').file_size > 0
+              for name in ('COPYING','LICENSE','SOURCE.txt'):
+                  path='assets/licenses/lame/'+name
+                  assert apk.read(path)==(root/path).read_bytes()
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
+          sha256sum "$apk" | sed 's@  .*@  BookFetch-1.0.0-alpha.12.11.apk@' > "$root/corresponding-source/candidate-apk.sha256"
+      - name: Build independently linked replacement library and re-sign test APK
+        run: bash native/mp3/verify-replacement.sh "$RUNNER_TEMP/bookfetch-mp3"
       - name: Free disk space for Android instrumentation
         run: |
           set -euo pipefail
@@ -115,6 +156,8 @@ jobs:
           path: |
             ${{ runner.temp }}/bookfetch-emulator/instrumentation.txt
             ${{ runner.temp }}/bookfetch-emulator/instrumentation-summary.json
+            ${{ runner.temp }}/bookfetch-emulator/replacement-instrumentation.txt
+            ${{ runner.temp }}/bookfetch-emulator/replacement-instrumentation-summary.json
           if-no-files-found: ignore
       - name: Report failed unit tests
         if: failure()
@@ -150,5 +193,5 @@ jobs:
           name: LAME-3.100-corresponding-source
           path: ${{ runner.temp }}/bookfetch-mp3/corresponding-source/
           if-no-files-found: error
-      # Internal candidate only: do not distribute an APK containing LAME
-      # until the corresponding-source and replacement terms are finalized.
+      # Signed APK is built and checked internally only. No binary upload until
+      # the owner explicitly approves distribution terms and durable source hosting.
