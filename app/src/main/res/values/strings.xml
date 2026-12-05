@@ -207,7 +207,8 @@
     <string name="queue_deleting_record">Removing download…</string>
     <string name="audio_chapters_unknown">Chapters: —</string>
     <string name="audio_tags_skipped">Some chapters retain original audio tags: unsupported container or size limit.</string>
-    <string name="audio_tags_report">Original tags retained in %1$d of %2$d chapters.</string>
+    <string name="audio_tags_report">Metadata or artwork incomplete in %1$d of %2$d chapters.</string>
+    <string name="audio_tags_cover_skipped">Embedded cover skipped; textual tags retained</string>
     <string name="audio_tags_reason">%1$s: %2$d chapter(s), first: %3$d</string>
     <string name="audio_tags_id3_header">Unsupported ID3 header</string>
     <string name="audio_tags_metadata_limit">Metadata block exceeds supported size</string>

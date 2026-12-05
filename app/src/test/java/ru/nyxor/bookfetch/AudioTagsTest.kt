@@ -107,6 +107,37 @@ class AudioTagsTest {
         return output
     }
 
+    private fun jpeg(): ByteArray {
+        val image = java.awt.image.BufferedImage(32,32,java.awt.image.BufferedImage.TYPE_INT_RGB)
+        val out = java.io.ByteArrayOutputStream()
+        assertTrue(javax.imageio.ImageIO.write(image,"jpg",out))
+        return out.toByteArray()
+    }
+
+    private fun assertArtwork(file: File, expected: ByteArray) {
+        val info = JSONObject(command("ffprobe","-v","error","-show_streams","-of","json",file.absolutePath))
+        val streams = info.getJSONArray("streams")
+        val pictures = (0 until streams.length()).map { streams.getJSONObject(it) }.filter {
+            it.optJSONObject("disposition")?.optInt("attached_pic") == 1
+        }
+        assertEquals(1,pictures.size)
+        assertEquals("mjpeg",pictures.single().getString("codec_name"))
+        val extracted = File(temp.newFolder(),"cover.jpg")
+        command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:v:0","-c","copy",
+            "-frames:v","1",extracted.absolutePath)
+        assertArrayEquals(expected,extracted.readBytes())
+    }
+
+    @Test fun invalidArtworkDoesNotModifySource() {
+        val source = temp.newFile("01.mp3").apply { writeBytes(byteArrayOf(1,2,3,4)) }
+        val target = File(temp.newFolder(),"01.mp3")
+        var reason = ""
+        assertFalse(AudioTags.write(source,target,fields.copy(artwork=byteArrayOf(1,2,3,4)),
+            onUnsupported = { reason = it }) {})
+        assertEquals("cover_skipped",reason)
+        assertFalse(target.exists())
+    }
+
     /** Synthetic DASH media with the same relative addressing as the source
      * provider. No copyrighted audio or provider URLs in test fixtures. */
     @Test fun fragmentedDashRoundTrip() {
@@ -119,8 +150,10 @@ class AudioTagsTest {
             "sine=frequency=440:duration=1","-c:a","aac","-movflags","+dash+skip_trailer",
             "-frag_duration","200000",source.absolutePath)
         var reason = ""
-        val success = AudioTags.write(source,target,fields,onUnsupported = { reason = it }) {}
+        val artwork = jpeg()
+        val success = AudioTags.write(source,target,fields.copy(artwork=artwork),onUnsupported = { reason = it }) {}
         assertTrue("fragmented MP4: " + reason,success)
+        assertArtwork(target,artwork)
         val tags = JSONObject(command("ffprobe","-v","error","-show_entries","format_tags","-of","json",
             target.absolutePath)).getJSONObject("format").getJSONObject("tags")
         assertEquals("Глава",tags.getString("title"))
@@ -186,7 +219,12 @@ class AudioTagsTest {
             if (fastStart) args.addAll(listOf("-movflags","+faststart"))
             args.add(source.absolutePath)
             command(*args.toTypedArray())
-            assertTrue(extension,AudioTags.write(source,target,fields) {})
+            val artwork = jpeg()
+            assertTrue(extension,AudioTags.write(source,target,fields.copy(artwork=artwork)) {})
+            assertArtwork(target,artwork)
+            val retagged = File(temp.newFolder(),"02." + extension)
+            assertTrue(AudioTags.write(target,retagged,fields.copy(artwork=artwork)) {})
+            assertArtwork(retagged,artwork)
             val tags = command("ffprobe","-v","error","-show_entries","format_tags","-of","json",target.absolutePath)
             val actual = JSONObject(tags).getJSONObject("format").getJSONObject("tags")
             assertEquals("Глава",actual.getString("title"))

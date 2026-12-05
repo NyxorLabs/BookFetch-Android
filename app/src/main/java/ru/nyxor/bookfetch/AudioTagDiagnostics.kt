@@ -2,7 +2,7 @@ package ru.nyxor.bookfetch
 
 internal object AudioTagDiagnostics {
     private const val PREFIX = "audio_tags_skipped:"
-    private val known = setOf("structure","id3_header","metadata_limit","mp4_movie","mp4_meta","mp4_fragmented","mp4_top","chapter_limit","book_limit","validation","validation_protected")
+    private val known = setOf("structure","id3_header","metadata_limit","mp4_movie","mp4_meta","mp4_fragmented","mp4_top","chapter_limit","book_limit","validation","validation_protected","cover_skipped")
     data class Reason(val code: String, val count: Int, val first: Int)
     data class Report(val total: Int, val reasons: List<Reason>) {
         val skipped get() = reasons.sumOf { it.count }

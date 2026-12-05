@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.9.5 fragmented M4A duration compatibility
+## Status: 1.0.0-alpha.10 embedded audio artwork
+
+Embed the normalized source JPEG (up to 1 MiB) into MP3 APIC and M4A covr, including supported fragmented M4A. Keep the separate cover.jpg. Replace prior artwork with the source cover when available; otherwise preserve existing embedded artwork. If artwork insertion exceeds a limit or fails validation, retry textual tags without new artwork and show a per-chapter warning. No audio transcoding.
 
 For continuous zero-based indexed audio without an edit list, fill zero initialization movie, track and media duration fields using the complete sidx timeline. Existing nonzero durations and fragment bytes remain unchanged. Player compatibility requires device verification.
 

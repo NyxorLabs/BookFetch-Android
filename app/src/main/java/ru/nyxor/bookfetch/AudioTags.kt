@@ -11,6 +11,7 @@ import org.json.JSONObject
  * Unsupported container variants are left intact by the caller. */
 internal object AudioTags {
     private const val MAX_TAG = 4 * 1024 * 1024
+    const val MAX_ARTWORK = 1024 * 1024
     private val latin = Charsets.ISO_8859_1
     private class Unsupported(val reason: String = "structure") : Exception()
     private fun valid(value: Boolean, reason: String = "structure") { if (!value) throw Unsupported(reason) }
@@ -36,7 +37,7 @@ internal object AudioTags {
         .trim().take(max).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
     internal data class Fields(val title: String, val album: String, val artist: String, val narrator: String,
         val series: String, val seriesIndex: String, val date: String, val description: String,
-        val source: String, val track: Int, val count: Int) {
+        val source: String, val track: Int, val count: Int, val artwork: ByteArray? = null) {
         val comment: String get() = listOf(
             narrator.takeIf { it.isNotBlank() }?.let { "Narrator: $it" },
             series.takeIf { it.isNotBlank() }?.let { "Series: $it" },
@@ -53,12 +54,17 @@ internal object AudioTags {
             tag("description"), tag("source"), track, count)
     }
 
+    fun supportsArtwork(jpeg: ByteArray): Boolean = jpeg.size in 4..MAX_ARTWORK &&
+        jpeg[0] == 0xff.toByte() && jpeg[1] == 0xd8.toByte() &&
+        jpeg[jpeg.lastIndex-1] == 0xff.toByte() && jpeg.last() == 0xd9.toByte()
+
     /** Return false only for unsupported layouts; I/O and cancellation propagate. */
     fun write(source: File, target: File, fields: Fields, onUnsupported: (String) -> Unit = {}, check: () -> Unit): Boolean {
         require(source.canonicalFile != target.canonicalFile && !target.exists())
         var success = false
         try {
             check()
+            fields.artwork?.let { valid(supportsArtwork(it), "cover_skipped") }
             RandomAccessFile(source, "r").use { input ->
                 target.outputStream().use { out ->
                     when (source.extension.lowercase(java.util.Locale.ROOT)) {
@@ -149,6 +155,13 @@ internal object AudioTags {
             frames.add(frame("TXXX", bytes(byteArrayOf(1), "DATE".toByteArray(Charsets.UTF_16),
                 byteArrayOf(0,0), f.date.toByteArray(Charsets.UTF_16))))
         }
+        // Source JPEG becomes a single front-cover APIC. Without source artwork
+        // retain all existing picture frames unchanged.
+        f.artwork?.let { jpeg ->
+            replaced.add("APIC")
+            frames.add(frame("APIC", bytes(byteArrayOf(0), "image/jpeg".toByteArray(latin),
+                byteArrayOf(0,3,0), jpeg)))
+        }
         val payload = bytes(*((frames + old.filter { it.first !in replaced }.map { it.second }).toTypedArray()))
         valid(payload.size in 1..MAX_TAG, "metadata_limit")
         out.write(bytes("ID3".toByteArray(latin), byteArrayOf(version.toByte(),0,0), sync(payload.size), payload))
@@ -207,6 +220,7 @@ internal object AudioTags {
             "©gen" to "Audiobook", "©cmt" to f.comment, "desc" to f.description)
         val new = values.filterValues { it.isNotBlank() }.mapValues { (k,v) -> textAtom(k,v) }.toMutableMap()
         new["trkn"] = atom("trkn", atom("data", int(0), int(0), short(0), short(f.track), short(f.count), short(0)))
+        f.artwork?.let { jpeg -> new["covr"] = atom("covr", atom("data", int(13), int(0), jpeg)) }
         val updatedIlst = atom("ilst", bytes(*(ilst.filter { it.kind !in new.keys }.map { it.raw } +
             new.values).toTypedArray()))
         val handler = atom("hdlr", int(0), int(0), "mdir".toByteArray(latin), "appl".toByteArray(latin),

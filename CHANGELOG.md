@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.9.5 (development; fragmented audio duration compatibility)
+## 1.0.0-alpha.10 (development; embedded audiobook covers)
+- Embed the already normalized source JPEG as MP3 APIC / MP4 covr for every supported chapter, including indexed fragmented M4A. Keep cover.jpg and existing artwork when no source JPEG is available; replace existing pictures when embedding the source front cover.
+- If artwork cannot be embedded within existing limits or fails audio validation, retry text-only tags and report incomplete artwork; retain original audio fallback. No new network source, no transcoding or signing changes.
+- Extend host tests to extract and compare actual JPEG artwork, reject invalid images, check duplicate-free retagging and retain audio hash and fragmented duration checks.
+
+## 1.0.0-alpha.9.5 (CI passed; fragmented audio duration compatibility)
 - Fill missing mvhd/tkhd/mdhd durations from a validated continuous zero-based sidx timeline, respecting each timescale and header version. Preserve existing nonzero fields, edit-list layouts and the exact fragment suffix. This targets players reporting only first-fragment duration and exaggerated bitrate.
 - Extend fragmented audio test to check initialization movie duration in addition to tags and audio integrity. AIMP acceptance pending.
 

@@ -311,6 +311,9 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val tags = AudioMetadata.write(root,uid,File(cache.partialFile(job.id).parentFile,"metadata.json"))
                 ctx.ensureActive()
                 val tagData = JSONObject(tags.readText())
+                // The only new artwork is the already normalized provider cover.
+                val artwork = cover?.takeIf { it.length() in 4..AudioTags.MAX_ARTWORK.toLong() }
+                    ?.readBytes()?.takeIf(AudioTags::supportsArtwork)
                 val taggedDir = File(cache.partialFile(job.id).parentFile,"tagged")
                 if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
                 try {
@@ -322,29 +325,48 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size,
                             chaptersTotal = chapters.size, currentChapter = i+1))
                         val fields = AudioTags.fields(tagData,chapters[i].title,i+1,chapters.size)
-                        var reason = "structure"
-                        val written = try { AudioTags.write(source,target,fields, onUnsupported = { reason = it }) { ctx.ensureActive() } }
-                        catch (e: CancellationException) { throw e }
-                        catch (_: IOException) { throw EpubFailure("audio_metadata") }
-                        val next = outputBytes - source.length() + target.length()
-                        val usable = when {
-                            !written -> false
-                            target.length() !in 1..AudioExport.MAX_CHAPTER_BYTES -> { reason = "chapter_limit"; false }
-                            next > AudioExport.MAX_SOURCE_BYTES -> { reason = "book_limit"; false }
-                            else -> try {
-                                validateAudio(target,source.extension) { ctx.ensureActive() }
-                                true
-                            } catch (e: CancellationException) { throw e }
-                            catch (e: EpubFailure) { reason = if (e.code == "protected") "validation_protected" else "validation"; false }
+                        fun record(reason: String) {
+                            val old = skipped[reason]
+                            skipped[reason] = ((old?.first ?: 0) + 1) to (old?.second ?: i+1)
+                            Log.w("BookFetchAudio", "Tagging warning chapter " + (i+1) + "/" + chapters.size + " (" + source.extension + "): " + reason)
                         }
-                        if (usable) {
-                            outputBytes = next
+                        fun attempt(jpeg: ByteArray?): String? {
+                            var reason = "structure"
+                            val written = try {
+                                AudioTags.write(source,target,fields.copy(artwork = jpeg),
+                                    onUnsupported = { reason = it }) { ctx.ensureActive() }
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: IOException) { throw EpubFailure("audio_metadata") }
+                            val next = outputBytes - source.length() + target.length()
+                            return when {
+                                !written -> reason
+                                target.length() !in 1..AudioExport.MAX_CHAPTER_BYTES -> "chapter_limit"
+                                next > AudioExport.MAX_SOURCE_BYTES -> "book_limit"
+                                else -> try {
+                                    validateAudio(target,source.extension) { ctx.ensureActive() }
+                                    null
+                                } catch (e: CancellationException) { throw e }
+                                catch (e: EpubFailure) {
+                                    if (e.code == "protected") "validation_protected" else "validation"
+                                }
+                            }
+                        }
+                        var failure = attempt(artwork)
+                        var coverSkipped = cover != null && artwork == null
+                        if (failure != null && artwork != null) {
+                            // If cover insertion fails, keep the textual tags and
+                            // duration repair whenever the coverless output validates.
+                            if (target.exists() && !target.delete()) throw EpubFailure("audio_metadata")
+                            failure = attempt(null)
+                            coverSkipped = true
+                        }
+                        if (failure == null) {
+                            if (coverSkipped) record("cover_skipped")
+                            outputBytes = outputBytes - source.length() + target.length()
                             target
                         } else {
                             target.delete()
-                            val old = skipped[reason]
-                            skipped[reason] = (old?.first ?: 0) + 1 to (old?.second ?: i+1)
-                            Log.w("BookFetchAudio", "Tagging skipped chapter " + (i+1) + "/" + chapters.size + " (" + source.extension + "): " + reason)
+                            record(failure)
                             source
                         }
                     }
