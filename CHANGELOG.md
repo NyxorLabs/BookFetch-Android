@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11.8 (development; AIMP tag interoperability)
+## 1.0.0-alpha.11.9 (development; AIMP mdat compatibility)
+- Normalize ordinary M4A extended-size mdat headers whenever their reduced size fits unsigned 32 bits. Use an eight-byte free box followed by the regular mdat header, preserving the original extent and every sample offset. Keep larger and fragmented media boxes unchanged. Device A/B tests showed standard headers readable and extended headers unreadable by AIMP with either major brand.
+- Add synthetic header/offset/idempotence tests and real AAC/FFprobe tests for the normalized header, readable text and artwork, and decoded audio integrity. No changes to merging, quality or signing. Full-size device acceptance pending.
+
+## 1.0.0-alpha.11.8 (CI passed; removal of service metadata alone insufficient for AIMP)
 - Remove a strictly recognized Android muxer service-only movie metadata block (com.android.version and com.video.file.type), including its already normalized variant. Keep unknown keys and standard book tags. Test both header layouts, unknown-key preservation, media offsets and idempotence. AIMP acceptance pending; no user audio included in repository.
 
 ## 1.0.0-alpha.11.7 (CI passed; AIMP still does not display text tags)

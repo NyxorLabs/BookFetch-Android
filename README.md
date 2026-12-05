@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.8 single book metadata layout
+## Status: 1.0.0-alpha.11.9 AIMP-compatible mdat header
+
+A device A/B test isolated the extended-size mdat header as a cause of missing text tags in AIMP, independently of the MP4 major brand. For ordinary M4A, replace eligible 16-byte mdat headers with an 8-byte free box and an 8-byte standard mdat header. Preserve payload offsets, sample tables, audio bytes and the original brand. Larger media boxes that cannot use a 32-bit size retain their extended header; fragmented M4A remains unchanged. Full merged-file acceptance pending.
 
 Remove only a recognized movie-level Android muxer metadata block containing exactly com.android.version and com.video.file.type with validated value types. Preserve all other metadata and audio offsets. This tests the hypothesis that competing movie-level metadata prevents AIMP from reading standard book tags; AIMP acceptance pending.
 

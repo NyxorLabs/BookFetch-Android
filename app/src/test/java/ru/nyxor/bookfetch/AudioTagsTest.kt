@@ -105,6 +105,77 @@ class AudioTagsTest {
         assertFalse(target.exists())
     }
 
+    @Test fun extendedMdatBecomesFreeAndOrdinaryMdatAtSamePayloadOffset() {
+        val ftyp = atom("ftyp","mp42".toByteArray())
+        val payload = byteArrayOf(1,2,3,4,5)
+        val extended = ByteBuffer.allocate(16+payload.size).putInt(1)
+            .put("mdat".toByteArray()).putLong(16L+payload.size).put(payload).array()
+        val regular = atom("free",byteArrayOf())+atom("mdat",payload)
+        val moov = atom("moov",atom("mvhd",byteArrayOf(0))+
+            atom("trak",atom("stco",byteArrayOf(0,0,0,0))))
+        for (front in listOf(false,true)) {
+            val original = if(front) ftyp+moov+extended else ftyp+extended+moov
+            val offset = ftyp.size+if(front) moov.size else 0
+            val source = File(temp.newFolder(),"01.m4a").apply { writeBytes(original) }
+            val target = File(temp.newFolder(),"01.m4a")
+            assertTrue(AudioTags.write(source,target,fields) {})
+            val raw = target.readBytes()
+            assertArrayEquals(original,source.readBytes())
+            assertArrayEquals(regular,raw.copyOfRange(offset,offset+extended.size))
+            assertArrayEquals(payload,raw.copyOfRange(offset+16,offset+extended.size))
+            assertTrue(String(raw,Charsets.UTF_8).contains("Глава"))
+            val again = File(temp.newFolder(),"01.m4a")
+            assertTrue(AudioTags.write(target,again,fields) {})
+            assertArrayEquals(raw,again.readBytes())
+        }
+    }
+
+    @Test fun realExtendedMdatRetaggingKeepsAudioAndArtwork() {
+        org.junit.Assume.assumeTrue(runCatching {
+            command("ffmpeg","-version"); command("ffprobe","-version"); true
+        }.getOrDefault(false))
+        val original = File(temp.newFolder(),"01.m4a")
+        command("ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=440:duration=1",
+            "-c:a","aac",original.absolutePath)
+        val raw = original.readBytes()
+        // FFmpeg normally writes a minimal free box just before mdat.
+        // Recreate MediaMuxer-style extended mdat with identical extent.
+        var pos = 0
+        var prev = -1
+        var found = false
+        while(pos+8 <= raw.size) {
+            val n = ByteBuffer.wrap(raw,pos,4).int
+            require(n >= 8 && n <= raw.size-pos)
+            val kind = String(raw,pos+4,4,Charsets.ISO_8859_1)
+            if(kind == "mdat") {
+                require(prev == pos-8 && String(raw,prev+4,4,Charsets.ISO_8859_1) == "free")
+                ByteBuffer.wrap(raw,prev,16).putInt(1).put("mdat".toByteArray()).putLong(n+8L)
+                found = true
+                break
+            }
+            prev=pos
+            pos+=n
+        }
+        assertTrue("fixture has mdat",found)
+        val source = File(temp.newFolder(),"01.m4a").apply { writeBytes(raw) }
+        val target = File(temp.newFolder(),"01.m4a")
+        val artwork = jpeg()
+        assertTrue(AudioTags.write(source,target,fields.copy(artwork=artwork)) {})
+        val result = target.readBytes()
+        assertEquals(8,ByteBuffer.wrap(result,prev,4).int)
+        assertEquals("free",String(result,prev+4,4,Charsets.ISO_8859_1))
+        assertEquals("mdat",String(result,pos+4,4,Charsets.ISO_8859_1))
+        val mediaEnd = pos+ByteBuffer.wrap(result,pos,4).int
+        assertArrayEquals(raw.copyOfRange(pos+8,mediaEnd),result.copyOfRange(pos+8,mediaEnd))
+        val actual = JSONObject(command("ffprobe","-v","error","-show_entries","format_tags",
+            "-of","json",target.absolutePath)).getJSONObject("format").getJSONObject("tags")
+        assertEquals(fields.title,actual.getString("title"))
+        assertEquals(fields.artist,actual.getString("artist"))
+        assertArtwork(target,artwork)
+        fun hash(file:File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0","-f","hash","-hash","sha256","-")
+        assertEquals(hash(original),hash(target))
+    }
+
     @Test fun finalSizeZeroMdatGetsExplicitLengthWithoutMovingAudio() {
         val ftyp = atom("ftyp","M4A ".toByteArray())
         val moov = atom("moov",atom("mvhd",byteArrayOf(0)) + atom("trak",atom("stco",byteArrayOf(0,0,0,0))))

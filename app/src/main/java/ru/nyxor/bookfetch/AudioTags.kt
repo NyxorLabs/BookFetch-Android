@@ -516,6 +516,14 @@ internal object AudioTags {
             if (entry.toEof) {
                 out.write(bytes(int(entry.size.toInt()), "mdat".toByteArray(latin)))
                 copy(input,out,entry.start + 8,entry.size - 8,check)
+            } else if (entry.kind == "mdat" && entry.header == 16 &&
+                entry.size - 8 <= 0xffffffffL) {
+                // AIMP may fail to scan metadata after an extended-size mdat.
+                // Keep the 16-byte header extent: 8-byte free + 8-byte mdat.
+                // The payload starts at exactly the same absolute offset.
+                out.write(bytes(int(8),"free".toByteArray(latin),
+                    int((entry.size-8).toInt()),"mdat".toByteArray(latin)))
+                copy(input,out,entry.start+16,entry.size-16,check)
             } else if (entry != moov) copy(input,out,entry.start,entry.size,check)
             else if (entry != top.last()) {
                 // Retain the exact old extent even for extended-size movies.
