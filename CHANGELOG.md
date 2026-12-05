@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-alpha.13.1.1
+- Toggle series selection by tapping the entire enabled row, including title and checkbox, with a single accessible action. Close the dialog after successful batch enqueue; display the result on its search card with a Downloads shortcut. Keep failed items selected when enqueue partially fails. No downloader or signing changes.
+
 ## 1.0.0-alpha.13.1 (SERIES-001)
 - Discover ordered series parts using bounded authenticated metadata requests with fixed origin/path and no redirects. Show counts and positions, support explicit selection and batch enqueue of ordinary text/audio books through existing authorized handlers. Mark unsupported serial/comic items; no serial EPUB merging yet.
 - Add source quality/profile selection for selected audiobooks, deduplication, pagination safety tests and Russian/English strings. Preserve existing job settings, database and signing.

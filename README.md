@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.13.1 series discovery and selected book downloads
+## Status: 1.0.0-alpha.13.1.1 series selection usability
+
+Make the entire enabled series item row toggle its checkbox with a single accessible checkbox action and a minimum 48 dp touch target. Close the series dialog after the batch is queued without insertion errors; show the result and a Downloads shortcut on the original search card. For partial failure, keep the dialog open with only failed items selected for retry. Already queued and unsupported items remain disabled. No changes to provider access, download processing, database or signing.
+
+### Previous milestone: 1.0.0-alpha.13.1 series discovery and selected book downloads
 
 SERIES-001: authenticated, read-only series parts lookup using the same fixed provider endpoint as the server. Bounded pagination, same-origin and same-path validation, stable deduplication and provider order. Open a series from search, select supported unqueued books, and explicitly confirm export for each selected item. Existing per-book download handlers check access independently; audiobook selections share the chosen source quality and processing profile. Unsupported serial/comic items remain visible but disabled. No serial export yet. No Room schema or signing changes. Synthetic parsing and pagination guard tests added; live series acceptance pending.
 

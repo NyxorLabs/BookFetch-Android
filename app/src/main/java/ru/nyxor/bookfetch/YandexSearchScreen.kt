@@ -3,6 +3,8 @@ package ru.nyxor.bookfetch
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -45,6 +47,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var seriesSelected by remember { mutableStateOf(setOf<String>()) }
     var batchBusy by remember { mutableStateOf(false) }
     var batchResult by remember { mutableStateOf<Pair<Int,Int>?>(null) }
+    val seriesResults = remember { mutableStateMapOf<String,Pair<Int,Int>>() }
     val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
@@ -89,9 +92,11 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
 
     fun enqueueSeries(items: List<BookReference>, profile: AudioSelection, quality: AudioQuality) {
         if (batchBusy || items.isEmpty()) return
+        val seriesId=seriesBook?.id ?: return
         batchBusy=true
+        batchResult=null
         var added=0
-        var failed=0
+        val failedIds=mutableSetOf<String>()
         scope.launch {
             try {
                 for (book in items) {
@@ -102,13 +107,18 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 audioContainer=profile.mode.container.takeIf { audio },
                                 audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes })) added++
                     } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { failed++ }
+                    catch (_: Exception) { failedIds.add(book.id) }
                 }
+                val result=added to failedIds.size
+                seriesResults[seriesId]=result
+                batchResult=result
+                // Keep only failed items selected for a retry; duplicates
+                // already belong to the queue and need no further action.
+                seriesSelected=failedIds.toSet()
+                if (failedIds.isEmpty()) seriesBook=null
             } finally {
                 if (added>0) DownloadForegroundService.requestStart(context,queue)
-                batchResult=added to failed
                 batchBusy=false
-                seriesSelected=emptySet()
             }
         }
     }
@@ -163,9 +173,14 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                         }
                         contents.books.forEach { book ->
                             val eligible=book in available && !batchBusy
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                Checkbox(checked=book.id in seriesSelected && book in available,enabled=eligible,
-                                    onCheckedChange={ checked -> seriesSelected=if(checked) seriesSelected+book.id else seriesSelected-book.id })
+                            val checked=book.id in seriesSelected && book in available
+                            Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+                                .toggleable(value=checked,enabled=eligible,role=Role.Checkbox,
+                                    onValueChange={ selected -> seriesSelected=if(selected) seriesSelected+book.id else seriesSelected-book.id })
+                                .padding(vertical=4.dp),
+                                verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                Checkbox(checked=checked,enabled=eligible,onCheckedChange=null)
+                                Spacer(Modifier.width(8.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(listOfNotNull(book.position,book.title).joinToString(". "))
                                     Text(stringResource(when(book.kind) {
@@ -256,6 +271,14 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                         book.itemCount?.let { Text(stringResource(R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
                         if (book.kind == "Series") {
                             Button(enabled=!batchBusy,onClick={openSeries(book)}) { Text(stringResource(R.string.series_open)) }
+                            seriesResults[book.id]?.let { result ->
+                                Text(stringResource(R.string.series_result,result.first,result.second),
+                                    style=MaterialTheme.typography.bodySmall,
+                                    color=if(result.second>0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                if(result.first>0 || result.second==0) TextButton(onClick=onOpenDownloads) {
+                                    Text(stringResource(R.string.queue_open))
+                                }
+                            }
                         }
                         if (book.kind in setOf("TextBook", "AudioBook")) {
                             val queued = byBook[book.providerId to book.id]
