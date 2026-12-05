@@ -2,9 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.16.2 smoother MP3 ETA with second precision
+## Status: 1.0.0-alpha.12.16.3 live MP3 ETA countdown
 
-Always show the ETA row, including a calculating state while the cache baseline or initial speed is unknown. Use cumulative newly processed work (excluding restored chapters), refresh predictions at five-second intervals, damp corrections and retain HH:MM:SS precision without coarse rounding. Retain the last estimate across brief chapter boundaries; clear stale estimates after 20 seconds without measurable progress instead of counting down to a false zero. Initial estimates may appear after five seconds with sufficient new progress. ETA remains chapter-weighted and excludes subsequent metadata and save work. Unit tests cover initial estimate, smoothing, throttling, chapter boundaries, stall and resumed cache. No changes to conversion, cache, database, signing or background scheduling.
+Always show the ETA row, including a calculating state while the cache baseline or initial speed is unknown. Use cumulative newly processed work (excluding restored chapters), refresh predictions at five-second intervals, damp corrections and retain HH:MM:SS precision without coarse rounding. Between recalculations, decrement the displayed ETA every second using monotonic elapsed time. If the estimate expires before actual completion, show calculating instead of a false zero. Retain the last estimate across brief chapter boundaries; clear stale estimates after 20 seconds without measurable progress instead of counting down to a false zero. Initial estimates may appear after five seconds with sufficient new progress. ETA remains chapter-weighted and excludes subsequent metadata and save work. Unit tests cover initial estimate, smoothing, throttling, chapter boundaries, stall and resumed cache. No changes to conversion, cache, database, signing or background scheduling.
 
 ### Previous milestone: 1.0.0-alpha.12.16 resumable MP3 processing
 

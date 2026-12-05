@@ -68,7 +68,16 @@ internal class TranscodeEtaEstimator {
     private var lastProgressAt = 0L
     private var lastEstimateAt: Long? = null
     private var estimateMs: Double? = null
-    private var displayedMs: Long? = null
+    private var lastCalculationAt: Long? = null
+
+    /** Animate the last forecast using monotonic elapsed time, not a second
+     * independent speed estimate. Never display zero before actual completion. */
+    private fun countdown(nowMs: Long): Long? {
+        val anchor = lastEstimateAt ?: return null
+        val estimate = estimateMs ?: return null
+        val remaining = estimate-(nowMs-anchor).coerceAtLeast(0L)
+        return remaining.takeIf { it >= 1000.0 }?.toLong()
+    }
 
     fun update(job: DownloadJobEntity, nowMs: Long): Long? {
         val elapsed = DownloadPresentation.transcodeElapsedMs(job,nowMs) ?: return null
@@ -83,14 +92,17 @@ internal class TranscodeEtaEstimator {
         }
         // Never keep counting down a stale prediction while no work advances.
         if (nowMs-lastProgressAt >= 20_000L) {
-            displayedMs = null
             estimateMs = null
             lastEstimateAt = null
+            lastCalculationAt = null
             return null
         }
         val previousAt = lastEstimateAt
-        if (previousAt != null && nowMs-previousAt < 5_000L) return displayedMs
-        val raw = DownloadPresentation.transcodeEtaMs(job,elapsed) ?: return displayedMs
+        val calculatedAt = lastCalculationAt
+        if (elapsed < 5_000L || (calculatedAt != null && nowMs-calculatedAt < 5_000L))
+            return countdown(nowMs)
+        lastCalculationAt = nowMs
+        val raw = DownloadPresentation.transcodeEtaMs(job,elapsed) ?: return countdown(nowMs)
         val previous = estimateMs
         val next = if (previous == null || previousAt == null) raw.toDouble() else {
             // Advance the previous estimate by elapsed time, then gently
@@ -101,7 +113,6 @@ internal class TranscodeEtaEstimator {
         }
         estimateMs = next.coerceAtLeast(1_000.0)
         lastEstimateAt = nowMs
-        displayedMs = requireNotNull(estimateMs).toLong()
-        return displayedMs
+        return countdown(nowMs)
     }
 }

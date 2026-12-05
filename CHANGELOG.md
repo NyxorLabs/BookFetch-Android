@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-alpha.12.16.3
+- Decrement the displayed MP3 ETA every second using monotonic elapsed time while keeping speed recalculation and smoothing at five-second intervals. Preserve second precision and stale-progress handling; never show a false zero before completion. Extend deterministic countdown tests. No changes to conversion, cache, database, background scheduling or signing.
+
 ## 1.0.0-alpha.12.16.2
 - Remove coarse ETA rounding; retain second precision, smoothing and five-second recalculation. Add regression assertion. No processing or signing changes.
 
