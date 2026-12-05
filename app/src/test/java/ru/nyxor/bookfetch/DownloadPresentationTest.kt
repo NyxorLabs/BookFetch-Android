@@ -46,6 +46,26 @@ class DownloadPresentationTest {
         assertEquals(1000L,Mp3Progress(1,null,123).unitsDone)
     }
 
+    @Test fun packetTimelineUsesActualPacketsAndRejectsBrokenTimestamps() {
+        val timeline=Mp3PacketTimeline()
+        for (i in 0..399) assertTrue(timeline.add(200_000L+i*25_000L))
+        assertEquals(10_000_000L,timeline.durationUs())
+        assertEquals(500,mp3ChapterPermille(5_000_000L,requireNotNull(timeline.durationUs())))
+        val single=Mp3PacketTimeline()
+        assertTrue(single.add(0))
+        assertNull(single.durationUs())
+        assertFalse(single.add(0))
+        assertNull(single.durationUs())
+        val gap=Mp3PacketTimeline()
+        assertTrue(gap.add(0))
+        assertFalse(gap.add(2_000_000L))
+        assertNull(gap.durationUs())
+        val backwards=Mp3PacketTimeline()
+        assertTrue(backwards.add(30_000L))
+        assertFalse(backwards.add(20_000L))
+        assertNull(backwards.durationUs())
+    }
+
     @Test fun coverUsesOnlySourceAllowlist() {
         val url = "https://api.bookmate.yandex.net/assets/abc/cover.jpg"
         assertEquals(url,DownloadPresentation.cover("yandex",url))

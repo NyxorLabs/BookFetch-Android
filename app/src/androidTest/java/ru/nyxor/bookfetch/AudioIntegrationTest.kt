@@ -82,6 +82,17 @@ class AudioIntegrationTest {
             assertTrue(detailed.any { (it.permille ?: 0) in 1..999 && it.decodedMs > 0 })
             assertTrue(detailed.zipWithNext().all { (a,b)->b.unitsDone>=a.unitsDone && b.decodedMs>=a.decodedMs })
             media(longMp3,44100,2,89000L..92000L)
+            val fragmented=fixture(dir,"fragmented.m4a")
+            val fragmentedMp3=File(dir,"fragmented.mp3")
+            val fragmentedProgress=mutableListOf<Mp3Progress>()
+            withContext(Dispatchers.IO) {
+                Mp3Transcoder.convert(listOf(fragmented),fragmentedMp3,Mp3Encoding.VBR4,
+                    8L*1024*1024,{fragmentedProgress.add(it)},{})
+            }
+            media(fragmentedMp3,44100,2,19000L..21000L)
+            assertEquals(1000L,fragmentedProgress.last().unitsDone)
+            assertTrue(fragmentedProgress.any { (it.permille ?: 0) in 1..900 && it.decodedMs > 0 })
+            assertTrue(fragmentedProgress.zipWithNext().all { (a,b)->b.unitsDone>=a.unitsDone })
             assertEquals(0L,progress.first())
             assertEquals(1000L,progress.last())
             assertTrue(progress.zipWithNext().all { (a,b)->b>=a })

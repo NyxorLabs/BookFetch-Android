@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.15 MP3 processing progress and diagnosis
+## Status: 1.0.0-alpha.12.15.1 MP3 packet timeline progress
+
+AUDIO-001 follow-up: a physical-device report showed the first chapter reaching 99% rapidly. The previous denominator was MediaFormat's declared duration, which can be incomplete for fragmented input. Measure the actual packet timeline before decoding using a separate cancellable extractor, and display indeterminate chapter progress if the timeline cannot be trusted. Log declared and measured duration and both codec EOS events. Never mark the last chapter complete until the output is finalized. Add a synthetic fragmented AAC conversion case and timestamp validation tests. The exact cause on the reported source remains unconfirmed; no background scheduling, signing or resume-cache changes.
+
+### Previous milestone: 1.0.0-alpha.12.15 MP3 processing progress and diagnosis
 
 AUDIO-001: MP3 progress includes the active chapter, separate chapter and overall chapter-weighted progress, decoded audio time, elapsed time and a rough ETA when enough progress is known. Missing track duration no longer suppresses heartbeat callbacks: the chapter remains indeterminate and decoded audio time is reported. Diagnostic logs under BookFetchAudio describe decoder metadata, work, finalization and errors without book names or URLs. A nullable Room 9-to-10 migration preserves existing jobs and settings. Existing Android instrumentation includes an additional 90-second synthetic VBR conversion with intermediate-progress assertions. No network, background scheduling or signing changes. Physical-device screen-off and long-book acceptance are pending; the actual cause of the reported 7% stall is not yet proven.
 

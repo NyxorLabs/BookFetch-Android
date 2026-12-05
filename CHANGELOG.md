@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.12.15.1 (AUDIO-001 follow-up)
+- Derive chapter duration for MP3 progress from a bounded, cancellable scan of actual audio packet timestamps instead of trusting the container's declared duration. Reject missing, non-increasing or discontinuous timelines and report indeterminate progress rather than a misleading 99%.
+- Log declared and measured duration and input/output EOS; retain output-finalization and protection checks. Add packet timeline unit checks and a synthetic fragmented AAC-to-MP3 instrumentation case to the existing test suite. No queue, signing or resume-cache changes.
+
 ## 1.0.0-alpha.12.15 (AUDIO-001)
 - Report the active MP3 chapter, chapter percent when duration is known, overall chapter-weighted percent, decoded audio time, elapsed time and approximate ETA. Report progress heartbeats even without duration; add safe diagnostic logs and retain the existing decoder stall check.
 - Preserve queued jobs using a nullable Room 9-to-10 migration; clear progress on stage changes and recovery. Update notification text with chapter and overall percent. Add unit checks and a longer synthetic VBR instrumentation case to the existing test suite. No background scheduling, signing or profile changes.

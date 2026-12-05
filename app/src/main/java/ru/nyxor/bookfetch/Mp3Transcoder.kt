@@ -19,6 +19,27 @@ internal data class Mp3Progress(val chapterIndex: Int, val permille: Int?, val d
 internal fun mp3ChapterPermille(decodedUs: Long, durationUs: Long): Int? =
     if (durationUs <= 0) null else (decodedUs.coerceAtLeast(0).toDouble() / durationUs * 1000).toInt().coerceIn(0,999)
 
+/** Estimate the audio timeline from actual consecutive packet timestamps.
+ * Ignore unreliable timelines rather than displaying a misleading percent. */
+internal class Mp3PacketTimeline {
+    private var first = -1L
+    private var last = -1L
+    private var delta = 0L
+    private var valid = true
+    fun add(timeUs: Long): Boolean {
+        if (!valid || timeUs < 0 || (last >= 0 && (timeUs <= last || timeUs-last > 1_000_000L))) {
+            valid = false
+            return false
+        }
+        if (first < 0) first = timeUs else delta = timeUs-last
+        last = timeUs
+        return true
+    }
+    fun durationUs(): Long? =
+        if (valid && first >= 0 && delta > 0 && last-first <= Long.MAX_VALUE-delta)
+            last-first+delta else null
+}
+
 /** Decode only already authorized, unencrypted local audio. Encode a continuous
  * PCM stream without writing an intermediate WAV or modifying cached chapters. */
 internal object Mp3Transcoder {
@@ -85,6 +106,30 @@ internal object Mp3Transcoder {
         }
     }
 
+    /** Walk packet timestamps without decoding or buffering the entire source.
+     * Use a separate extractor so the actual decode always begins at the start. */
+    private fun packetDurationUs(source: File, check: () -> Unit): Long? {
+        val scan = MediaExtractor()
+        try {
+            check()
+            scan.setDataSource(source.absolutePath)
+            if (scan.drmInitData != null) throw EpubFailure("protected")
+            require(scan.trackCount == 1)
+            if (scan.getCasInfo(0) != null) throw EpubFailure("protected")
+            scan.selectTrack(0)
+            val timeline = Mp3PacketTimeline()
+            var packets = 0
+            while (scan.sampleTrackIndex >= 0) {
+                check()
+                if (scan.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0)
+                    throw EpubFailure("protected")
+                if (++packets > 10_000_000 || !timeline.add(scan.sampleTime)) return null
+                if (!scan.advance()) break
+            }
+            return timeline.durationUs()
+        } finally { scan.release() }
+    }
+
     private suspend fun decode(source: File, check: () -> Unit, report: suspend (Int?,Long) -> Unit,
         consume: (Pcm,ShortArray,Int) -> Unit): Long {
         val extractor = MediaExtractor()
@@ -97,8 +142,13 @@ internal object Mp3Transcoder {
             val input = extractor.getTrackFormat(0)
             val mime = requireNotNull(input.getString(MediaFormat.KEY_MIME))
             require(mime in setOf("audio/mp4a-latm","audio/mpeg","audio/alac"))
-            val duration = runCatching { input.getLong(MediaFormat.KEY_DURATION) }.getOrDefault(0L)
-            Log.i("BookFetchAudio", "MP3 decoder input: mime=$mime durationUs=$duration")
+            val declaredDuration = runCatching { input.getLong(MediaFormat.KEY_DURATION) }.getOrDefault(0L)
+            val measuredDuration = try { packetDurationUs(source,check) }
+                catch (e: CancellationException) { throw e }
+                catch (e: EpubFailure) { throw e }
+                catch (_: Exception) { check(); null }
+            val duration = measuredDuration ?: 0L
+            Log.i("BookFetchAudio", "MP3 decoder input: mime=$mime declaredUs=$declaredDuration packetTimelineUs=$measuredDuration")
             input.setInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT)
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
@@ -126,6 +176,7 @@ internal object Mp3Transcoder {
                         if (size < 0) {
                             decoder.queueInputBuffer(slot,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputEnded = true
+                            Log.i("BookFetchAudio", "MP3 input EOS queued; frames=$framesDecoded")
                         } else {
                             if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0)
                                 throw EpubFailure("protected")
@@ -165,6 +216,7 @@ internal object Mp3Transcoder {
                                 }
                             }
                             outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                            if (outputEnded) Log.i("BookFetchAudio", "MP3 output EOS; frames=$framesDecoded")
                         } finally { decoder.releaseOutputBuffer(slot,false) }
                         activity = true
                     }
