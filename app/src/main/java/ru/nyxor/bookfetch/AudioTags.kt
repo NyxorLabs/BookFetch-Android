@@ -373,19 +373,57 @@ internal object AudioTags {
 
     /** Android MediaMuxer can write a QuickTime-style moov/meta without the
      * ISO FullBox version/flags. Strict readers then misparse its hdlr size
-     * and fail to reach the later udta/meta/ilst book tags. Normalize only
-     * recognizable mdta keyed metadata; keep every child and value intact. */
+     * and fail to reach the later udta/meta/ilst book tags. Even a normalized
+     * competing movie-level meta can confuse some players. Remove only the
+     * exact Android muxer service-only pair; preserve other keyed metadata. */
     private fun normalizeMovieMeta(input: RandomAccessFile, child: Top): ByteArray? {
         if (child.size > MAX_TAG) return null
         val body = atoms(readBox(input,child)).single().body
-        if (body.size < 8 || uint(body,0) == 0L) return null
-        if (String(body,4,4,latin) != "hdlr") return null
-        val parts = try { atoms(body) } catch (_: Unsupported) { return null }
+        if (body.size < 8) return null
+        val full = uint(body,0) == 0L
+        val contents = if (full) body.copyOfRange(4,body.size) else body
+        if (contents.size < 8 || String(contents,4,4,latin) != "hdlr") return null
+        val parts = try { atoms(contents) } catch (_: Unsupported) { return null }
         if (parts.map { it.kind } != listOf("hdlr","keys","ilst")) return null
         val handler = parts.first().body
         if (handler.size < 12 || String(handler,8,4,latin) != "mdta") return null
         if (parts[1].body.size < 8) return null
-        return atom("meta",int(0),body)
+        if (isAndroidServicePair(parts[1].body,parts[2].body)) return byteArrayOf()
+        return if (full) null else atom("meta",int(0),contents)
+    }
+
+    private fun isAndroidServicePair(keys: ByteArray, items: ByteArray): Boolean {
+        if (keys.size < 8 || uint(keys,0) != 0L || uint(keys,4) != 2L) return false
+        val names = mutableListOf<String>()
+        var pos = 8
+        repeat(2) {
+            if (keys.size-pos < 8) return false
+            val n = uint(keys,pos)
+            if (n < 8 || n > (keys.size-pos).toLong() ||
+                String(keys,pos+4,4,latin) != "mdta") return false
+            names.add(String(keys,pos+8,n.toInt()-8,latin))
+            pos += n.toInt()
+        }
+        if (pos != keys.size || names.toSet() != setOf("com.android.version","com.video.file.type")) return false
+        val values = try { atoms(items) } catch (_: Unsupported) { return false }
+        if (values.size != 2) return false
+        val seen = mutableSetOf<Long>()
+        for (item in values) {
+            val index = uint(item.raw,4)
+            if (index !in 1L..2L || !seen.add(index)) return false
+            val data = try { atoms(item.body).singleOrNull() } catch (_: Unsupported) { return false }
+            if (data?.kind != "data") return false
+            val value = data.body
+            if (value.size < 8 || uint(value,4) != 0L) return false
+            when (names[index.toInt()-1]) {
+                "com.android.version" -> if (uint(value,0) != 1L ||
+                    value.size !in 9..72 ||
+                    String(value,8,value.size-8,latin).any { it.code !in 32..126 }) return false
+                "com.video.file.type" -> if (uint(value,0) != 67L || value.size != 12) return false
+                else -> return false
+            }
+        }
+        return true
     }
 
     /** Parse only child headers of an ordinary movie. A long audiobook can

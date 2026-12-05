@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0-alpha.11.7 (development; merged M4A tag interoperability)
+## 1.0.0-alpha.11.8 (development; AIMP tag interoperability)
+- Remove a strictly recognized Android muxer service-only movie metadata block (com.android.version and com.video.file.type), including its already normalized variant. Keep unknown keys and standard book tags. Test both header layouts, unknown-key preservation, media offsets and idempotence. AIMP acceptance pending; no user audio included in repository.
+
+## 1.0.0-alpha.11.7 (CI passed; AIMP still does not display text tags)
 - Normalize recognizable Android-style direct movie mdta metadata without FullBox version/flags. Preserve original keyed metadata, technical track tables, audio bytes and embedded iTunes tags. Leave already normalized metadata unchanged. Add regression coverage for the exact layout and idempotent retagging.
 - Real affected output inspected locally: FFprobe saw all tags, Mutagen did not. Adding four zero bytes to the direct meta header restored Mutagen readability while preserving FFprobe tags and the exact pre-moov bytes. AIMP acceptance pending. No user audio in repository.
 

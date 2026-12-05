@@ -290,6 +290,41 @@ class AudioTagsTest {
         assertArrayEquals(raw,second.readBytes())
     }
 
+    @Test fun androidServiceOnlyPairIsRemovedButUnknownKeysArePreserved() {
+        val ftyp = atom("ftyp","M4A ".toByteArray())
+        val media = atom("mdat",byteArrayOf(1,2,3,4,5))
+        fun i(n:Int) = ByteBuffer.allocate(4).putInt(n).array()
+        val handler = atom("hdlr",i(0)+i(0)+"mdta".toByteArray()+ByteArray(13))
+        fun key(name:String): ByteArray = i(8+name.length)+"mdta".toByteArray()+name.toByteArray()
+        fun value(index:Int,type:Int,bytes:ByteArray): ByteArray {
+            val data = atom("data",i(type)+i(0)+bytes)
+            return i(8+data.size)+i(index)+data
+        }
+        val mvhd = atom("mvhd",byteArrayOf(0))
+        val track = atom("trak",atom("stco",byteArrayOf(0,0,0,0)))
+        for (full in listOf(false,true)) for (known in listOf(false,true)) {
+            val keys = atom("keys",i(0)+i(2)+key("com.android.version")+
+                key(if(known) "com.video.file.type" else "com.example.other"))
+            val items = atom("ilst",value(1,1,"16".toByteArray())+value(2,67,i(0)))
+            val body = handler+keys+items
+            val direct = atom("meta",(if(full) i(0) else byteArrayOf())+body)
+            val source = File(temp.newFolder(),"01.m4a").apply {
+                writeBytes(ftyp+media+atom("moov",mvhd+direct+track))
+            }
+            val target = File(temp.newFolder(),"01.m4a")
+            assertTrue(AudioTags.write(source,target,fields) {})
+            val raw = target.readBytes()
+            assertArrayEquals(ftyp+media,raw.copyOfRange(0,ftyp.size+media.size))
+            val pos = ftyp.size+media.size+8+mvhd.size
+            val retained = if(known) byteArrayOf() else atom("meta",i(0)+body)
+            assertArrayEquals(retained+track,raw.copyOfRange(pos,pos+retained.size+track.size))
+            assertTrue(String(raw,Charsets.UTF_8).contains("Глава"))
+            val again = File(temp.newFolder(),"01.m4a")
+            assertTrue(AudioTags.write(target,again,fields) {})
+            assertArrayEquals(raw,again.readBytes())
+        }
+    }
+
     @Test fun largePlayableM4aHasReadableTextAndArtwork() {
         org.junit.Assume.assumeTrue(runCatching {
             command("ffmpeg","-version"); command("ffprobe","-version"); true

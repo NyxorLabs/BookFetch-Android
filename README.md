@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.7 Android muxer metadata interoperability
+## Status: 1.0.0-alpha.11.8 single book metadata layout
+
+Remove only a recognized movie-level Android muxer metadata block containing exactly com.android.version and com.video.file.type with validated value types. Preserve all other metadata and audio offsets. This tests the hypothesis that competing movie-level metadata prevents AIMP from reading standard book tags; AIMP acceptance pending.
 
 Normalize recognizable headerless moov/meta mdta blocks produced by Android MediaMuxer to ISO FullBox layout. Preserve all keyed values and audio offsets. A real user-provided merged file was readable by FFprobe but not Mutagen until this four-byte header was inserted; AIMP acceptance still requires device testing. No user media is included in the repository.
 
