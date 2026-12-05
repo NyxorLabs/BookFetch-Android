@@ -118,6 +118,26 @@ if [[ ! -s "$ANDROID_AVD_HOME/$AVD.ini" ]]; then
     # Register only a successfully created AVD, at its verified absolute path.
     printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-29\n' "$AVD_PATH" > "$ANDROID_AVD_HOME/$AVD.ini"
 fi
+# The stock profile in recent SDKs defaults to 12 GiB of userdata.
+# Our synthetic fixtures are tiny; a 2 GiB userdata image is sufficient.
+python3 - "$AVD_PATH/config.ini" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+settings={'disk.dataPartition.size':'2147483648','hw.sdCard':'no'}
+lines=[line for line in p.read_text().splitlines()
+       if line.split('=',1)[0].strip() not in settings]
+lines.extend(f'{key}={value}' for key,value in settings.items())
+p.write_text('\n'.join(lines)+'\n')
+PY
+grep -E '^(disk.dataPartition.size|hw.sdCard)=' "$AVD_PATH/config.ini"
+df -h "$AVD_PATH" "$ANDROID_HOME" | tee "$OUT/disk-space.txt"
+# Leave room for userdata, package installation and Gradle scratch files.
+available_kib=$(df -Pk "$AVD_PATH" | awk 'END {print $4}')
+if (( available_kib < 4*1024*1024 )); then
+    echo "::error::Less than 4 GiB available for the test AVD."
+    exit 1
+fi
 cp "$ANDROID_AVD_HOME/$AVD.ini" "$OUT/avd-pointer.ini"
 cp "$AVD_PATH/config.ini" "$OUT/avd-config.ini"
 "$EMULATOR" -list-avds | tee "$OUT/emulator-avds.txt"
@@ -127,7 +147,7 @@ grep -Fxq "$AVD" "$OUT/emulator-avds.txt" || {
 }
 timeout 20 "$ADB" start-server
 "$EMULATOR" -avd "$AVD" -port 5554 -accel on -gpu swiftshader \
-    -no-window -no-snapshot -no-audio -no-boot-anim -cores 2 -memory 2048 \
+    -no-window -no-snapshot -no-audio -no-boot-anim -cores 2 -memory 2048 -partition-size 2048 \
     > "$OUT/emulator.log" 2>&1 &
 PID=$!
 echo "Emulator PID: $PID"

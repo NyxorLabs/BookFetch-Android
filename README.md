@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.8 explicit Android virtual device paths
+## Status: 1.0.0-alpha.12.9 bounded AVD disk allocation
+
+Alpha.12.8 passed both KVM checks and AVD discovery, but the stock device tried to allocate 12288 MiB of userdata with only 3869.89 MiB available. Set the test device userdata to 2 GiB explicitly, disable an unnecessary virtual SD card, and require 4 GiB of available host space before boot. Reclaim CI-owned native build intermediates after staging and, if needed, unused preinstalled .NET/GHC SDKs on the ephemeral Ubuntu runner. Preserve APKs, JNI libraries, source package, Gradle and Android SDK. No application behavior or instrumentation changes.
 
 Alpha.12.7 confirmed the KVM group credentials, actual VM creation and SDK acceleration probe. The emulator then exited with Unknown AVD name before boot. Use a single explicit SDK user/emulator/AVD directory and pass the absolute AVD data path to avdmanager. Check config.ini, register a missing pointer only for an existing configuration, and verify emulator -list-avds before boot. Archive AVD discovery diagnostics. All five Android tests remain mandatory, and APK publication remains gated.
 

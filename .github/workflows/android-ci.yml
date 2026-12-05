@@ -72,6 +72,24 @@ jobs:
                   assert apk.read(path) == staged.read_bytes(), f'Notice differs: {path}'
                   print(f'Verified {path}')
           PY
+      - name: Free disk space for Android instrumentation
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          # Only intermediates from this CI run, after staging and APK validation.
+          for abi in host arm64-v8a armeabi-v7a x86_64 x86; do
+            rm -rf -- "$root/build-$abi"
+          done
+          rm -rf -- "$root/classes" "$root/source"
+          # The hosted Ubuntu runner includes unrelated SDKs we do not use.
+          # Reclaim them before downloading the emulator image.
+          if (( $(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}') < 8*1024*1024 )); then
+            sudo rm -rf -- /usr/share/dotnet /opt/ghc
+          fi
+          df -h "$RUNNER_TEMP"
+          test -s "$root/corresponding-source/lame-3.100.tar.gz"
+          test -s "$root/jniLibs/x86_64/libmp3lame.so"
       - name: Exercise MP3, profiles and migration on Android API 29
         timeout-minutes: 25
         run: bash native/mp3/android-integration.sh

@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.8 (internal development; Android virtual device discovery)
+## 1.0.0-alpha.12.9 (internal development; emulator disk allocation)
+- Limit AVD userdata to 2 GiB in configuration and emulator CLI, disable the virtual SD card, report disk availability and require 4 GiB free before launch. Reclaim native build intermediates and unused hosted-runner SDKs when needed; preserve corresponding source and packaged JNI libraries.
+- Alpha.12.8 passed KVM and AVD discovery but failed allocating a 12 GiB userdata partition. All tests remain mandatory. No runtime or signing changes.
+
+## 1.0.0-alpha.12.8 (KVM and AVD discovery passed; userdata allocation failed)
 - Use explicit Android user, emulator and AVD directories, and an absolute avdmanager data path. Verify the generated configuration and register a missing pointer only for a successfully created AVD. Require emulator -list-avds to discover it before launch; archive discovery diagnostics.
 - Alpha.12.7 passed both KVM checks but failed to discover the AVD. No runtime, signing or test-coverage changes.
 
