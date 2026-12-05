@@ -247,6 +247,7 @@
     <string name="audio_transcode_error">MP3 conversion failed. Source chapters retained for retry.</string>
     <string name="audio_profile_title">Audio processing profiles</string>
     <string name="audio_profile_choose">Choose a profile</string>
+    <string name="audio_profile_settings_hint">Configure processing parameters in profile settings.</string>
     <string name="audio_profile_add">Add profile</string>
     <string name="audio_profile_edit">Edit profile</string>
     <string name="audio_profile_delete">Delete profile</string>

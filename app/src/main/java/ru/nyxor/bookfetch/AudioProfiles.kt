@@ -8,6 +8,8 @@ data class AudioSelection(val quality: AudioQuality = AudioQuality.MAX,
 
 data class AudioProfile(val id: String, val name: String, val selection: AudioSelection)
 
+internal data class AudioProfileChoice(val id: String, val selection: AudioSelection)
+
 internal object AudioProfiles {
     const val DEFAULT = "source"
     const val MAX_CUSTOM = 20
@@ -22,8 +24,14 @@ internal object AudioProfiles {
     fun find(id: String, custom: List<AudioProfile>): AudioSelection? =
         builtIn[id] ?: custom.firstOrNull { it.id == id }?.selection
 
+    fun resolveDefault(id: String, custom: List<AudioProfile>, native: Boolean): AudioProfileChoice {
+        val selection = find(id,custom)?.takeIf { native || !it.mode.transcodes }
+        return if(selection != null) AudioProfileChoice(id,selection)
+        else AudioProfileChoice(DEFAULT,requireNotNull(builtIn[DEFAULT]))
+    }
+
     fun defaultSelection(id: String, custom: List<AudioProfile>, native: Boolean): AudioSelection =
-        find(id,custom)?.takeIf { native || !it.mode.transcodes } ?: AudioSelection()
+        resolveDefault(id,custom,native).selection
 
     fun validName(name: String): Boolean = name == name.trim() && name.length in 1..64 &&
         name.none { it.isISOControl() }

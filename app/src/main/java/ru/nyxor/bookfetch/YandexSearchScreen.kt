@@ -3,7 +3,6 @@ package ru.nyxor.bookfetch
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -35,7 +34,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var job by remember { mutableStateOf<Job?>(null) }
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
-    var selection by remember { mutableStateOf(AudioSelection()) }
+    var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var enqueueBusy by remember { mutableStateOf<String?>(null) }
     val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -90,13 +89,14 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
                     if (book.kind == "AudioBook") {
-                        AudioProfilePicker(settings.audioProfiles, label = stringResource(R.string.audio_profile_choose),
-                            enabled = true, onSelect = { _, value -> selection = value })
-                        AudioProfileFields(selection,onChange = { selection = it })
+                        Text(stringResource(R.string.audio_profile_title), style = MaterialTheme.typography.titleSmall)
+                        AudioProfilePicker(settings.audioProfiles, label = profileLabel(selectedProfile.id,settings.audioProfiles),
+                            enabled = true, onSelect = { id, value -> selectedProfile = AudioProfileChoice(id,value) })
+                        Text(stringResource(R.string.audio_profile_settings_hint),style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selection else AudioSelection()) }) {
+            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection()) }) {
                 Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
@@ -149,7 +149,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)
                             } else {
-                                Button(enabled = enqueueBusy == null, onClick = { selection = AudioProfiles.defaultSelection(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE); pending = book }) {
+                                Button(enabled = enqueueBusy == null, onClick = { selectedProfile = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE); pending = book }) {
                                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
                                 }
                                 message?.let {

@@ -247,6 +247,7 @@
     <string name="audio_transcode_error">Не удалось перекодировать в MP3. Исходные главы сохранены для повтора.</string>
     <string name="audio_profile_title">Профили обработки аудио</string>
     <string name="audio_profile_choose">Выбрать профиль</string>
+    <string name="audio_profile_settings_hint">Параметры обработки задаются в настройках профилей.</string>
     <string name="audio_profile_add">Добавить профиль</string>
     <string name="audio_profile_edit">Редактировать профиль</string>
     <string name="audio_profile_delete">Удалить профиль</string>

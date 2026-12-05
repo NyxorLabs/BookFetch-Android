@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.13 explicit CI debug signing
+## Status: 1.0.0-alpha.12.14 compact profile-only download dialog
+
+The audiobook confirmation dialog now displays the selected processing profile by name, preselected from Settings. All source-quality, output-format and encoder parameters are configured in the profile editor, not duplicated in the download dialog. The selected profile's immutable settings snapshot is passed to the existing download queue; a missing or unavailable default falls back to original chapters with a matching visible label. Text-book downloads are unchanged. Alpha.12.13 passed all original and replacement Android tests and signature checks. This iteration retains the same CI and opt-in signed phone-test package.
+
+### Previous signing milestone
 
 Alpha.12.12 passed the ZIP repacker regression tests and built the historically signed release APK. The auxiliary replacement script exited after writing the unsigned APK, without a specific failure message. Avoid reliance on SDK-dependent default debug keystore locations: generate an ephemeral CI key at a known path, configure Gradle's debug signing to use it, and use that same key to re-sign the replacement. Add named phase logs and error line diagnostics. Production signing is unchanged. The owner-approved phone-test workflow remains available after full CI passes.
 

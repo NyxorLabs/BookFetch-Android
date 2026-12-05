@@ -15,7 +15,7 @@ internal fun mp3EncodingLabel(encoding: Mp3Encoding): String =
     else stringResource(R.string.audio_vbr_value,encoding.vbr)
 
 @Composable
-private fun profileLabel(id: String, custom: List<AudioProfile>): String =
+internal fun profileLabel(id: String, custom: List<AudioProfile>): String =
     when(id) {
         "source" -> stringResource(R.string.audio_profile_original)
         "m4a" -> stringResource(R.string.audio_profile_m4a)
@@ -79,9 +79,8 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
     Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleMedium)
     Text(stringResource(R.string.audio_profiles_snapshot_note),style=MaterialTheme.typography.bodySmall)
     if(!BuildConfig.MP3_NATIVE) Text(stringResource(R.string.audio_profile_native_unavailable),style=MaterialTheme.typography.bodySmall)
-    val default = settings.defaultAudioProfile
-    val availableDefault = AudioProfiles.find(default,settings.audioProfiles)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes } == true
-    val defaultLabel = profileLabel(if(availableDefault) default else AudioProfiles.DEFAULT,settings.audioProfiles)
+    val default = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
+    val defaultLabel = profileLabel(default.id,settings.audioProfiles)
     AudioProfilePicker(settings.audioProfiles,stringResource(R.string.audio_profile_default_value,defaultLabel),enabled) { id,_ -> onDefault(id) }
     for(profile in settings.audioProfiles) {
         key(profile.id) {

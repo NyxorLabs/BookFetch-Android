@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.13 (internal development; explicit CI debug signing)
+## 1.0.0-alpha.12.14 (phone acceptance; compact audio profile selection)
+- Show the actual selected processing profile in the audiobook download dialog and preselect the configured default. Remove duplicated editable source-quality, output-format and MP3 settings from the dialog; they remain in Settings / Audio processing profiles.
+- Keep profile identity and immutable settings snapshot together; test unavailable and deleted default fallback and snapshot independence. Text-book download, existing queued jobs, signing and processing engine remain unchanged.
+
+## 1.0.0-alpha.12.13 (CI passed; both original and replacement Android test suites passed)
 - Alpha.12.12 passed repacker tests and production signature verification but the auxiliary replacement script exited silently after repacking. Generate and explicitly configure one ephemeral debug keystore for the original app, instrumentation APK and replacement. Log alignment, signing and certificate checks, and report the failing script line.
 - Keep all Android tests and the owner-approved phone-test workflow. No runtime, production key or distribution-policy changes.
 
