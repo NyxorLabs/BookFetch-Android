@@ -44,15 +44,21 @@ class M4aSampleVerificationTest {
                 digest.update(data)
             }
         }
-        assertEquals(10,packetJson.length())
-        assertTrue(M4aSampleVerification.verify(file,22050,10,digest.digest(),{_,_->},{}))
+        // AAC encoder delay can add one priming packet even with -frames:a 10.
+        // ffprobe independently supplies the actual packet count and byte ranges.
+        assertTrue("Unexpected AAC packet count: " + packetJson.length(),packetJson.length() in 10..11)
+        val expected = digest.digest()
+        var rejection = ""
+        val verified = M4aSampleVerification.verify(file,22050,packetJson.length().toLong(),
+            expected,{_,_->},{},onRejected = { rejection = it })
+        assertTrue("Real AAC rejected: " + rejection,verified)
     }
 
     @Test fun verifiesSampleLayoutPayloadAndTimeline() = runBlocking {
         val first = byteArrayOf(1,2,3)
         val second = byteArrayOf(4,5)
         val digest = MessageDigest.getInstance("SHA-256").digest(ints(3)+first+ints(2)+second)
-        fun fixture(delta:Int=1024,offsetAdjustment:Int=0,corrupt:Boolean=false): File {
+        fun fixture(delta:Int=1024,offsetAdjustment:Int=0,corrupt:Boolean=false,roll:Boolean=false,invalidRoll:Boolean=false): File {
             val ftyp = box("ftyp","M4A ".toByteArray())
             val mdat = box("mdat",if(corrupt) byteArrayOf(1,2,9) else first,second)
             val stbl = box("stbl",
@@ -60,7 +66,9 @@ class M4aSampleVerificationTest {
                 box("stsz",ints(0,0,2,3,2)),
                 box("stsc",ints(0,1,1,2,1)),
                 box("stco",ints(0,1,ftyp.size+8+offsetAdjustment)),
-                box("stts",ints(0,1,2,delta)))
+                box("stts",ints(0,1,2,delta)),
+                if (roll) box("sgpd",ints(0x01000000,0x726f6c6c,2,1),byteArrayOf(-1,-1)) else byteArrayOf(),
+                if (roll) box("sbgp",ints(0,0x726f6c6c,1,if (invalidRoll) 1 else 2,1)) else byteArrayOf())
             val moov = box("moov",box("trak",box("mdia",
                 box("mdhd",ints(0,0,0,22050,2048)),
                 box("hdlr",ints(0,0),"soun".toByteArray()),
@@ -69,6 +77,8 @@ class M4aSampleVerificationTest {
         }
         suspend fun valid(file:File) = M4aSampleVerification.verify(file,22050,2,digest,{_,_->},{})
         assertTrue(valid(fixture()))
+        assertTrue(valid(fixture(roll=true)))
+        assertFalse(valid(fixture(roll=true,invalidRoll=true)))
         assertFalse(valid(fixture(corrupt=true)))
         assertFalse(valid(fixture(delta=1023)))
         assertFalse(valid(fixture(offsetAdjustment=1)))

@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.3 buffered merged audio verification
+## Status: 1.0.0-alpha.11.4 buffered verification compatibility
+
+Support strictly validated AAC roll recovery sample groups; reject unknown or malformed group layouts. Real AAC tests use the independent ffprobe packet count, including encoder priming. Failed CI tests now expose detailed reports.
 
 For conventional single-track M4A with supported sample tables, verify every encoded AAC access unit using buffered sequential reads, the original length-prefixed SHA-256, sample count and cumulative timestamps. Native extractor verification remains the fallback for other layouts. Reuse the merge proof to verify metadata-only output with the same buffered method; retain the existing safe fallback. No audio decoding or transcoding. Performance on a physical Android device is pending.
 

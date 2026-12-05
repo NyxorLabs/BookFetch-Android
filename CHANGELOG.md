@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11.3 (development; faster merged audio verification)
+## 1.0.0-alpha.11.4 (development; AAC verifier compatibility)
+- Handle the actual AAC packet count including encoder priming in the real-media test. Accept bounded, validated roll recovery sample groups (sgpd v1/sbgp v0), retaining native fallback for other layouts. Preserve hash, timestamp and sample-count checks; add malformed roll mapping regression coverage.
+- Include verifier rejection details and publish CI unit-test failure reports. No changes to merge, download, signing or audio encoding behavior.
+
+## 1.0.0-alpha.11.3 (CI: 93/94 tests passed; real AAC fixture failed)
 - Verify supported ordinary M4A sample tables and every encoded AAC access unit using buffered reads and the same length-prefixed SHA-256, sample count and timestamp checks. Preserve native extractor validation for unsupported layouts. Reuse the verified merge proof after metadata insertion to avoid a second native per-sample traversal. No verification bypass or change to audio quality.
 - Add host regression tests for valid sample tables, corrupted payload, incorrect timestamps and invalid chunk offsets. Device performance and compatibility remain to be verified.
 

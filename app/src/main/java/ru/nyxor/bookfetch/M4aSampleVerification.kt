@@ -38,11 +38,41 @@ internal object M4aSampleVerification {
     }
     private fun one(list: List<Box>, name: String) = list.single { it.name == name }
     private fun children(f: RandomAccessFile,b: Box) = boxes(f,b.body,b.end)
-    private fun table(f: RandomAccessFile,b: Box): ByteBuffer {
+    private fun rawTable(f: RandomAccessFile,b: Box): ByteBuffer {
         require(b.end-b.body in 8..MAX_TABLE.toLong())
         f.seek(b.body)
         val data = ByteArray((b.end-b.body).toInt()).also { f.readFully(it) }
-        return ByteBuffer.wrap(data).also { require(it.int == 0) }
+        return ByteBuffer.wrap(data)
+    }
+    private fun table(f: RandomAccessFile,b: Box): ByteBuffer = rawTable(f,b).also { require(it.int == 0) }
+
+    /** AAC roll recovery groups describe decoder preroll, not sample sizes,
+     * offsets or timestamps. Accept only the bounded version-1 descriptions
+     * and version-0 mappings used by ordinary AAC muxers. All other group
+     * types and malformed mappings retain the native verifier fallback. */
+    private fun checkRollGroups(f: RandomAccessFile,stbl: List<Box>,samples: Long) {
+        val groups = stbl.filter { it.name == "sgpd" || it.name == "sbgp" }
+        if (groups.isEmpty()) return
+        require(groups.size == 2) { "unpaired sample groups" }
+        val desc = rawTable(f,one(groups,"sgpd"))
+        val map = rawTable(f,one(groups,"sbgp"))
+        val roll = 0x726f6c6c
+        require(desc.int == 0x01000000 && desc.int == roll && u(desc) == 2L) { "unsupported sample group description" }
+        val entries = count(desc,2)
+        require(entries <= 1024) { "too many roll descriptions" }
+        repeat(entries) {
+            require(desc.short <= 0) { "unsupported forward roll recovery" }
+        }
+        require(map.int == 0 && map.int == roll) { "unsupported sample group mapping" }
+        val runs = count(map,8)
+        var covered = 0L
+        repeat(runs) {
+            val n = u(map)
+            val index = u(map)
+            require(n > 0 && n <= samples-covered && index <= entries.toLong()) { "invalid roll mapping" }
+            covered += n
+        }
+        require(covered == samples) { "incomplete roll mapping" }
     }
     private fun u(b: ByteBuffer) = b.int.toLong() and 0xffffffffL
     private fun count(b: ByteBuffer, stride: Int): Int {
@@ -60,7 +90,8 @@ internal object M4aSampleVerification {
         return (f.readInt().toLong() and 0xffffffffL).also { require(it in 1..1_000_000L) }
     }
     suspend fun verify(file: File,rate: Int,samples: Long,expected: ByteArray,
-        progress: suspend (Long,Long) -> Unit,check: () -> Unit): Boolean {
+        progress: suspend (Long,Long) -> Unit,check: () -> Unit,
+        onRejected: (String) -> Unit = {}): Boolean {
         if (samples !in 1..MAX_COUNT || expected.size != 32 || rate !in 7350..96000) return false
         try {
             check()
@@ -81,7 +112,8 @@ internal object M4aSampleVerification {
                 require(String(ByteArray(4).also { f.readFully(it) },Charsets.ISO_8859_1) == "soun")
                 val minf = children(f,one(media,"minf"))
                 val stbl = children(f,one(minf,"stbl"))
-                require(stbl.all { it.name in setOf("stsd","stts","stsc","stsz","stco","co64","stss","free") })
+                require(stbl.all { it.name in setOf("stsd","stts","stsc","stsz","stco","co64","stss","free","sgpd","sbgp") }) { "unsupported sample table" }
+                checkRollGroups(f,stbl,samples)
                 val description = one(stbl,"stsd")
                 require(description.end-description.body >= 16)
                 f.seek(description.body)
@@ -169,11 +201,16 @@ internal object M4aSampleVerification {
                     !sizes.hasRemaining() && !offsets.hasRemaining() && !timing.hasRemaining() &&
                     ticks <= Long.MAX_VALUE/1_000_000L &&
                     AudioMerge.nearTime(ticks*1_000_000L/clock,AudioMerge.timeUs(done,rate)))
-                require(hash.digest().contentEquals(expected))
+                require(hash.digest().contentEquals(expected)) { "sample payload hash mismatch" }
                 progress(done,samples)
                 return true
             }
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { check(); return false }
+        catch (e: Exception) {
+            check()
+            val line = e.stackTrace.firstOrNull { it.className.startsWith(M4aSampleVerification::class.java.name) }?.lineNumber
+            onRejected((e.message ?: e.javaClass.simpleName) + " (verifier line " + line + ")")
+            return false
+        }
     }
 }
