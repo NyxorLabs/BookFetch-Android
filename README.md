@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.2 background notification merge progress
+## Status: 1.0.0-alpha.11.3 buffered merged audio verification
+
+For conventional single-track M4A with supported sample tables, verify every encoded AAC access unit using buffered sequential reads, the original length-prefixed SHA-256, sample count and cumulative timestamps. Native extractor verification remains the fallback for other layouts. Reuse the merge proof to verify metadata-only output with the same buffered method; retain the existing safe fallback. No audio decoding or transcoding. Performance on a physical Android device is pending.
 
 The shared foreground-service and UIDT notification now reports merge chapter counts, indeterminate container finalization and integrity verification percentages. Parallel jobs show per-job stages in expanded notifications; mixed-stage jobs do not display a misleading aggregate percentage. Device notification appearance and lock-screen visibility depend on Android settings.
 

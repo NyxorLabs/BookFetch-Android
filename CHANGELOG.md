@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11.2 (development; merge notification progress)
+## 1.0.0-alpha.11.3 (development; faster merged audio verification)
+- Verify supported ordinary M4A sample tables and every encoded AAC access unit using buffered reads and the same length-prefixed SHA-256, sample count and timestamp checks. Preserve native extractor validation for unsupported layouts. Reuse the verified merge proof after metadata insertion to avoid a second native per-sample traversal. No verification bypass or change to audio quality.
+- Add host regression tests for valid sample tables, corrupted payload, incorrect timestamps and invalid chunk offsets. Device performance and compatibility remain to be verified.
+
+## 1.0.0-alpha.11.2 (CI passed; merge notification progress)
 - Use actual merge and verification counters in the shared background notification for Android 8+ foreground service and Android 14+ UIDT. Show indeterminate finalization and per-job status lines in expanded parallel notifications. Preserve normal transfer progress and avoid aggregating incompatible processing stages.
 - Add notification percentage regression tests. No changes to merging, transfer, storage or signing implementation.
 

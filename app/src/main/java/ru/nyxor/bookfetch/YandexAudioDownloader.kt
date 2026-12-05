@@ -320,16 +320,18 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 try {
                     var mergeFailed = false
                     var merged = false
+                    var mergeProof: AudioMerge.Proof? = null
                     var sources: List<File> = staged
                     if (job.mergeAudio) {
                         progress(EpubProgress("audio_merge", received, chaptersDone = chapters.size, chaptersTotal = chapters.size,
                             chapterBytes = 0, chapterTotalBytes = chapters.size.toLong()))
                         if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
                         val combined = File(mergeDir,"01.m4a")
-                        merged = AudioMerge.combine(staged,combined, progress = { stage, done, total ->
+                        mergeProof = AudioMerge.combine(staged,combined, progress = { stage, done, total ->
                             progress(EpubProgress(stage, received, chaptersDone = chapters.size, chaptersTotal = chapters.size,
                                 chapterBytes = done, chapterTotalBytes = total))
                         }) { ctx.ensureActive() }
+                        merged = mergeProof != null
                         if (merged) sources = listOf(combined) else mergeFailed = true
                     }
                     val outputLimit = if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES
@@ -346,7 +348,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             skipped[reason] = ((old?.first ?: 0) + 1) to (old?.second ?: i+1)
                             Log.w("BookFetchAudio", "Tagging warning chapter " + (i+1) + "/" + chapters.size + " (" + source.extension + "): " + reason)
                         }
-                        fun attempt(jpeg: ByteArray?): String? {
+                        suspend fun attempt(jpeg: ByteArray?): String? {
                             var reason = "structure"
                             val written = try {
                                 AudioTags.write(source,target,fields.copy(artwork = jpeg),
@@ -359,7 +361,13 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                                 target.length() !in 1..outputLimit -> "chapter_limit"
                                 next > AudioExport.MAX_SOURCE_BYTES -> "book_limit"
                                 else -> try {
-                                    validateAudio(target,source.extension) { ctx.ensureActive() }
+                                    val proof = mergeProof
+                                    // Fast path checks the tagged file's actual encoded sample
+                                    // bytes, count, layout and timestamps against the merge proof.
+                                    if (merged && proof != null && proof.fast) {
+                                        if (!AudioMerge.verifyTagged(target,proof) { ctx.ensureActive() })
+                                            throw EpubFailure("audio_invalid")
+                                    } else validateAudio(target,source.extension) { ctx.ensureActive() }
                                     null
                                 } catch (e: CancellationException) { throw e }
                                 catch (e: EpubFailure) {

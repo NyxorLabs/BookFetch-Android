@@ -53,13 +53,31 @@ internal object AudioMerge {
         copy.position(0); copy.limit(n)
         digest.update(copy)
     }
+    internal data class Proof(val rate: Int, val channels: Int, val csd: ByteArray,
+        val samples: Long, val digest: ByteArray, val fast: Boolean)
+
+    /** The tagged copy uses the same sample tables and encoded data. On unknown
+     * layouts the caller retains its original native validation. */
+    suspend fun verifyTagged(file: File, proof: Proof, check: () -> Unit): Boolean {
+        if (!proof.fast) return false
+        val extractor = MediaExtractor()
+        try {
+            check()
+            extractor.setDataSource(file.absolutePath)
+            if (!Config(proof.rate,proof.channels,proof.csd).matches(config(extractor))) return false
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { check(); return false }
+        finally { extractor.release() }
+        return M4aSampleVerification.verify(file,proof.rate,proof.samples,proof.digest,{ _, _ -> },check)
+    }
+
     suspend fun combine(sources: List<File>, target: File,
         progress: suspend (stage: String, done: Long, total: Long?) -> Unit,
-        check: () -> Unit): Boolean {
+        check: () -> Unit): Proof? {
         require(!target.exists())
         if (sources.isEmpty() || sources.size > AudioExport.MAX_CHAPTERS ||
             sources.any { it.extension != "m4a" || it.length() !in 1..AudioExport.MAX_CHAPTER_BYTES } ||
-            sources.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) return false
+            sources.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) return null
         var muxer: MediaMuxer? = null
         var success = false
         try {
@@ -124,12 +142,20 @@ internal object AudioMerge {
             muxer = null
             require(target.length() in 1..AudioExport.MAX_SOURCE_BYTES)
             progress("audio_merge_verify",0,samples)
-            val after = MessageDigest.getInstance("SHA-256")
+            val expectedDigest = before.digest()
             val extractor = MediaExtractor()
             try {
                 extractor.setDataSource(target.absolutePath)
                 require(expectedConfig.matches(config(extractor)))
                 extractor.selectTrack(0)
+                val fast = M4aSampleVerification.verify(target,expectedConfig.rate,samples,expectedDigest,
+                    { done,total -> progress("audio_merge_verify",done,total) },check)
+                if (fast) {
+                    success = true
+                    return Proof(expectedConfig.rate,expectedConfig.channels,expectedConfig.csd,samples,expectedDigest,true)
+                }
+                progress("audio_merge_verify",0,samples)
+                val after = MessageDigest.getInstance("SHA-256")
                 var count = 0L
                 var lastUpdate = System.nanoTime()
                 while (extractor.sampleTrackIndex >= 0) {
@@ -149,13 +175,13 @@ internal object AudioMerge {
                     }
                     if (!extractor.advance()) break
                 }
-                require(count == samples && before.digest().contentEquals(after.digest()))
+                require(count == samples && expectedDigest.contentEquals(after.digest()))
                 progress("audio_merge_verify",count,samples)
             } finally { extractor.release() }
             success = true
-            return true
+            return Proof(expectedConfig.rate,expectedConfig.channels,expectedConfig.csd,samples,expectedDigest,false)
         } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { check(); return false }
+        catch (_: Exception) { check(); return null }
         finally {
             muxer?.let { runCatching { it.release() } }
             if (!success) target.delete()
