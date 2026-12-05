@@ -31,7 +31,7 @@ internal object QueueStates {
         (job.state == FAILED && job.bookId.startsWith("AudioBook:") && retainsAudioCache(job.errorCode) && job.bytesDownloaded > 0)
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
-        (job.state == RUNNING && job.stage in setOf("metadata", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata"))
+        (job.state == RUNNING && job.stage in setOf("metadata", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata", "audio_merge"))
     fun canDeleteFile(job: DownloadJobEntity) = job.state == COMPLETED && !job.outputUri.isNullOrBlank()
     fun canCancel(job: DownloadJobEntity) = job.state in setOf(QUEUED, PAUSED) ||
         (job.state == RUNNING && job.stage != "save")
@@ -126,7 +126,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false): Boolean {
         require(exportAuthorized)
         require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook") && book.id.startsWith(book.kind + ":"))
         initialized.await()
@@ -136,7 +136,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 providerId = book.providerId, bookId = book.id, title = book.title,
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
                 coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl),
-                audioQuality = if (book.kind == "AudioBook") quality.stored else null))
+                audioQuality = if (book.kind == "AudioBook") quality.stored else null,
+                mergeAudio = book.kind == "AudioBook" && mergeAudio))
             true
         }
         return inserted
@@ -358,5 +359,5 @@ internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARAL
  * repeat a potentially partially published final save. */
 internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =
     if (reschedule && row.stage in setOf("metadata", "audio_cache_check", "audio_connect",
-            "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata"))
+            "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata", "audio_merge"))
         QueueStates.QUEUED else QueueStates.INTERRUPTED

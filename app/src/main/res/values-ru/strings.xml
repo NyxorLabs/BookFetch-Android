@@ -221,4 +221,11 @@
     <string name="audio_tags_validation">Не пройдена проверка обработанного аудио</string>
     <string name="audio_tags_validation_protected">Обработанное аудио определено как защищённое</string>
     <string name="audio_tags_structure">Неподдерживаемая структура аудио</string>
+    <string name="audio_output_mode">Сохранение аудиокниги</string>
+    <string name="audio_separate">Отдельными главами</string>
+    <string name="audio_merge_option">Объединить в один M4A</string>
+    <string name="audio_merge_note">Только совместимые главы AAC, без перекодирования. Иначе главы сохраняются отдельно.</string>
+    <string name="audio_merge_stage">Объединение аудиоглав</string>
+    <string name="audio_merged_saved">Аудиокнига сохранена одним файлом M4A.</string>
+    <string name="audio_merge_skipped">Объединение без перекодирования невозможно. Главы сохранены отдельно.</string>
 </resources>

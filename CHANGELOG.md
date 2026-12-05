@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.10.1 (development; artwork test compilation fix)
+## 1.0.0-alpha.11 (development; optional lossless AAC chapter merging)
+- Persist an optional per-job merge mode with non-destructive Room migration 6 to 7. Default remains separate chapters. Use Android's native extractor and muxer for compatible AAC-LC chapters with matching codec config and continuous sample timing. Verify encoded payload and sample count/timeline after muxing; retain source cache and fall back to separate output with a warning on unsupported media.
+- Apply book-level metadata and artwork to the merged M4A; keep metadata.json and cover.jpg. Allow single merged output up to 4 GiB without relaxing source chapter limits. Preserve pause/resume and exact output deletion. No FFmpeg runtime, M4B, MP3 merging, chapter markers or guaranteed gapless joins in this stage. Native device testing pending.
+
+## 1.0.0-alpha.10.1 (CI passed; artwork test compilation fix)
 - Generate synthetic JPEG fixtures with the existing host FFmpeg executable rather than desktop Java imaging APIs. Keep extraction, duplicate artwork, fragmented duration and decoded audio integrity assertions; also verify the decoded audio after retagging. No runtime or signing changes.
 
 ## 1.0.0-alpha.10 (CI stopped at unit-test compilation; embedded audiobook covers)

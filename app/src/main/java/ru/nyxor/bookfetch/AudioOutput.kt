@@ -31,9 +31,17 @@ internal object AudioOutput {
         return index.toString().padStart(maxOf(2, count.toString().length), '0') + "." + extension
     }
 
+    private fun validSizes(files: List<AudioOutputFile>): Boolean {
+        if (files.any { it.bytes !in 1..AudioExport.MAX_SOURCE_BYTES }) return false
+        val large = files.filter { it.bytes > AudioExport.MAX_CHAPTER_BYTES }
+        return large.isEmpty() || (large.size == 1 && files.size <= 3 &&
+            files.filter { it != large.single() }.sumOf { it.bytes } <= AudioCover.MAX_BYTES + AudioMetadata.MAX_BYTES)
+    }
+
     fun encode(files: List<AudioOutputFile>, directories: List<String> = emptyList()): String {
         require(files.size in 1..(AudioExport.MAX_CHAPTERS + 2))
-        require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 && it.bytes in 1..AudioExport.MAX_CHAPTER_BYTES })
+        require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 })
+        require(validSizes(files))
         require(files.map { it.reference }.distinct().size == files.size)
         val entries = JSONArray().apply {
             files.forEach { put(JSONObject().put("uri", it.reference).put("bytes", it.bytes)) }
@@ -65,7 +73,8 @@ internal object AudioOutput {
             val entry = arr.getJSONObject(it)
             AudioOutputFile(entry.getString("uri"), entry.getLong("bytes"))
         }
-        require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 && it.bytes in 1..AudioExport.MAX_CHAPTER_BYTES })
+        require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 })
+        require(validSizes(files))
         require(files.map { it.reference }.distinct().size == files.size)
         require(files.sumOf { it.bytes } == expectedBytes && expectedBytes in 1..(AudioExport.MAX_SOURCE_BYTES + AudioCover.MAX_BYTES + AudioMetadata.MAX_BYTES))
         return files

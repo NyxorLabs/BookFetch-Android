@@ -294,14 +294,15 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     internal suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
-        cover: File? = null, metadata: File? = null, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
+        cover: File? = null, metadata: File? = null, merged: Boolean = false, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
         audioPublishLock.withLock {
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
                 files.size !in 1..AudioExport.MAX_CHAPTERS ||
+                (merged && (files.size != 1 || files.single().name != "01.m4a")) ||
                 files.any { !it.isFile || it.extension !in setOf("mp3","m4a") ||
                     !it.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")) ||
-                    it.length() !in 1..AudioExport.MAX_CHAPTER_BYTES } ||
+                    it.length() !in 1..(if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES) } ||
                 files.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("folder")
             if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioCover.MAX_BYTES))
                 throw EpubFailure("folder")

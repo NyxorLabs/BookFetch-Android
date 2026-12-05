@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.10.1 embedded audio artwork
+## Status: 1.0.0-alpha.11 optional lossless AAC chapter merging
+
+Select separate chapters (default) or one M4A per audio download. Room migration 6 to 7 retains old jobs in separate mode. Android MediaExtractor/MediaMuxer copies compatible single-track AAC-LC samples into a conventional M4A, checks payload hash and sample timeline, then applies existing tags and cover. If the merge is unsupported or fails verification, separate chapters are saved with a warning. Source limits remain 512 MiB per chapter and 4 GiB per book; a single merged output can be up to 4 GiB. Gapless transitions and embedded chapter markers are not guaranteed; MP3 merging and M4B are planned. Native muxer acceptance on a device is pending.
 
 Host tests generate synthetic JPEG fixtures using FFmpeg instead of desktop Java imaging APIs unavailable to Android unit-test compilation.
 

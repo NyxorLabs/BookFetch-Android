@@ -16,6 +16,13 @@ class AudioOutputTest {
         assertEquals("500.mp3",AudioOutput.chapterName(500,500,"mp3"))
     }
 
+    @Test fun ledgerSupportsSingleLargeMergedBookButNotMultipleLargeFiles() {
+        val merged = AudioOutputFile("content://fixture/1", 3L*1024*1024*1024)
+        val cover = AudioOutputFile("content://fixture/2", 1000)
+        assertEquals(listOf(merged,cover),AudioOutput.decode(AudioOutput.encode(listOf(merged,cover)),merged.bytes+cover.bytes))
+        assertThrows(IllegalArgumentException::class.java) { AudioOutput.encode(listOf(merged,merged.copy(reference="content://fixture/3"))) }
+    }
+
     @Test fun outputLedgerKeepsExactFilesAndLongSizes() {
         val entries = (1..8).map { AudioOutputFile("content://media/external/downloads/$it",536870912L) }
         val encoded = AudioOutput.encode(entries)

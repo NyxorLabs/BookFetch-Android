@@ -77,8 +77,10 @@ internal class AudioChapterCache(private val root: File) {
         // earlier versions and uncommitted metadata are never reusable.
         dir.listFiles()?.filter { (it.name.endsWith(".part") && it.name != "active.part") || it.name.endsWith(".tmp") }
             ?.forEach(::remove)
-        val tagged = File(dir,"tagged")
-        if (tagged.exists() && !tagged.deleteRecursively()) throw EpubFailure("audio_cache")
+        for (name in listOf("tagged","merged")) {
+            val work = File(dir,name)
+            if (work.exists() && !work.deleteRecursively()) throw EpubFailure("audio_cache")
+        }
         return owner
     }
 

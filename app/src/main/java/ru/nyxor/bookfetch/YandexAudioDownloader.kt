@@ -316,15 +316,27 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     ?.readBytes()?.takeIf(AudioTags::supportsArtwork)
                 val taggedDir = File(cache.partialFile(job.id).parentFile,"tagged")
                 if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
+                val mergeDir = File(taggedDir.parentFile,"merged")
                 try {
-                    var outputBytes = received
+                    var mergeFailed = false
+                    var merged = false
+                    var sources: List<File> = staged
+                    if (job.mergeAudio) {
+                        progress(EpubProgress("audio_merge", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
+                        if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
+                        val combined = File(mergeDir,"01.m4a")
+                        merged = AudioMerge.combine(staged,combined) { ctx.ensureActive() }
+                        if (merged) sources = listOf(combined) else mergeFailed = true
+                    }
+                    val outputLimit = if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES
+                    var outputBytes = sources.sumOf { it.length() }
                     val skipped = linkedMapOf<String, Pair<Int, Int>>()
-                    val outputs = staged.mapIndexed { i, source ->
+                    val outputs = sources.mapIndexed { i, source ->
                         ctx.ensureActive()
                         val target = File(taggedDir,source.name)
                         progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size,
                             chaptersTotal = chapters.size, currentChapter = i+1))
-                        val fields = AudioTags.fields(tagData,chapters[i].title,i+1,chapters.size)
+                        val fields = AudioTags.fields(tagData,if (merged) tagData.optString("book_title").ifBlank { job.title } else chapters[i].title,i+1,sources.size)
                         fun record(reason: String) {
                             val old = skipped[reason]
                             skipped[reason] = ((old?.first ?: 0) + 1) to (old?.second ?: i+1)
@@ -340,7 +352,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             val next = outputBytes - source.length() + target.length()
                             return when {
                                 !written -> reason
-                                target.length() !in 1..AudioExport.MAX_CHAPTER_BYTES -> "chapter_limit"
+                                target.length() !in 1..outputLimit -> "chapter_limit"
                                 next > AudioExport.MAX_SOURCE_BYTES -> "book_limit"
                                 else -> try {
                                     validateAudio(target,source.extension) { ctx.ensureActive() }
@@ -372,9 +384,10 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     }
                     ctx.ensureActive()
                     progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
-                    storage.saveAudioFolder(folder, path, outputs, cover, tags) { ctx.ensureActive() }
-                        .copy(warning = if (skipped.isEmpty()) null else AudioTagDiagnostics.encode(chapters.size,skipped))
-                } finally { taggedDir.deleteRecursively() }
+                    val warning = if (skipped.isEmpty()) null else AudioTagDiagnostics.encode(sources.size,skipped)
+                    storage.saveAudioFolder(folder, path, outputs, cover, tags, merged = merged) { ctx.ensureActive() }
+                        .copy(warning = if (mergeFailed) "audio_merge_skipped|" + warning.orEmpty() else warning)
+                } finally { taggedDir.deleteRecursively(); mergeDir.deleteRecursively() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }

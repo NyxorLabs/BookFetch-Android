@@ -221,4 +221,11 @@
     <string name="audio_tags_validation">Tagged file failed audio validation</string>
     <string name="audio_tags_validation_protected">Tagged file reported as protected</string>
     <string name="audio_tags_structure">Unsupported audio structure</string>
+    <string name="audio_output_mode">Audio output</string>
+    <string name="audio_separate">Separate chapters</string>
+    <string name="audio_merge_option">Merge into one M4A</string>
+    <string name="audio_merge_note">Compatible AAC chapters only, without re-encoding. Otherwise save separate chapters.</string>
+    <string name="audio_merge_stage">Merging audio chapters</string>
+    <string name="audio_merged_saved">Audiobook saved as one M4A file.</string>
+    <string name="audio_merge_skipped">Lossless merge was not possible. Separate chapters were saved instead.</string>
 </resources>

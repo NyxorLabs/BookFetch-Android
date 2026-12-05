@@ -225,6 +225,8 @@ private fun downloadSizeText(bytes: Long): String {
 @Composable
 internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false) {
     val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
+    val mergeFailed = job.errorCode?.startsWith("audio_merge_skipped|") == true
+    val tagWarning = if (mergeFailed) job.errorCode?.substringAfter('|') else job.errorCode
     val status = stringResource(when(job.state) {
         QueueStates.QUEUED -> R.string.queue_queued
         QueueStates.RUNNING -> when(job.stage) {
@@ -234,6 +236,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
+            "audio_merge" -> R.string.audio_merge_stage
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -243,7 +246,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         QueueStates.CANCELLING -> R.string.queue_cancelling
         QueueStates.PAUSING -> R.string.queue_pausing
         QueueStates.PAUSED -> R.string.queue_paused
-        QueueStates.COMPLETED -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_saved else R.string.epub_saved
+        QueueStates.COMPLETED -> if (job.bookId.startsWith("AudioBook:")) {
+            if (job.mergeAudio && !mergeFailed) R.string.audio_merged_saved else R.string.audio_saved
+        } else R.string.epub_saved
         QueueStates.FAILED -> R.string.queue_failed
         QueueStates.CANCELED -> R.string.epub_canceled
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
@@ -254,6 +259,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (job.bookId.startsWith("AudioBook:")) {
         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
+        if (job.mergeAudio) Text(stringResource(R.string.audio_merge_option), style = MaterialTheme.typography.bodySmall)
     }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
@@ -307,7 +313,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         }, style = MaterialTheme.typography.bodySmall)
     }
     if (job.state == QueueStates.COMPLETED) {
-        val report = remember(job.errorCode) { AudioTagDiagnostics.decode(job.errorCode) }
+        if (mergeFailed) Text(stringResource(R.string.audio_merge_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        val report = remember(tagWarning) { AudioTagDiagnostics.decode(tagWarning) }
         if (report != null) {
             Text(stringResource(R.string.audio_tags_report, report.skipped, report.total),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -329,7 +336,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
                 Text(stringResource(R.string.audio_tags_reason, label, reason.count, reason.first),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-        } else if (job.errorCode == "audio_tags_skipped")
+        } else if (tagWarning == "audio_tags_skipped")
             Text(stringResource(R.string.audio_tags_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
     if (job.state == QueueStates.FAILED && job.stage != null) {
@@ -340,6 +347,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
+            "audio_merge" -> R.string.audio_merge_stage
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
