@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.4 native APK notice verification fix
+## Status: 1.0.0-alpha.12.5 emulator acceleration fix
+
+Alpha.12.4 passed native builds, unit tests, lint, APK assembly and exact license-byte checks, but stopped at the KVM device-access preflight before instrumentation. Pin Ubuntu 24.04, wait for the udev event, try a runner-user ACL when necessary, and verify the actual KVM API. If acceleration is unavailable, the same mandatory API 29 x86_64 tests run with software emulation, with a larger boot/job timeout. No application behavior or instrumentation tests changed.
 
 Alpha.12.3 compiled successfully, including the instrumentation APK, but CI stopped before the emulator because the notice comparison incorrectly removed the assets directory from the staged path. Compare the exact packaged bytes against the original staged assets and report missing or mismatched files explicitly. The encoder, profile implementation and instrumentation tests are unchanged.
 

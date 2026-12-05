@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.4 (internal development; CI notice path fix)
+## 1.0.0-alpha.12.5 (internal development; Android emulator acceleration)
+- Pin Ubuntu 24.04, wait for udev, diagnose KVM permissions and verify KVM_GET_API_VERSION. Try a runner-user ACL when needed. Explicitly fall back to software emulation if KVM is unavailable, with longer boot and job timeouts. Do not skip instrumentation tests or weaken the APK publication gate.
+- No runtime or signing changes. Alpha.12.4 passed compilation, unit tests, lint and exact APK notice verification but did not reach emulator execution.
+
+## 1.0.0-alpha.12.4 (APK checks passed; KVM preflight failed before emulator)
 - Correct staged notice paths in APK verification: assets/licenses/lame remains part of the path. Explicitly verify staged file presence, ZIP entry presence and exact byte equality for all three required notices. No runtime, signing or test-coverage changes.
 
 ## 1.0.0-alpha.12.3 (build and unit tests passed; CI notice path failure before emulator)
