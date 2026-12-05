@@ -15,8 +15,19 @@ internal object DownloadPresentation {
         }
     }
 
+    fun isMergeStage(stage: String?): Boolean =
+        stage in setOf("audio_merge","audio_merge_finalize","audio_merge_verify")
+
+    /** Processing counters are independent of downloaded bytes. */
+    fun mergeFraction(job: DownloadJobEntity): Float? {
+        if (job.stage !in setOf("audio_merge","audio_merge_verify")) return null
+        val total = job.chapterTotalBytes?.takeIf { it > 0 } ?: return null
+        return ((job.chapterBytes ?: 0L).coerceIn(0L,total).toDouble()/total).toFloat()
+    }
+
     /** Fraction of chapters, not an estimate of the book's byte size. */
     fun chapterFraction(job: DownloadJobEntity): Float? {
+        if (isMergeStage(job.stage)) return null
         val total = job.chaptersTotal?.takeIf { it > 0 } ?: return null
         val done = (job.chaptersDone ?: 0).coerceIn(0, total)
         val part = if (done == total) 0.0 else {

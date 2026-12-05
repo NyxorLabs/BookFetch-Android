@@ -53,7 +53,9 @@ internal object AudioMerge {
         copy.position(0); copy.limit(n)
         digest.update(copy)
     }
-    fun combine(sources: List<File>, target: File, check: () -> Unit): Boolean {
+    suspend fun combine(sources: List<File>, target: File,
+        progress: suspend (stage: String, done: Long, total: Long?) -> Unit,
+        check: () -> Unit): Boolean {
         require(!target.exists())
         if (sources.isEmpty() || sources.size > AudioExport.MAX_CHAPTERS ||
             sources.any { it.extension != "m4a" || it.length() !in 1..AudioExport.MAX_CHAPTER_BYTES } ||
@@ -69,7 +71,8 @@ internal object AudioMerge {
             var samples = 0L
             var payload = 0L
             val info = MediaCodec.BufferInfo()
-            for (file in sources) {
+            for ((index,file) in sources.withIndex()) {
+                progress("audio_merge",index.toLong(),sources.size.toLong())
                 check()
                 val extractor = MediaExtractor()
                 try {
@@ -107,7 +110,9 @@ internal object AudioMerge {
                     require(chapterSamples > 0)
                 } finally { extractor.release() }
                 require(target.length() <= AudioExport.MAX_SOURCE_BYTES)
+                progress("audio_merge",(index+1).toLong(),sources.size.toLong())
             }
+            progress("audio_merge_finalize",0,null)
             val writer = requireNotNull(muxer)
             val expectedConfig = requireNotNull(reference)
             // Explicit end timestamp provides the duration of the final access unit.
@@ -118,6 +123,7 @@ internal object AudioMerge {
             writer.release()
             muxer = null
             require(target.length() in 1..AudioExport.MAX_SOURCE_BYTES)
+            progress("audio_merge_verify",0,samples)
             val after = MessageDigest.getInstance("SHA-256")
             val extractor = MediaExtractor()
             try {
@@ -125,6 +131,7 @@ internal object AudioMerge {
                 require(expectedConfig.matches(config(extractor)))
                 extractor.selectTrack(0)
                 var count = 0L
+                var lastUpdate = System.nanoTime()
                 while (extractor.sampleTrackIndex >= 0) {
                     check()
                     require(count < samples && extractor.sampleTrackIndex == 0 &&
@@ -135,9 +142,15 @@ internal object AudioMerge {
                     require(n in 1 until BUFFER)
                     digestSample(after,buffer,n,sizeBytes)
                     count++
+                    val now = System.nanoTime()
+                    if (now-lastUpdate >= 250_000_000L) {
+                        progress("audio_merge_verify",count,samples)
+                        lastUpdate = now
+                    }
                     if (!extractor.advance()) break
                 }
                 require(count == samples && before.digest().contentEquals(after.digest()))
+                progress("audio_merge_verify",count,samples)
             } finally { extractor.release() }
             success = true
             return true

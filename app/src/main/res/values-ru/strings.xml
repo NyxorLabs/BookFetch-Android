@@ -228,4 +228,8 @@
     <string name="audio_merge_stage">Объединение аудиоглав</string>
     <string name="audio_merged_saved">Аудиокнига сохранена одним файлом M4A.</string>
     <string name="audio_merge_skipped">Объединение без перекодирования невозможно. Главы сохранены отдельно.</string>
+    <string name="audio_merge_finalize">Завершение контейнера M4A</string>
+    <string name="audio_merge_verify">Проверка объединённого аудио</string>
+    <string name="audio_merge_progress">Объединено глав: %1$d / %2$d (%3$d%%)</string>
+    <string name="audio_merge_verify_progress">Проверка целостности аудио: %1$d%%</string>
 </resources>

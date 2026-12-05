@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11 (development; optional lossless AAC chapter merging)
+## 1.0.0-alpha.11.1 (development; merge progress and pause control)
+- Report completed merge chapters independently of downloaded chapters, show indeterminate container finalization and throttled sample verification percentages. Keep compact search progress slots stable.
+- Disable manual pause during final audio processing in both queue policy and UI. Preserve cancellation before publication, system interruption recovery, source cache, and normal download pause/resume. Add queue and progress regression tests.
+
+## 1.0.0-alpha.11 (CI passed; merge progress and pause defect reported)
 - Persist an optional per-job merge mode with non-destructive Room migration 6 to 7. Default remains separate chapters. Use Android's native extractor and muxer for compatible AAC-LC chapters with matching codec config and continuous sample timing. Verify encoded payload and sample count/timeline after muxing; retain source cache and fall back to separate output with a warning on unsupported media.
 - Apply book-level metadata and artwork to the merged M4A; keep metadata.json and cover.jpg. Allow single merged output up to 4 GiB without relaxing source chapter limits. Preserve pause/resume and exact output deletion. No FFmpeg runtime, M4B, MP3 merging, chapter markers or guaranteed gapless joins in this stage. Native device testing pending.
 

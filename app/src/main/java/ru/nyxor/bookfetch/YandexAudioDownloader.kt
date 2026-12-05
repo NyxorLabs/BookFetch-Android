@@ -322,10 +322,14 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     var merged = false
                     var sources: List<File> = staged
                     if (job.mergeAudio) {
-                        progress(EpubProgress("audio_merge", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
+                        progress(EpubProgress("audio_merge", received, chaptersDone = chapters.size, chaptersTotal = chapters.size,
+                            chapterBytes = 0, chapterTotalBytes = chapters.size.toLong()))
                         if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
                         val combined = File(mergeDir,"01.m4a")
-                        merged = AudioMerge.combine(staged,combined) { ctx.ensureActive() }
+                        merged = AudioMerge.combine(staged,combined, progress = { stage, done, total ->
+                            progress(EpubProgress(stage, received, chaptersDone = chapters.size, chaptersTotal = chapters.size,
+                                chapterBytes = done, chapterTotalBytes = total))
+                        }) { ctx.ensureActive() }
                         if (merged) sources = listOf(combined) else mergeFailed = true
                     }
                     val outputLimit = if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES

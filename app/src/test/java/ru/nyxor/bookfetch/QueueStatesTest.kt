@@ -37,6 +37,12 @@ class QueueStatesTest {
         assertTrue(QueueStates.canPause(job(QueueStates.QUEUED)))
         assertTrue(QueueStates.canPause(job(QueueStates.RUNNING, "download")))
         assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "prepare")))
+        for (stage in listOf("audio_cover","audio_metadata","audio_merge","audio_merge_finalize","audio_merge_verify")) {
+            val processing = job(QueueStates.RUNNING,stage).copy(bookId = "AudioBook:book")
+            assertFalse(QueueStates.canPause(processing))
+            assertTrue(QueueStates.canCancel(processing))
+            assertEquals(QueueStates.QUEUED,interruptedTransferState(processing,true))
+        }
         assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "save")))
         assertTrue(QueueStates.canResume(QueueStates.PAUSED))
         assertTrue(QueueStates.canResume(QueueStates.INTERRUPTED))

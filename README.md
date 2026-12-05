@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11 optional lossless AAC chapter merging
+## Status: 1.0.0-alpha.11.1 merge progress and processing controls
+
+Show independent merge chapter counts, indeterminate container finalization and sample verification progress in search and Downloads. Pause is unavailable during final audio processing (artwork, tags, merge, finalization and verification); cancel remains available before final publication. System interruption can still requeue from the verified source cache.
 
 Select separate chapters (default) or one M4A per audio download. Room migration 6 to 7 retains old jobs in separate mode. Android MediaExtractor/MediaMuxer copies compatible single-track AAC-LC samples into a conventional M4A, checks payload hash and sample timeline, then applies existing tags and cover. If the merge is unsupported or fails verification, separate chapters are saved with a warning. Source limits remain 512 MiB per chapter and 4 GiB per book; a single merged output can be up to 4 GiB. Gapless transitions and embedded chapter markers are not guaranteed; MP3 merging and M4B are planned. Native muxer acceptance on a device is pending.
 

@@ -228,4 +228,8 @@
     <string name="audio_merge_stage">Merging audio chapters</string>
     <string name="audio_merged_saved">Audiobook saved as one M4A file.</string>
     <string name="audio_merge_skipped">Lossless merge was not possible. Separate chapters were saved instead.</string>
+    <string name="audio_merge_finalize">Finalizing M4A container</string>
+    <string name="audio_merge_verify">Verifying merged audio</string>
+    <string name="audio_merge_progress">Merged chapters: %1$d / %2$d (%3$d%%)</string>
+    <string name="audio_merge_verify_progress">Audio integrity check: %1$d%%</string>
 </resources>

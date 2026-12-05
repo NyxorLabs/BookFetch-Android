@@ -223,6 +223,21 @@ private fun downloadSizeText(bytes: Long): String {
 }
 
 @Composable
+private fun mergeProgressText(job: DownloadJobEntity, fraction: Float?): String {
+    val total = job.chapterTotalBytes
+    val done = job.chapterBytes
+    val percent = ((fraction ?: 0f) * 100).toInt().coerceIn(0,100)
+    return when (job.stage) {
+        "audio_merge" -> if (total != null && done != null)
+            stringResource(R.string.audio_merge_progress,done.coerceIn(0,total).toInt(),total.toInt(),percent)
+            else stringResource(R.string.audio_merge_stage)
+        "audio_merge_verify" -> if (fraction != null) stringResource(R.string.audio_merge_verify_progress,percent)
+            else stringResource(R.string.audio_merge_verify)
+        else -> stringResource(R.string.audio_merge_finalize)
+    }
+}
+
+@Composable
 internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false) {
     val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
     val mergeFailed = job.errorCode?.startsWith("audio_merge_skipped|") == true
@@ -237,6 +252,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
             "audio_merge" -> R.string.audio_merge_stage
+            "audio_merge_finalize" -> R.string.audio_merge_finalize
+            "audio_merge_verify" -> R.string.audio_merge_verify
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage
@@ -263,18 +280,20 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
+    val merging = DownloadPresentation.isMergeStage(job.stage) && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)
     val chapterFraction = DownloadPresentation.chapterFraction(job)
+    val mergeFraction = DownloadPresentation.mergeFraction(job)
     if (stable) {
         if (job.bookId.startsWith("AudioBook:")) {
             Text(if (chapters != null) stringResource(R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters)
                 else stringResource(R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val fraction = chapterFraction ?: total?.takeIf { it > 0 }?.let { (job.bytesDownloaded.toFloat() / it).coerceIn(0f, 1f) }
+        val fraction = if (merging) mergeFraction else chapterFraction ?: total?.takeIf { it > 0 }?.let { (job.bytesDownloaded.toFloat() / it).coerceIn(0f, 1f) }
         if (fraction != null || job.state != QueueStates.RUNNING)
             LinearProgressIndicator(progress = { fraction ?: 0f }, modifier = Modifier.fillMaxWidth())
         else LinearProgressIndicator(Modifier.fillMaxWidth())
         if (job.bookId.startsWith("AudioBook:")) {
-            val chapter = if (chapters != null && job.chapterBytes != null && job.chapterTotalBytes != null)
+            val chapter = if (merging) mergeProgressText(job,mergeFraction) else if (chapters != null && job.chapterBytes != null && job.chapterTotalBytes != null)
                 stringResource(R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
                     downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)) else ""
             Text(chapter, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -287,7 +306,11 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (chapters != null) Text(stringResource(if ((job.stage == "audio_cache_check" || job.stage == "metadata" || job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED))) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
         style = MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
-        if (chapterFraction != null) LinearProgressIndicator(progress = { chapterFraction }, modifier = Modifier.fillMaxWidth())
+        if (merging) {
+            if (mergeFraction != null) LinearProgressIndicator(progress = { mergeFraction }, modifier = Modifier.fillMaxWidth())
+            else LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(mergeProgressText(job,mergeFraction), style = MaterialTheme.typography.bodySmall)
+        } else if (chapterFraction != null) LinearProgressIndicator(progress = { chapterFraction }, modifier = Modifier.fillMaxWidth())
         else if (total != null && total > 0) LinearProgressIndicator(
             progress = { (job.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth())
@@ -348,6 +371,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
             "audio_merge" -> R.string.audio_merge_stage
+            "audio_merge_finalize" -> R.string.audio_merge_finalize
+            "audio_merge_verify" -> R.string.audio_merge_verify
             "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
             "validate" -> R.string.epub_validate
             "prepare" -> R.string.epub_prepare_stage

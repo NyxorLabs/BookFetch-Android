@@ -15,6 +15,17 @@ class DownloadPresentationTest {
         assertNull(row.totalBytes)
     }
 
+    @Test fun mergeProgressIsIndependentOfCompletedDownload() {
+        val row = DownloadJobEntity("id","yandex","AudioBook:book","Title",createdAt=1,
+            state=QueueStates.RUNNING,stage="audio_merge",chaptersDone=82,chaptersTotal=82,
+            bytesDownloaded=400000000L,chapterBytes=34,chapterTotalBytes=82)
+        assertNull(DownloadPresentation.chapterFraction(row))
+        assertEquals(34f/82,requireNotNull(DownloadPresentation.mergeFraction(row)),0.0001f)
+        assertEquals(0.5f,requireNotNull(DownloadPresentation.mergeFraction(row.copy(stage="audio_merge_verify",chapterBytes=500,chapterTotalBytes=1000))),0.0001f)
+        assertNull(DownloadPresentation.mergeFraction(row.copy(stage="audio_merge_finalize",chapterBytes=0,chapterTotalBytes=null)))
+        assertNull(DownloadPresentation.mergeFraction(row.copy(stage="download")))
+    }
+
     @Test fun coverUsesOnlySourceAllowlist() {
         val url = "https://api.bookmate.yandex.net/assets/abc/cover.jpg"
         assertEquals(url,DownloadPresentation.cover("yandex",url))
