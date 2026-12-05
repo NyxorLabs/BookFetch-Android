@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12 optional M4B audiobook output
+## Status: 1.0.0-alpha.12.1 MP3 encoder foundation
+
+The existing APK remains unchanged in functionality. CI builds a pinned LAME 3.100 encoder and a separate JNI bridge for Android arm64-v8a, armeabi-v7a, x86_64 and x86 at API 26; the host smoke test exercises the same bridge with generated PCM and checks real MP3 decoding. The native libraries are not yet packaged or distributed in the APK. See [native/mp3/README.md](native/mp3/README.md) for reproduction and license requirements. The Android AAC decoder, download integration and MP3 output option are a subsequent stage.
 
 Choose source chapters (default), one M4A or one M4B in the download dialog. M4B uses the existing verified lossless AAC/MP4 merge, embedded book metadata and artwork, iTunes audiobook media kind, and a .m4b filename. If lossless merge is unsupported, the existing separate-chapter fallback is explicitly reported. Room migration 7 to 8 retains prior jobs and persists the new selection across retries. Storage and exact output deletion support M4B. Internal chapter markers and actual AAC-to-MP3 transcoding are not implemented in this stage. Physical-device M4B validation pending.
 

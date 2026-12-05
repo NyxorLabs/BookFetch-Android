@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12 (development; lossless M4B output)
+## 1.0.0-alpha.12.1 (development; MP3 feasibility and native encoder foundation)
+- Add isolated streaming PCM16-to-MP3 JNI bridge using pinned LAME 3.100 and separate shared library. Build host and four Android ABIs with pinned NDK; verify generated mono/stereo MP3 using FFprobe and FFmpeg. Validate buffer sizes, supported parameters, finalization and native resource lifetime.
+- Document LGPL source/replacement and distribution requirements. Do not package native binaries or expose MP3 conversion in APK until integration and licensing are ready. No runtime, download, database or signing changes in this iteration.
+
+## 1.0.0-alpha.12 (CI passed; lossless M4B output)
 - Add source chapters, merged M4A and merged M4B selection. Persist M4B choice with Room migration 7 to 8, preserving existing records and retry behavior.
 - Use existing validated AAC/MP4 merge and tag writer, add iTunes audiobook media kind and rename the private verified output to 01.m4b before publication. Keep the AIMP-compatible mdat normalization, all sidecars and explicit separate-chapter fallback. Support exact M4B deletion, storage validation and audio/mp4 MIME.
 - Add regression tests for selection, retry, filename allowlist, staging rename, tags, artwork and decoded audio integrity. No internal chapter markers, MP3 transcoding or signing changes. M4B device acceptance pending.
