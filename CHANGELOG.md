@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.12.16 (AUDIO-002)
+- Keep finalized, media-validated MP3 checkpoints separately from transient tagged/merged output. Bind them to original bytes and immutable settings; verify SHA-256 and size on resume, reuse valid chapters, and discard incomplete/corrupt checkpoints. Maintain aggregate limits and existing job cleanup semantics.
+- Enable pause during separate-chapter MP3 conversion; show restored chapters and adjust ETA. Continuous single-file conversion reuses only a finalized complete output. Add a nullable Room migration and checkpoint recovery tests. Background scheduling, signature and existing tests unchanged.
+
 ## 1.0.0-alpha.12.15.1 (AUDIO-001 follow-up)
 - Derive chapter duration for MP3 progress from a bounded, cancellable scan of actual audio packet timestamps instead of trusting the container's declared duration. Reject missing, non-increasing or discontinuous timelines and report indeterminate progress rather than a misleading 99%.
 - Log declared and measured duration and input/output EOS; retain output-finalization and protection checks. Add packet timeline unit checks and a synthetic fragmented AAC-to-MP3 instrumentation case to the existing test suite. No queue, signing or resume-cache changes.

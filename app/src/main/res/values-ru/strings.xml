@@ -244,6 +244,8 @@
     <string name="audio_mp3_saved">Аудиокнига сохранена одним файлом MP3.</string>
     <string name="audio_transcode_stage">Перекодирование в MP3</string>
     <string name="audio_transcode_progress">Перекодирование в MP3: %1$d%%</string>
+    <string name="audio_transcode_reused">Восстановлено из кэша: %1$d из %2$d глав</string>
+    <string name="audio_transcode_cache_check">Проверка кэша перекодирования…</string>
     <string name="audio_transcode_chapter">Перекодирование главы %1$d из %2$d</string>
     <string name="audio_transcode_chapter_percent">Текущая глава: %1$d%%</string>
     <string name="audio_transcode_unknown_duration">Прогресс главы пока неизвестен…</string>

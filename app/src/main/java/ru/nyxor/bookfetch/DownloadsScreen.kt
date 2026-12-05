@@ -251,10 +251,16 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
             delay(1000)
         }
     }
+    val reused = job.transcodeReusedChapters
+    if (reused != null && reused > 0 && count != null) {
+        Text(stringResource(R.string.audio_transcode_reused,reused,count),style = MaterialTheme.typography.bodyMedium)
+    }
     if (chapter != null && count != null) {
         Text(stringResource(R.string.audio_transcode_chapter,chapter,count), style = MaterialTheme.typography.bodyMedium)
     }
-    if (part != null) {
+    if (chapter == null) {
+        Text(stringResource(R.string.audio_transcode_cache_check),style = MaterialTheme.typography.bodySmall)
+    } else if (part != null) {
         Text(stringResource(R.string.audio_transcode_chapter_percent,(part*100).toInt()), style = MaterialTheme.typography.bodySmall)
         LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth())
     } else {

@@ -34,8 +34,11 @@ internal object DownloadPresentation {
     /** Chapter-weighted approximation, not an audio-duration or speed guarantee. */
     fun transcodeEtaMs(job: DownloadJobEntity, elapsedMs: Long): Long? {
         val fraction = mergeFraction(job) ?: return null
-        if (transcodeChapterFraction(job) == null || elapsedMs < 10_000 || fraction < 0.02f) return null
-        return (elapsedMs.toDouble() * (1-fraction) / fraction).toLong().coerceAtLeast(0)
+        val count = job.chaptersTotal?.takeIf { it > 0 } ?: return null
+        val reused = (job.transcodeReusedChapters ?: 0).coerceIn(0,count).toFloat()/count
+        val newlyProcessed = fraction-reused
+        if (transcodeChapterFraction(job) == null || elapsedMs < 10_000 || newlyProcessed < 0.02f) return null
+        return (elapsedMs.toDouble() * (1-fraction) / newlyProcessed).toLong().coerceAtLeast(0)
     }
 
     fun processingTime(ms: Long): String {

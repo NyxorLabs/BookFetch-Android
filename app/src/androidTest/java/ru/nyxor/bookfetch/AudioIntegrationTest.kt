@@ -97,6 +97,26 @@ class AudioIntegrationTest {
             assertEquals(1000L,progress.last())
             assertTrue(progress.zipWithNext().all { (a,b)->b>=a })
             media(cbr,44100,2,1800L..2300L)
+            // Real finalized MP3 checkpoint can be restored by a new cache instance.
+            val cacheRoot=File(dir,"checkpoints")
+            val jobId=UUID.randomUUID().toString()
+            val cache=AudioChapterCache(cacheRoot)
+            val owner=cache.prepare(jobId,"fixture","test-token",1)
+            val key="a".repeat(64)
+            val input=cache.temporary(jobId).also { first.copyTo(it,overwrite=true) }
+            val cachedSource=cache.commit(jobId,"01.m4a",key,input) {}
+            val identity=cache.transcodeIdentity(jobId,owner,AudioSaveMode.MP3_CHAPTERS,Mp3Encoding.CBR64,1,0,
+                listOf(cachedSource),listOf(key)) {}
+            val working=cache.transcodeTemporary(jobId,"01.mp3")
+            withContext(Dispatchers.IO) {
+                Mp3Transcoder.convert(listOf(cachedSource),working,Mp3Encoding.CBR64,2L*1024*1024,{},{})
+            }
+            media(working,44100,2,1800L..2300L)
+            val checkpoint=cache.commitTranscoded(jobId,"01.mp3",identity,working,2L*1024*1024) {}
+            val reopened=AudioChapterCache(cacheRoot)
+            reopened.prepare(jobId,"fixture","test-token",1)
+            assertArrayEquals(hash(checkpoint),hash(requireNotNull(reopened.loadTranscoded(jobId,"01.mp3",identity,2L*1024*1024) {})))
+            reopened.clear(jobId)
             media(vbr,44100,2,3800L..4500L)
             assertTrue("CBR Info header",String(cbr.readBytes().take(4096).toByteArray(),Charsets.ISO_8859_1).contains("Info"))
             assertTrue("VBR Xing header",String(vbr.readBytes().take(4096).toByteArray(),Charsets.ISO_8859_1).contains("Xing"))
@@ -205,7 +225,7 @@ class AudioIntegrationTest {
                     db.version=8
                 }
                 fun open()=Room.databaseBuilder(context,BookFetchDatabase::class.java,name)
-                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10).build()
+                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11).build()
                 val migrated=open()
                 try {
                     val old=requireNotNull(migrated.downloads().find("old"))
@@ -215,7 +235,8 @@ class AudioIntegrationTest {
                     assertNull(old.transcodeChapterPermille)
                     assertNull(old.transcodeStartedAtMs)
                     assertNull(old.transcodeAudioMs)
-                    migrated.downloads().upsert(old.copy(id="new",bookId="AudioBook:new",audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000))
+                    assertNull(old.transcodeReusedChapters)
+                    migrated.downloads().upsert(old.copy(id="new",bookId="AudioBook:new",audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000,transcodeReusedChapters=1))
                 } finally { migrated.close() }
                 val reopened=open()
                 try {
@@ -225,6 +246,7 @@ class AudioIntegrationTest {
                     assertEquals(360,new.transcodeChapterPermille)
                     assertEquals(1000L,new.transcodeStartedAtMs)
                     assertEquals(2000L,new.transcodeAudioMs)
+                    assertEquals(1,new.transcodeReusedChapters)
                     assertNotNull(reopened.downloads().find("old"))
                 } finally { reopened.close() }
             } finally { context.deleteDatabase(name) }

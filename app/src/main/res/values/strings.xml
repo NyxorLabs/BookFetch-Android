@@ -244,6 +244,8 @@
     <string name="audio_mp3_saved">Audiobook saved as one MP3 file.</string>
     <string name="audio_transcode_stage">Converting audio to MP3</string>
     <string name="audio_transcode_progress">MP3 conversion: %1$d%%</string>
+    <string name="audio_transcode_reused">Restored from conversion cache: %1$d / %2$d chapters</string>
+    <string name="audio_transcode_cache_check">Checking conversion checkpoints…</string>
     <string name="audio_transcode_chapter">Converting chapter %1$d of %2$d</string>
     <string name="audio_transcode_chapter_percent">Current chapter: %1$d%%</string>
     <string name="audio_transcode_unknown_duration">Determining chapter progress…</string>

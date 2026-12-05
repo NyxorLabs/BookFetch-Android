@@ -43,6 +43,9 @@ class QueueStatesTest {
             assertTrue(QueueStates.canCancel(processing))
             assertEquals(QueueStates.QUEUED,interruptedTransferState(processing,true))
         }
+        val separateMp3 = job(QueueStates.RUNNING,"audio_transcode").copy(bookId="AudioBook:book",audioContainer="mp3",audioEncoding="vbr4")
+        assertTrue(QueueStates.canPause(separateMp3))
+        assertFalse(QueueStates.canPause(separateMp3.copy(mergeAudio=true)))
         assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "save")))
         assertTrue(QueueStates.canResume(QueueStates.PAUSED))
         assertTrue(QueueStates.canResume(QueueStates.INTERRUPTED))

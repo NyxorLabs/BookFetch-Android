@@ -37,6 +37,9 @@ class DownloadPresentationTest {
         assertTrue(requireNotNull(DownloadPresentation.transcodeEtaMs(job,20000))>0)
         assertNull(DownloadPresentation.transcodeEtaMs(job.copy(transcodeChapterPermille=null),20000))
         assertNull(DownloadPresentation.transcodeEtaMs(job,1000))
+        assertNull(DownloadPresentation.transcodeEtaMs(job.copy(chapterBytes=1000,transcodeReusedChapters=1),20000))
+        assertTrue(requireNotNull(DownloadPresentation.transcodeEtaMs(job.copy(transcodeReusedChapters=1),20000)) >
+            requireNotNull(DownloadPresentation.transcodeEtaMs(job,20000)))
         assertNull(DownloadPresentation.transcodeChapterFraction(job.copy(stage="download")))
         assertNull(DownloadPresentation.transcodeElapsedMs(job,999))
         assertEquals("01:01:01",DownloadPresentation.processingTime(3661000))

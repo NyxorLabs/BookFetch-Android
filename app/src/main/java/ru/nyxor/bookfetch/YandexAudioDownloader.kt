@@ -325,29 +325,70 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     var sources: List<File> = staged
                     if (outputMode.transcodes) {
                         val encoding = Mp3Encoding.fromStored(job.audioEncoding) ?: throw EpubFailure("audio_transcode")
-                        if (!BuildConfig.MP3_NATIVE || !mergeDir.mkdir()) throw EpubFailure("audio_transcode")
-                        val groups = if (outputMode.merge) listOf(staged) else staged.map { listOf(it) }
-                        var processed = 0L
-                        var encodedBytes = 0L
+                        if (!BuildConfig.MP3_NATIVE) throw EpubFailure("audio_transcode")
+                        val groups = if (outputMode.merge) listOf(staged.toList()) else staged.map { listOf(it) }
+                        val groupKeys = if (outputMode.merge) listOf(keys) else keys.map { listOf(it) }
+                        val outputLimit = if (outputMode.merge) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES
                         val units = staged.size * 1000L
+                        val outputNames = groups.indices.map { AudioOutput.chapterName(it+1,groups.size,"mp3") }
                         val started = android.os.SystemClock.elapsedRealtime()
-                        sources = groups.mapIndexed { i, group ->
-                            val target = File(mergeDir,AudioOutput.chapterName(i+1,groups.size,"mp3"))
-                            val limit = minOf(AudioExport.MAX_SOURCE_BYTES-encodedBytes,
-                                if (outputMode.merge) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES)
-                            if (limit <= 0) throw EpubFailure("audio_transcode_limit")
-                            Mp3Transcoder.convert(group,target,encoding,limit,
-                                progress = { part ->
-                                    progress(EpubProgress("audio_transcode",received,chaptersDone=chapters.size,
-                                        chaptersTotal=chapters.size,chapterBytes=processed+part.unitsDone,chapterTotalBytes=units,
-                                        currentChapter=(processed/1000).toInt()+part.chapterIndex+1,
-                                        transcodeChapterPermille=part.permille,transcodeStartedAtMs=started,
-                                        transcodeAudioMs=part.decodedMs))
-                                }) { ctx.ensureActive() }
-                            processed += group.size * 1000L
-                            encodedBytes += target.length()
-                            target
+                        progress(EpubProgress("audio_transcode",received,chaptersDone=chapters.size,
+                            chaptersTotal=chapters.size,chapterBytes=0,chapterTotalBytes=units,transcodeStartedAtMs=started))
+                        // Validate all candidates first so holes in the cache do not
+                        // reset overall progress or force later good chapters to repeat.
+                        val checkpointKeys = groups.mapIndexed { i, group ->
+                            cache.transcodeIdentity(job.id,owner,outputMode,encoding,chapters.size,i,group,groupKeys[i]) { ctx.ensureActive() }
                         }
+                        val ready = arrayOfNulls<File>(groups.size)
+                        var encodedBytes = 0L
+                        var reused = 0
+                        for (i in groups.indices) {
+                            ctx.ensureActive()
+                            val hit = cache.loadTranscoded(job.id,outputNames[i],checkpointKeys[i],outputLimit) { ctx.ensureActive() } ?: continue
+                            if (hit.length() > AudioExport.MAX_SOURCE_BYTES-encodedBytes) throw EpubFailure("audio_transcode_limit")
+                            ready[i] = hit
+                            encodedBytes += hit.length()
+                            reused += groups[i].size
+                            Log.i("BookFetchAudio","Reused MP3 checkpoint " + (i+1) + "/" + groups.size)
+                        }
+                        var processed = reused * 1000L
+                        val encodeStarted = android.os.SystemClock.elapsedRealtime()
+                        suspend fun report(chapter: Int?, part: Int?, decodedMs: Long?, done: Long) {
+                            progress(EpubProgress("audio_transcode",received,chaptersDone=chapters.size,
+                                chaptersTotal=chapters.size,chapterBytes=done,chapterTotalBytes=units,
+                                currentChapter=chapter,transcodeChapterPermille=part,transcodeStartedAtMs=encodeStarted,
+                                transcodeAudioMs=decodedMs,transcodeReusedChapters=reused))
+                        }
+                        report(null,null,null,processed)
+                        for (i in groups.indices) {
+                            if (ready[i] != null) continue
+                            ctx.ensureActive()
+                            val group = groups[i]
+                            val limit = minOf(AudioExport.MAX_SOURCE_BYTES-encodedBytes,outputLimit)
+                            if (limit <= 0) throw EpubFailure("audio_transcode_limit")
+                            val temp = cache.transcodeTemporary(job.id,outputNames[i])
+                            var decodedMs = 0L
+                            try {
+                                Mp3Transcoder.convert(group,temp,encoding,limit,
+                                    progress = { part ->
+                                        decodedMs = part.decodedMs
+                                        // Do not count the last chapter as finished until
+                                        // validation and durable checkpoint commit succeed.
+                                        val done = part.unitsDone.coerceAtMost(group.size*1000L-1)
+                                        val chapter = if (outputMode.merge) part.chapterIndex+1 else i+1
+                                        report(chapter,if (part.unitsDone == group.size*1000L) 999 else part.permille,
+                                            part.decodedMs,processed+done)
+                                    }) { ctx.ensureActive() }
+                                validateAudio(temp,"mp3") { ctx.ensureActive() }
+                                val target = cache.commitTranscoded(job.id,outputNames[i],checkpointKeys[i],temp,limit) { ctx.ensureActive() }
+                                ready[i] = target
+                                processed += group.size * 1000L
+                                encodedBytes += target.length()
+                                report(if (outputMode.merge) chapters.size else i+1,1000,decodedMs,processed)
+                            } finally { temp.delete() }
+                        }
+                        if (reused == chapters.size) report(chapters.size,1000,null,units)
+                        sources = ready.map { requireNotNull(it) }
                         merged = outputMode.merge
                     } else if (job.mergeAudio) {
                         progress(EpubProgress("audio_merge", received, chaptersDone = chapters.size, chaptersTotal = chapters.size,

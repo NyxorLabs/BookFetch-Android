@@ -81,6 +81,10 @@ internal class AudioChapterCache(private val root: File) {
             val work = File(dir,name)
             if (work.exists() && !work.deleteRecursively()) throw EpubFailure("audio_cache")
         }
+        // Only committed transcoding checkpoints survive prepare; abandoned
+        // working output and record temp files cannot be reused.
+        File(dir,"transcoded").listFiles()?.filter { it.name.endsWith(".part") || it.name.endsWith(".tmp") }
+            ?.forEach(::remove)
         return owner
     }
 
@@ -208,6 +212,61 @@ internal class AudioChapterCache(private val root: File) {
         if (!temp.renameTo(file)) throw EpubFailure("audio_cache")
         write(record(file),JSONObject().put("identity",identity).put("bytes",size).put("sha256",digest))
         return file
+    }
+
+    /** Separate from the transient merged/tagged directories. Input files have
+     * already passed the normal source cache identity and integrity checks. */
+    fun transcodeIdentity(id: String, owner: String, mode: AudioSaveMode, encoding: Mp3Encoding,
+        count: Int, index: Int, sources: List<File>, keys: List<String>, check: () -> Unit): String {
+        require(mode.transcodes && count in 1..AudioExport.MAX_CHAPTERS && index in 0 until count &&
+            sources.isNotEmpty() && sources.size == keys.size && hashPattern.matches(owner))
+        require(if (mode.merge) index == 0 && sources.size == count else sources.size == 1)
+        val fields = sources.zip(keys).flatMap { (file,key) ->
+            require(file.parentFile == directory(id) && namePattern.matches(file.name) &&
+                file.isFile && hashPattern.matches(key))
+            listOf(file.name,key,fileHash(file,check))
+        }
+        return hash("mp3-checkpoint-v1",id,owner,mode.name,encoding.stored,count.toString(),index.toString(),*fields.toTypedArray())
+    }
+
+    private fun transcodeTarget(id: String, name: String): File {
+        require(namePattern.matches(name) && name.endsWith(".mp3"))
+        return File(File(directory(id),"transcoded"),name)
+    }
+
+    fun loadTranscoded(id: String, name: String, identity: String, limit: Long, check: () -> Unit): File? {
+        val file = transcodeTarget(id,name)
+        val meta = read(record(file))
+        val size = meta?.optLong("bytes",-1) ?: -1
+        if (meta != null && meta.optString("identity") == identity && size in 1..limit &&
+            file.isFile && file.length() == size && hashPattern.matches(meta.optString("sha256")) &&
+            fileHash(file,check) == meta.optString("sha256")) return file
+        remove(record(file))
+        remove(file)
+        return null
+    }
+
+    fun transcodeTemporary(id: String, name: String): File {
+        val target = transcodeTarget(id,name)
+        val dir = target.parentFile ?: throw EpubFailure("audio_cache")
+        if (!dir.isDirectory && !dir.mkdirs()) throw EpubFailure("audio_cache")
+        return File(dir,name+".part").also(::remove)
+    }
+
+    /** Caller must finalize, sync and media-validate the encoder output first.
+     * A crash before the atomic record rename leaves an untrusted file. */
+    fun commitTranscoded(id: String, name: String, identity: String, temp: File, limit: Long, check: () -> Unit): File {
+        val target = transcodeTarget(id,name)
+        require(temp == File(target.parentFile,name+".part") && temp.isFile && hashPattern.matches(identity))
+        val size = temp.length()
+        if (size !in 1..limit) throw EpubFailure("audio_transcode_limit")
+        val digest = fileHash(temp,check)
+        check()
+        remove(record(target))
+        remove(target)
+        if (!temp.renameTo(target)) throw EpubFailure("audio_cache")
+        write(record(target),JSONObject().put("identity",identity).put("bytes",size).put("sha256",digest))
+        return target
     }
 
     /** Cheap inventory for the UI, not authorization or integrity validation.

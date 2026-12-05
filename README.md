@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.15.1 MP3 packet timeline progress
+## Status: 1.0.0-alpha.12.16 resumable MP3 processing
+
+AUDIO-002: verified, finalized MP3 outputs are kept in a dedicated per-job private cache, keyed to actual source bytes, fresh source identities, account, job, ordering and encoder settings. Resume reuses valid checkpoints even with holes, rejects corrupt or incomplete files, and restarts only unfinished independent chapters. The combined MP3 mode reuses a complete verified book after tagging/save interruption; an interrupted continuous encode must restart because encoder state is not persisted. Pause is enabled during separate-chapter MP3 conversion. Progress includes restored chapter count and ETA excludes restored work. Explicit cancel, retry from the beginning, removal and successful completion clear checkpoints with the original cache. Android can evict cache files; access is rechecked on resume, which still requires explicit user action after process death. No new automatic boot scheduling or signing changes. Room 10-to-11 migration preserves jobs. Unit and Android fixture tests cover checkpoint integrity and reopening; physical interruption acceptance pending.
+
+### Previous milestone: 1.0.0-alpha.12.15.1 MP3 packet timeline progress
 
 AUDIO-001 follow-up: a physical-device report showed the first chapter reaching 99% rapidly. The previous denominator was MediaFormat's declared duration, which can be incomplete for fragmented input. Measure the actual packet timeline before decoding using a separate cancellable extractor, and display indeterminate chapter progress if the timeline cannot be trusted. Log declared and measured duration and both codec EOS events. Never mark the last chapter complete until the output is finalized. Add a synthetic fragmented AAC conversion case and timestamp validation tests. The exact cause on the reported source remains unconfirmed; no background scheduling, signing or resume-cache changes.
 
