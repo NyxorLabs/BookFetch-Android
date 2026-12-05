@@ -33,7 +33,7 @@ import ru.nyxor.bookfetch.provider.*
 @Composable
 internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
     searchState: YandexSearchState, searchScope: CoroutineScope, scroll: ScrollState,
-    query: String, onQueryChange: (String)->Unit, onOpenDownloads: () -> Unit) {
+    query: String, onQueryChange: (String)->Unit, jobs: List<DownloadJobEntity>, onOpenDownloads: () -> Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val focus=LocalFocusManager.current
@@ -65,7 +65,6 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
     val seriesResults=searchState.seriesResults
     val enqueueMessages=searchState.enqueueMessages
     var sourceOpenError by remember { mutableStateOf(false) }
-    val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 

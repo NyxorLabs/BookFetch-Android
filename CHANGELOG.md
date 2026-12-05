@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.14.1.1
+- Fix T03 from independent device acceptance: keep the download history flow collected above the tab content so returning to Downloads never renders a temporary empty history and resets the scroll. Share the retained rows with Search.
+- Add a Compose navigation instrumentation regression with synthetic completed jobs and a delayed history flow. Retest T03, T12 and R03 on device; previous 22 PASS are not a substitute for the new build's acceptance. No download engine, database or signing changes.
+
 ## 1.0.0-alpha.14.1 (UI-002/003/008/014/015)
 - Retain the search session and running requests across tabs; give each route independent scroll, including account settings. Preserve batch enqueue feedback and operations when returning from Downloads.
 - Label submitted queries, disable stale-query pagination, distinguish cancellation and errors from empty success, add IME Search and explicit Clear. New search starts at the top. In-memory result state only, no durable cache.

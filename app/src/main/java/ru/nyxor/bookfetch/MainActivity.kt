@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,7 +75,7 @@ class MainActivity : AppCompatActivity() {
             }
             MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B5FF))
                 else lightColorScheme(primary = Color(0xFF5635B5))) {
-                BookFetchApp(app, settings, openDownloads, { openDownloads = false }) { login.launch(YandexAuthLoginOptions()) }
+                BookFetchApp(app, settings, openDownloads, { openDownloads = false }, app.downloadQueue) { login.launch(YandexAuthLoginOptions()) }
             }
         }
     }
@@ -90,7 +91,8 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openDownloads: Boolean, onDownloadsOpened: () -> Unit, onYandexLogin: () -> Unit) {
+internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openDownloads: Boolean,
+    onDownloadsOpened: () -> Unit, queue: DownloadQueue, onYandexLogin: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
     LaunchedEffect(openDownloads) {
         if (openDownloads) {
@@ -119,13 +121,17 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openD
     }
     val routeState=rememberSaveableStateHolder()
     val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
-    val queue = remember(app) { app.downloadQueue }
+    // Collect once above the route content. A cold Room flow initially emits
+    // no history until its query completes. Recollecting inside DownloadsScreen
+    // would temporarily shorten the Column and clamp its saved scroll to zero.
+    val jobs=queue.jobs.collectAsStateWithLifecycle(initialValue=emptyList())
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
         bottomBar = {
             NavigationBar {
                 Page.entries.forEach { item ->
                     NavigationBarItem(selected = page == item, onClick = { selected = item.name },
+                        modifier = Modifier.testTag("nav-"+item.name),
                         icon = { Icon(item.icon, contentDescription = null) },
                         label = { Text(stringResource(item.title), maxLines = 1) })
                 }
@@ -133,15 +139,15 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openD
         }
     ) { padding ->
         routeState.SaveableStateProvider(page.name) {
-            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(20.dp),
+            Column(Modifier.fillMaxSize().padding(padding).testTag("route-"+page.name).verticalScroll(scroll).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
                 when(page) {
                     Page.SEARCH -> YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue, settings,
-                        searchState,searchScope,searchScroll,searchQuery,{searchQuery=it}) { selected=Page.DOWNLOADS.name }
+                        searchState,searchScope,searchScroll,searchQuery,{searchQuery=it},jobs.value) { selected=Page.DOWNLOADS.name }
                     Page.SETTINGS -> SettingsScreen(app.settings,app.downloadStorage,settings)
                     Page.CATALOGS -> CatalogsScreen(app,catalogCount,catalogOpened,{catalogOpened=it},onYandexLogin)
-                    Page.DOWNLOADS -> DownloadsScreen(queue,app.coverLoader)
+                    Page.DOWNLOADS -> DownloadsScreen(queue,app.coverLoader,jobs.value)
                     Page.LIBRARY -> Text(stringResource(page.message))
                 }
             }

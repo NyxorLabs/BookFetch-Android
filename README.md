@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.1 search and navigation usability
+## Status: 1.0.0-alpha.14.1.1 downloads scroll regression fix
+
+Independent physical-device QA for alpha.14.1 recorded 22 PASS, 1 FAIL (T03), 2 BLOCKED (T12/R03). See the private BookFetch-QA report, commit 6d339fd110d4eef2fe2bea82a34d636c7c4c5808. T03: a tab-local cold Room flow emitted an initial empty list, shortening the scrollable history and clamping its offset. Collect jobs once at the root and pass the retained list to both Downloads and Search. Add a Compose instrumentation regression using the actual navigation UI with a delayed synthetic history flow; no real downloads or account changes. CI and physical retest pending. No database or signing changes.
+
+### Previous milestone: 1.0.0-alpha.14.1 search and navigation usability
 
 UI-002/003/008/014/015: retain search input, submitted query, bounded result list, pagination, status and enqueue feedback across tab switches, including a running search. Separate scroll states for the five tabs and the nested account route. Show the submitted query, label edited input, disable pagination while the input differs, distinguish cancellation from empty success, and submit via IME Search or the button. Explicit Clear resets the search; a new request scrolls to the top. Result state is in-memory for the activity session (not a durable cache); process death or activity recreation may require a new search. No changes to provider export, Room or APK signing. State regression tests added; device UI acceptance pending.
 

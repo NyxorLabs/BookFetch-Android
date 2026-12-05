@@ -40,8 +40,7 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader) {
-    val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
+fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<DownloadJobEntity>) {
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
