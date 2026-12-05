@@ -4,11 +4,20 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.util.Log
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteOrder
 import kotlinx.coroutines.CancellationException
 import ru.nyxor.bookfetch.mp3.LameEncoder
+
+internal data class Mp3Progress(val chapterIndex: Int, val permille: Int?, val decodedMs: Long) {
+    val unitsDone: Long get() = chapterIndex * 1000L + (permille ?: 0)
+}
+
+/** A missing duration is unknown, not zero percent. Only EOS and successful finalization may report 1000. */
+internal fun mp3ChapterPermille(decodedUs: Long, durationUs: Long): Int? =
+    if (durationUs <= 0) null else (decodedUs.coerceAtLeast(0).toDouble() / durationUs * 1000).toInt().coerceIn(0,999)
 
 /** Decode only already authorized, unencrypted local audio. Encode a continuous
  * PCM stream without writing an intermediate WAV or modifying cached chapters. */
@@ -24,11 +33,12 @@ internal object Mp3Transcoder {
     }
 
     suspend fun convert(sources: List<File>, target: File, encoding: Mp3Encoding, limit: Long,
-        progress: suspend (Long) -> Unit, check: () -> Unit) {
+        progress: suspend (Mp3Progress) -> Unit, check: () -> Unit) {
         require(!target.exists() && sources.isNotEmpty())
         var encoder: LameEncoder? = null
         var config: Pcm? = null
         var success = false
+        var lastDecodedMs = 0L
         try {
             check()
             RandomAccessFile(target,"rw").use { out ->
@@ -38,17 +48,22 @@ internal object Mp3Transcoder {
                     out.write(data)
                 }
                 for ((index,source) in sources.withIndex()) {
-                    progress(index*1000L)
-                    decode(source,check,report = { part -> progress(index*1000L+part) }) { format, samples, frames ->
+                    Log.i("BookFetchAudio", "MP3 chapter ${index+1}/${sources.size} start; sourceBytes=${source.length()}")
+                    progress(Mp3Progress(index,null,0))
+                    lastDecodedMs = decode(source,check,report = { part, decodedMs ->
+                        progress(Mp3Progress(index,part,decodedMs))
+                    }) { format, samples, frames ->
                         if (config == null) {
                             config = format
                             encoder = LameEncoder(format.rate,format.channels,encoding.kbps,encoding.vbr)
                         } else require(config == format) { "Incompatible chapter PCM format" }
                         write(requireNotNull(encoder).encode(samples,frames))
                     }
-                    progress((index+1)*1000L)
+                    Log.i("BookFetchAudio", "MP3 chapter ${index+1}/${sources.size} decodedMs=$lastDecodedMs; outputBytes=${out.length()}")
+                    if (index < sources.lastIndex) progress(Mp3Progress(index,1000,lastDecodedMs))
                 }
                 val enc = requireNotNull(encoder)
+                Log.i("BookFetchAudio", "MP3 finalizing output")
                 write(enc.finish())
                 val tag = enc.finalTag()
                 require(tag.size.toLong() <= out.length())
@@ -57,19 +72,21 @@ internal object Mp3Transcoder {
                 out.fd.sync()
                 require(out.length() in 1..limit)
             }
+            progress(Mp3Progress(sources.lastIndex,1000,lastDecodedMs))
+            Log.i("BookFetchAudio", "MP3 output finalized; bytes=${target.length()}")
             success = true
         } catch (e: CancellationException) { throw e }
         catch (e: EpubFailure) { throw e }
-        catch (_: LinkageError) { check(); throw EpubFailure("audio_transcode") }
-        catch (_: Exception) { check(); throw EpubFailure("audio_transcode") }
+        catch (e: LinkageError) { check(); Log.e("BookFetchAudio", "MP3 native failure: " + e.javaClass.simpleName); throw EpubFailure("audio_transcode") }
+        catch (e: Exception) { check(); Log.e("BookFetchAudio", "MP3 conversion failure: " + e.javaClass.simpleName); throw EpubFailure("audio_transcode") }
         finally {
             encoder?.close()
             if (!success) target.delete()
         }
     }
 
-    private suspend fun decode(source: File, check: () -> Unit, report: suspend (Long) -> Unit,
-        consume: (Pcm,ShortArray,Int) -> Unit) {
+    private suspend fun decode(source: File, check: () -> Unit, report: suspend (Int?,Long) -> Unit,
+        consume: (Pcm,ShortArray,Int) -> Unit): Long {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -80,7 +97,8 @@ internal object Mp3Transcoder {
             val input = extractor.getTrackFormat(0)
             val mime = requireNotNull(input.getString(MediaFormat.KEY_MIME))
             require(mime in setOf("audio/mp4a-latm","audio/mpeg","audio/alac"))
-            val duration = if (input.containsKey(MediaFormat.KEY_DURATION)) input.getLong(MediaFormat.KEY_DURATION) else 0L
+            val duration = runCatching { input.getLong(MediaFormat.KEY_DURATION) }.getOrDefault(0L)
+            Log.i("BookFetchAudio", "MP3 decoder input: mime=$mime durationUs=$duration")
             input.setInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT)
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
@@ -91,8 +109,10 @@ internal object Mp3Transcoder {
             var outputEnded = false
             var format: Pcm? = null
             var framesDecoded = 0L
-            var lastUpdate = System.nanoTime()
-            var lastActivity = lastUpdate
+            var lastActivity = System.nanoTime()
+            var lastUpdate = 0L
+            var lastLog = lastActivity
+            var lastPermille: Int? = null
             val info = MediaCodec.BufferInfo()
             while (!outputEnded) {
                 check()
@@ -151,14 +171,28 @@ internal object Mp3Transcoder {
                 }
                 val now = System.nanoTime()
                 if (activity) lastActivity = now
-                require(now-lastActivity <= STALL_NS) { "Decoder stalled" }
+                if (now-lastActivity > STALL_NS) {
+                    Log.e("BookFetchAudio", "MP3 decoder stalled; frames=$framesDecoded inputEnded=$inputEnded")
+                    throw EpubFailure("audio_transcode")
+                }
                 val rate = format?.rate
-                if (duration > 0 && rate != null && now-lastUpdate >= 250_000_000L) {
-                    report(((framesDecoded.toDouble()/rate*1_000_000/duration)*1000).toLong().coerceIn(0,999))
+                val decodedUs = if (rate != null) framesDecoded * 1_000_000L / rate else 0L
+                val part = mp3ChapterPermille(decodedUs,duration)
+                // Report even without duration metadata: decoded audio time is real work.
+                // Force the first positive fraction so fast chapters also have intermediate progress.
+                if (lastUpdate == 0L || now-lastUpdate >= 500_000_000L ||
+                    (part != null && part > 0 && (lastPermille ?: 0) == 0)) {
+                    report(part,decodedUs/1000)
                     lastUpdate = now
+                    lastPermille = part
+                }
+                if (now-lastLog >= 5_000_000_000L) {
+                    Log.i("BookFetchAudio", "MP3 heartbeat: decodedMs=${decodedUs/1000} frames=$framesDecoded permille=$part inputEnded=$inputEnded")
+                    lastLog = now
                 }
             }
             require(inputEnded && framesDecoded > 0)
+            return framesDecoded * 1000L / requireNotNull(format).rate
         } finally {
             codec?.let { runCatching { it.stop() }; runCatching { it.release() } }
             extractor.release()

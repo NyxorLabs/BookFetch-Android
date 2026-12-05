@@ -25,6 +25,24 @@ internal object DownloadPresentation {
         return ((job.chapterBytes ?: 0L).coerceIn(0L,total).toDouble()/total).toFloat()
     }
 
+    fun transcodeChapterFraction(job: DownloadJobEntity): Float? =
+        if (job.stage == "audio_transcode") job.transcodeChapterPermille?.coerceIn(0,1000)?.div(1000f) else null
+
+    fun transcodeElapsedMs(job: DownloadJobEntity, nowMs: Long): Long? =
+        if (job.stage == "audio_transcode") job.transcodeStartedAtMs?.takeIf { it in 0..nowMs }?.let { nowMs-it } else null
+
+    /** Chapter-weighted approximation, not an audio-duration or speed guarantee. */
+    fun transcodeEtaMs(job: DownloadJobEntity, elapsedMs: Long): Long? {
+        val fraction = mergeFraction(job) ?: return null
+        if (transcodeChapterFraction(job) == null || elapsedMs < 10_000 || fraction < 0.02f) return null
+        return (elapsedMs.toDouble() * (1-fraction) / fraction).toLong().coerceAtLeast(0)
+    }
+
+    fun processingTime(ms: Long): String {
+        val seconds = ms.coerceAtLeast(0)/1000
+        return String.format(java.util.Locale.ROOT,"%02d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60)
+    }
+
     /** Fraction of chapters, not an estimate of the book's byte size. */
     fun chapterFraction(job: DownloadJobEntity): Float? {
         if (isMergeStage(job.stage)) return null

@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.14.1 automatic phone-test packages
+## Status: 1.0.0-alpha.12.15 MP3 processing progress and diagnosis
+
+AUDIO-001: MP3 progress includes the active chapter, separate chapter and overall chapter-weighted progress, decoded audio time, elapsed time and a rough ETA when enough progress is known. Missing track duration no longer suppresses heartbeat callbacks: the chapter remains indeterminate and decoded audio time is reported. Diagnostic logs under BookFetchAudio describe decoder metadata, work, finalization and errors without book names or URLs. A nullable Room 9-to-10 migration preserves existing jobs and settings. Existing Android instrumentation includes an additional 90-second synthetic VBR conversion with intermediate-progress assertions. No network, background scheduling or signing changes. Physical-device screen-off and long-book acceptance are pending; the actual cause of the reported 7% stall is not yet proven.
+
+### Previous CI milestone: automatic phone-test packages
 
 The owner approved automatic distribution of subsequent test builds on main on 2026-12-05. Each successful push to main now uploads the permanently signed phone-test APK with exact corresponding source, checksums and rebuild instructions after all existing checks pass. Manual `publish_test_apk` remains available; pull requests do not publish signed APKs. No stable release is created. See [distribution preparation](native/mp3/DISTRIBUTION.md) for scope and source-retention obligations. No runtime or signing-key change.
 

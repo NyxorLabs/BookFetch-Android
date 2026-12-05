@@ -26,6 +26,26 @@ class DownloadPresentationTest {
         assertNull(DownloadPresentation.mergeFraction(row.copy(stage="download")))
     }
 
+    @Test fun transcodeReportsChapterAndOverallSeparately() {
+        val job=DownloadJobEntity("id","yandex","AudioBook:book","Title",createdAt=1,
+            state=QueueStates.RUNNING,stage="audio_transcode",chaptersDone=13,chaptersTotal=13,
+            currentChapter=2,chapterBytes=1360,chapterTotalBytes=13000,
+            transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000)
+        assertEquals(0.36f,requireNotNull(DownloadPresentation.transcodeChapterFraction(job)),0.0001f)
+        assertEquals(1360f/13000,requireNotNull(DownloadPresentation.mergeFraction(job)),0.0001f)
+        assertEquals(20000L,DownloadPresentation.transcodeElapsedMs(job,21000))
+        assertTrue(requireNotNull(DownloadPresentation.transcodeEtaMs(job,20000))>0)
+        assertNull(DownloadPresentation.transcodeEtaMs(job.copy(transcodeChapterPermille=null),20000))
+        assertNull(DownloadPresentation.transcodeEtaMs(job,1000))
+        assertNull(DownloadPresentation.transcodeChapterFraction(job.copy(stage="download")))
+        assertNull(DownloadPresentation.transcodeElapsedMs(job,999))
+        assertEquals("01:01:01",DownloadPresentation.processingTime(3661000))
+        assertNull(mp3ChapterPermille(5000,0))
+        assertEquals(500,mp3ChapterPermille(5000,10000))
+        assertEquals(999,mp3ChapterPermille(11000,10000))
+        assertEquals(1000L,Mp3Progress(1,null,123).unitsDone)
+    }
+
     @Test fun coverUsesOnlySourceAllowlist() {
         val url = "https://api.bookmate.yandex.net/assets/abc/cover.jpg"
         assertEquals(url,DownloadPresentation.cover("yandex",url))

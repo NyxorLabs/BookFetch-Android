@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.12.15 (AUDIO-001)
+- Report the active MP3 chapter, chapter percent when duration is known, overall chapter-weighted percent, decoded audio time, elapsed time and approximate ETA. Report progress heartbeats even without duration; add safe diagnostic logs and retain the existing decoder stall check.
+- Preserve queued jobs using a nullable Room 9-to-10 migration; clear progress on stage changes and recovery. Update notification text with chapter and overall percent. Add unit checks and a longer synthetic VBR instrumentation case to the existing test suite. No background scheduling, signing or profile changes.
+
 ## 1.0.0-alpha.12.14.1 (CI-only; automatic phone-test packages)
 - Record the owner's standing approval for subsequent phone-test builds on main. Publish the signed APK with exact corresponding sources and verified checksums after successful push CI; retain manual `publish_test_apk` and exclude pull requests. Preserve every existing native, Android, replacement and signature check. No runtime changes, signing-key changes or stable release.
 

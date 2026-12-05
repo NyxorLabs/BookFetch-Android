@@ -330,15 +330,19 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         var processed = 0L
                         var encodedBytes = 0L
                         val units = staged.size * 1000L
+                        val started = android.os.SystemClock.elapsedRealtime()
                         sources = groups.mapIndexed { i, group ->
                             val target = File(mergeDir,AudioOutput.chapterName(i+1,groups.size,"mp3"))
                             val limit = minOf(AudioExport.MAX_SOURCE_BYTES-encodedBytes,
                                 if (outputMode.merge) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES)
                             if (limit <= 0) throw EpubFailure("audio_transcode_limit")
                             Mp3Transcoder.convert(group,target,encoding,limit,
-                                progress = { done ->
+                                progress = { part ->
                                     progress(EpubProgress("audio_transcode",received,chaptersDone=chapters.size,
-                                        chaptersTotal=chapters.size,chapterBytes=processed+done,chapterTotalBytes=units))
+                                        chaptersTotal=chapters.size,chapterBytes=processed+part.unitsDone,chapterTotalBytes=units,
+                                        currentChapter=(processed/1000).toInt()+part.chapterIndex+1,
+                                        transcodeChapterPermille=part.permille,transcodeStartedAtMs=started,
+                                        transcodeAudioMs=part.decodedMs))
                                 }) { ctx.ensureActive() }
                             processed += group.size * 1000L
                             encodedBytes += target.length()

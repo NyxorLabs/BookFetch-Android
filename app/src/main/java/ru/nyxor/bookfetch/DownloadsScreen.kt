@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -239,6 +240,43 @@ private fun mergeProgressText(job: DownloadJobEntity, fraction: Float?): String 
 }
 
 @Composable
+private fun TranscodeProgress(job: DownloadJobEntity) {
+    val chapter = job.currentChapter
+    val count = job.chaptersTotal
+    val part = DownloadPresentation.transcodeChapterFraction(job)
+    val overall = DownloadPresentation.mergeFraction(job)
+    val now by produceState(android.os.SystemClock.elapsedRealtime(),job.id,job.transcodeStartedAtMs) {
+        while (true) {
+            value = android.os.SystemClock.elapsedRealtime()
+            delay(1000)
+        }
+    }
+    if (chapter != null && count != null) {
+        Text(stringResource(R.string.audio_transcode_chapter,chapter,count), style = MaterialTheme.typography.bodyMedium)
+    }
+    if (part != null) {
+        Text(stringResource(R.string.audio_transcode_chapter_percent,(part*100).toInt()), style = MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth())
+    } else {
+        Text(stringResource(R.string.audio_transcode_unknown_duration), style = MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    job.transcodeAudioMs?.let {
+        Text(stringResource(R.string.audio_transcode_audio_time,DownloadPresentation.processingTime(it)), style = MaterialTheme.typography.bodySmall)
+    }
+    if (overall != null) {
+        Text(stringResource(R.string.audio_transcode_overall,(overall*100).toInt()), style = MaterialTheme.typography.bodyMedium)
+        LinearProgressIndicator(progress = { overall }, modifier = Modifier.fillMaxWidth())
+    }
+    DownloadPresentation.transcodeElapsedMs(job,now)?.let { elapsed ->
+        Text(stringResource(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(elapsed)), style = MaterialTheme.typography.bodySmall)
+        DownloadPresentation.transcodeEtaMs(job,elapsed)?.let { eta ->
+            Text(stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta)), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false) {
     val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
     val outputMode = AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
@@ -295,6 +333,13 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     val merging = DownloadPresentation.isMergeStage(job.stage) && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)
     val chapterFraction = DownloadPresentation.chapterFraction(job)
     val mergeFraction = DownloadPresentation.mergeFraction(job)
+    if (job.stage == "audio_transcode" && job.state == QueueStates.RUNNING) {
+        if (chapters != null) Text(stringResource(R.string.audio_transcode_downloaded,job.chaptersDone ?: 0,chapters),
+            style = MaterialTheme.typography.bodySmall)
+        TranscodeProgress(job)
+        Text(downloadSizeText(job.bytesDownloaded),style = MaterialTheme.typography.bodySmall)
+        return
+    }
     if (stable) {
         if (job.bookId.startsWith("AudioBook:")) {
             Text(if (chapters != null) stringResource(R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters)

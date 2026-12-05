@@ -244,6 +244,15 @@
     <string name="audio_mp3_saved">Аудиокнига сохранена одним файлом MP3.</string>
     <string name="audio_transcode_stage">Перекодирование в MP3</string>
     <string name="audio_transcode_progress">Перекодирование в MP3: %1$d%%</string>
+    <string name="audio_transcode_chapter">Перекодирование главы %1$d из %2$d</string>
+    <string name="audio_transcode_chapter_percent">Текущая глава: %1$d%%</string>
+    <string name="audio_transcode_unknown_duration">Прогресс главы пока неизвестен…</string>
+    <string name="audio_transcode_audio_time">Обработано аудио в главе: %1$s</string>
+    <string name="audio_transcode_overall">Общий прогресс (по главам): %1$d%%</string>
+    <string name="audio_transcode_elapsed">Прошло: %1$s</string>
+    <string name="audio_transcode_eta">Примерно осталось: %1$s</string>
+    <string name="audio_transcode_downloaded">Скачано: %1$d из %2$d глав</string>
+    <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>
     <string name="audio_transcode_error">Не удалось перекодировать в MP3. Исходные главы сохранены для повтора.</string>
     <string name="audio_profile_title">Профили обработки аудио</string>
     <string name="audio_profile_choose">Выбрать профиль</string>

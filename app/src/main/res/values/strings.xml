@@ -244,6 +244,15 @@
     <string name="audio_mp3_saved">Audiobook saved as one MP3 file.</string>
     <string name="audio_transcode_stage">Converting audio to MP3</string>
     <string name="audio_transcode_progress">MP3 conversion: %1$d%%</string>
+    <string name="audio_transcode_chapter">Converting chapter %1$d of %2$d</string>
+    <string name="audio_transcode_chapter_percent">Current chapter: %1$d%%</string>
+    <string name="audio_transcode_unknown_duration">Determining chapter progress…</string>
+    <string name="audio_transcode_audio_time">Audio processed in this chapter: %1$s</string>
+    <string name="audio_transcode_overall">Overall (chapter-weighted): %1$d%%</string>
+    <string name="audio_transcode_elapsed">Elapsed: %1$s</string>
+    <string name="audio_transcode_eta">Estimated remaining: %1$s</string>
+    <string name="audio_transcode_downloaded">Downloaded: %1$d / %2$d chapters</string>
+    <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>
     <string name="audio_transcode_error">MP3 conversion failed. Source chapters retained for retry.</string>
     <string name="audio_profile_title">Audio processing profiles</string>
     <string name="audio_profile_choose">Choose a profile</string>

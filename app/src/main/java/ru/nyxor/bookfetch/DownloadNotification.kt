@@ -38,6 +38,8 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
     return when {
         job.stage == "audio_merge" && total != null && total in 1..AudioExport.MAX_CHAPTERS.toLong() && done != null && percent != null ->
             getString(R.string.audio_merge_progress, done.coerceIn(0L,total).toInt(),total.toInt(),percent)
+        job.stage == "audio_transcode" && percent != null && job.currentChapter != null && job.chaptersTotal != null ->
+            getString(R.string.audio_transcode_notification,job.currentChapter,job.chaptersTotal,percent)
         job.stage == "audio_transcode" && percent != null -> getString(R.string.audio_transcode_progress,percent)
         job.stage == "audio_merge_verify" && percent != null ->
             getString(R.string.audio_merge_verify_progress,percent)
