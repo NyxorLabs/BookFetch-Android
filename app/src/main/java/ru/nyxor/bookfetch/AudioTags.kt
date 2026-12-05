@@ -207,7 +207,14 @@ internal object AudioTags {
         val children = atoms(moov.body)
         valid(children.any { it.kind == "mvhd" } && children.any { it.kind == "trak" } &&
             children.none { it.kind in setOf("cmov","rmra") || (!fragmented && it.kind == "mvex") }, "mp4_movie")
+        valid(children.count { it.kind == "udta" } <= 1)
         val udta = children.singleOrNull { it.kind == "udta" }?.let { atoms(it.body) }.orEmpty()
+        return atom("moov", replace(children,"udta",taggedUdta(udta,f)))
+    }
+
+    /** Only user metadata is materialized. Keep technical track tables separate. */
+    private fun taggedUdta(udta: List<Atom>, f: Fields): ByteArray {
+        valid(udta.count { it.kind == "meta" } <= 1)
         val meta = udta.singleOrNull { it.kind == "meta" }?.body
         if (meta != null) valid(meta.size >= 4 && meta.take(4).all { it.toInt() == 0 })
         val metaChildren = if (meta == null) emptyList() else atoms(meta.copyOfRange(4, meta.size))
@@ -227,7 +234,7 @@ internal object AudioTags {
             int(0), int(0), byteArrayOf(0))
         val updatedMetaChildren = replace(metaChildren, "ilst", updatedIlst)
         val updatedMeta = atom("meta", int(0), if (hdlr == null) bytes(handler, updatedMetaChildren) else updatedMetaChildren)
-        return atom("moov", replace(children,"udta",atom("udta",replace(udta,"meta",updatedMeta))))
+        return atom("udta",replace(udta,"meta",updatedMeta))
     }
 
     private data class Top(val kind: String, val start: Long, val size: Long, val toEof: Boolean, val header: Int)
@@ -361,6 +368,54 @@ internal object AudioTags {
         copy(input,out,suffix,input.length()-suffix,check)
     }
 
+    private data class MoviePlan(val children: List<Top>, val udta: ByteArray, val payload: Long)
+
+    /** Parse only child headers of an ordinary movie. A long audiobook can
+     * have millions of sample sizes inside trak; never allocate those tables. */
+    private fun ordinaryMovie(input: RandomAccessFile, moov: Top, f: Fields, check: () -> Unit): MoviePlan {
+        val children = mutableListOf<Top>()
+        val end = moov.start + moov.size
+        var pos = moov.start + moov.header
+        while (pos < end) {
+            check()
+            valid(end-pos >= 8 && children.size < 10000,"mp4_movie")
+            input.seek(pos)
+            val n = input.readInt().toLong() and 0xffffffffL
+            val kind = String(ByteArray(4).also { input.readFully(it) },latin)
+            val header = if (n == 1L) 16 else 8
+            valid(end-pos >= header && n != 0L,"mp4_movie")
+            val size = if (n == 1L) input.readLong() else n
+            valid(size in header.toLong()..(end-pos),"mp4_movie")
+            children.add(Top(kind,pos,size,false,header))
+            pos += size
+        }
+        valid(children.any { it.kind == "mvhd" } && children.any { it.kind == "trak" } &&
+            children.none { it.kind in setOf("mvex","cmov","rmra") } &&
+            children.count { it.kind == "udta" } <= 1,"mp4_movie")
+        val existing = children.singleOrNull { it.kind == "udta" }
+        val metadata = existing?.let { atoms(atoms(readBox(input,it)).single().body) }.orEmpty()
+        val udta = taggedUdta(metadata,f)
+        val payload = children.filter { it.kind != "udta" }.sumOf { it.size } + udta.size
+        return MoviePlan(children,udta,payload)
+    }
+
+    private fun writeBoxHeader(out: OutputStream, kind: String, payload: Long) {
+        valid(payload >= 0 && payload <= Long.MAX_VALUE-16)
+        if (payload <= 0xffffffffL-8L)
+            out.write(bytes(int((payload+8).toInt()),kind.toByteArray(latin)))
+        else out.write(bytes(int(1),kind.toByteArray(latin),ByteBuffer.allocate(8).putLong(payload+16).array()))
+    }
+
+    private fun writeMovie(input: RandomAccessFile, out: OutputStream, plan: MoviePlan, check: () -> Unit) {
+        writeBoxHeader(out,"moov",plan.payload)
+        for (child in plan.children) {
+            check()
+            if (child.kind == "udta") out.write(plan.udta)
+            else copy(input,out,child.start,child.size,check)
+        }
+        if (plan.children.none { it.kind == "udta" }) out.write(plan.udta)
+    }
+
     private fun mp4(input: RandomAccessFile, out: OutputStream, f: Fields, check: () -> Unit) {
         val top = mutableListOf<Top>()
         var pos = 0L
@@ -388,13 +443,11 @@ internal object AudioTags {
         }
         val moov = top.singleOrNull { it.kind == "moov" } ?: throw Unsupported(if (top.any { it.kind in setOf("moof","sidx") }) "mp4_fragmented" else "mp4_movie")
         valid(top.any { it.kind == "mdat" } && top.any { it.kind == "ftyp" }, "mp4_movie")
-        valid(moov.size <= MAX_TAG, "metadata_limit")
         if (top.any { it.kind in setOf("moof","sidx") }) {
             fragmentedMp4(input,out,f,top,moov,check)
             return
         }
-        input.seek(moov.start)
-        val updated = taggedMoov(ByteArray(moov.size.toInt()).also { input.readFully(it) }, f)
+        val plan = ordinaryMovie(input,moov,f,check)
         // If moov precedes media, replace its old bytes with an equal-sized free
         // atom and append the new moov. All absolute sample offsets remain valid.
         for (entry in top) {
@@ -403,9 +456,13 @@ internal object AudioTags {
                 copy(input,out,entry.start + 8,entry.size - 8,check)
             } else if (entry != moov) copy(input,out,entry.start,entry.size,check)
             else if (entry != top.last()) {
-                out.write(bytes(int(entry.size.toInt()), "free".toByteArray(latin)))
+                // Retain the exact old extent even for extended-size movies.
+                val header = if (entry.size > 0xffffffffL) 16 else 8
+                if (header == 16)
+                    out.write(bytes(int(1),"free".toByteArray(latin),ByteBuffer.allocate(8).putLong(entry.size).array()))
+                else out.write(bytes(int(entry.size.toInt()), "free".toByteArray(latin)))
                 val zeros = ByteArray(65536)
-                var left = entry.size - 8
+                var left = entry.size - header
                 while (left > 0) {
                     check()
                     val n = minOf(left,zeros.size.toLong()).toInt()
@@ -414,6 +471,6 @@ internal object AudioTags {
                 }
             }
         }
-        out.write(updated)
+        writeMovie(input,out,plan,check)
     }
 }

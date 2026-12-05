@@ -51,6 +51,60 @@ class AudioTagsTest {
         assertTrue(String(result,Charsets.UTF_8).contains("Глава"))
     }
 
+    @Test fun largeOrdinaryMovieStreamsTrackTablesAndReplacesOnlyMetadata() {
+        val ftyp = atom("ftyp","M4A ".toByteArray())
+        val media = atom("mdat",byteArrayOf(1,2,3,4,5))
+        // More than one million sample-size entries; the technical track
+        // alone exceeds the old 4 MiB limit. No copyrighted audio fixture.
+        val sampleCount = 1_100_000
+        val sizes = ByteBuffer.allocate(12+4*sampleCount).apply {
+            putInt(0); putInt(0); putInt(sampleCount)
+            repeat(sampleCount) { putInt(100+it%7) }
+        }.array()
+        val track = atom("trak",atom("mdia",atom("minf",atom("stbl",atom("stsz",sizes)))))
+        val header = atom("mvhd",byteArrayOf(0))
+        val unknown = atom("free",byteArrayOf(7,8,9))
+        val moov = atom("moov",header+track+atom("udta",unknown))
+        assertTrue(moov.size > 4*1024*1024)
+        val artwork = byteArrayOf(0xff.toByte(),0xd8.toByte(),1,2,0xff.toByte(),0xd9.toByte())
+        for (front in listOf(false,true)) {
+            val original = if (front) ftyp+moov+media else ftyp+media+moov
+            val source = File(temp.newFolder(),"01.m4a").apply { writeBytes(original) }
+            val target = File(temp.newFolder(),"01.m4a")
+            assertTrue(AudioTags.write(source,target,fields.copy(artwork=artwork)) {})
+            val result = target.readBytes()
+            assertArrayEquals(original,source.readBytes())
+            val mediaOffset = if (front) ftyp.size+moov.size else ftyp.size
+            assertArrayEquals(media,result.copyOfRange(mediaOffset,mediaOffset+media.size))
+            val movieOffset = if (front) original.size else ftyp.size+media.size
+            val movieSize = ByteBuffer.wrap(result,movieOffset,4).int
+            assertEquals(result.size-movieOffset,movieSize)
+            assertEquals("moov",String(result,movieOffset+4,4,Charsets.ISO_8859_1))
+            val trackOffset = movieOffset+8+header.size
+            assertArrayEquals(track,result.copyOfRange(trackOffset,trackOffset+track.size))
+            val metadataOffset = trackOffset+track.size
+            assertEquals("udta",String(result,metadataOffset+4,4,Charsets.ISO_8859_1))
+            assertArrayEquals(unknown,result.copyOfRange(metadataOffset+8,metadataOffset+8+unknown.size))
+            val metadata = result.copyOfRange(metadataOffset,result.size)
+            assertTrue(String(metadata,Charsets.ISO_8859_1).contains("covr"))
+            assertTrue(String(metadata,Charsets.UTF_8).contains("Глава"))
+            assertTrue(metadata.toList().windowed(artwork.size).any { it == artwork.toList() })
+        }
+    }
+
+    @Test fun oversizedUserMetadataStillRejected() {
+        val ftyp = atom("ftyp","M4A ".toByteArray())
+        val media = atom("mdat",byteArrayOf(1,2,3))
+        val moov = atom("moov",atom("mvhd",byteArrayOf(0))+atom("trak",byteArrayOf(0))+
+            atom("udta",atom("free",ByteArray(4*1024*1024))))
+        val source = File(temp.newFolder(),"01.m4a").apply { writeBytes(ftyp+media+moov) }
+        val target = File(temp.newFolder(),"01.m4a")
+        var reason = ""
+        assertFalse(AudioTags.write(source,target,fields,onUnsupported={reason=it}) {})
+        assertEquals("metadata_limit",reason)
+        assertFalse(target.exists())
+    }
+
     @Test fun finalSizeZeroMdatGetsExplicitLengthWithoutMovingAudio() {
         val ftyp = atom("ftyp","M4A ".toByteArray())
         val moov = atom("moov",atom("mvhd",byteArrayOf(0)) + atom("trak",atom("stco",byteArrayOf(0,0,0,0))))

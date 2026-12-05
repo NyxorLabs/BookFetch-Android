@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.4 buffered verification compatibility
+## Status: 1.0.0-alpha.11.5 large M4A metadata support
+
+Stream ordinary M4A movie children, including large audio sample tables, without materializing the full moov atom. Edit only bounded user metadata and preserve audio bytes and absolute sample offsets. The 4 MiB metadata and 1 MiB embedded JPEG limits remain; fragmented M4A keeps its existing bounded path. Host tests exercise large technical tables before and after media, exact byte preservation and oversized metadata rejection. Physical-device validation is pending.
 
 Support strictly validated AAC roll recovery sample groups; reject unknown or malformed group layouts. Real AAC tests use the independent ffprobe packet count, including encoder priming. Failed CI tests now expose detailed reports.
 

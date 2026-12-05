@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11.4 (development; AAC verifier compatibility)
+## 1.0.0-alpha.11.5 (development; large merged M4A tags)
+- Stream ordinary M4A movie headers and unchanged children, including large track/sample tables; materialize only bounded user metadata. Preserve exact audio bytes, sample offsets and existing unrelated metadata. Keep artwork and actual metadata limits and the existing fragmented writer.
+- Test a movie larger than 4 MiB with 1.1 million sample-size entries in both movie placements, embedded artwork and byte-exact table preservation. Reject oversized user metadata. No changes to downloading, merging, verification or signing.
+
+## 1.0.0-alpha.11.4 (CI passed; large M4A metadata limit reported)
 - Handle the actual AAC packet count including encoder priming in the real-media test. Accept bounded, validated roll recovery sample groups (sgpd v1/sbgp v0), retaining native fallback for other layouts. Preserve hash, timestamp and sample-count checks; add malformed roll mapping regression coverage.
 - Include verifier rejection details and publish CI unit-test failure reports. No changes to merge, download, signing or audio encoding behavior.
 
