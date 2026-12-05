@@ -22,12 +22,22 @@ android {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 67
-        versionName = "1.0.0-alpha.12.12"
+        versionCode = 68
+        versionName = "1.0.0-alpha.12.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
         buildConfigField("String", "YANDEX_CLIENT_ID", "\"93bce4cd1e4945d38dd7566b66bd3d3e\"")
+    }
+    val ciDebugKey = System.getenv("BOOKFETCH_CI_DEBUG_KEYSTORE")
+    if (!ciDebugKey.isNullOrBlank()) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(ciDebugKey)
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            storeType = "JKS"
+        }
     }
     val signingFile = System.getenv("BOOKFETCH_SIGNING_FILE")
     if (!signingFile.isNullOrBlank()) {

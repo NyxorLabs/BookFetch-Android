@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.12 (internal development; APK repack regression and opt-in phone testing)
+## 1.0.0-alpha.12.13 (internal development; explicit CI debug signing)
+- Alpha.12.12 passed repacker tests and production signature verification but the auxiliary replacement script exited silently after repacking. Generate and explicitly configure one ephemeral debug keystore for the original app, instrumentation APK and replacement. Log alignment, signing and certificate checks, and report the failing script line.
+- Keep all Android tests and the owner-approved phone-test workflow. No runtime, production key or distribution-policy changes.
+
+## 1.0.0-alpha.12.12 (signed APK and repacker tests passed; replacement signing phase failed)
 - Fix ZipInfo mutation while copying APK entries by using independent destination metadata. Add regression tests for stored/compressed entries, signature removal, source preservation, invalid input and existing output safety.
 - Alpha.12.11 built and verified the historically signed release APK but failed the auxiliary repacking step. Keep all integration checks. Add an explicit owner-approved manual CI input to package the signed phone-test APK together with corresponding source and checksums. No automatic APK publication or stable release; no runtime or signing-key changes.
 

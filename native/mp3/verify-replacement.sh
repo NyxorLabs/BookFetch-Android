@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'rc=$?; echo "::error::Replacement verification failed at line $LINENO (exit $rc)" >&2; exit "$rc"' ERR
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORK="$(realpath "${1:?verified native work directory}")"
 DEST="$WORK/replacement"
@@ -24,17 +25,26 @@ fi
 "$BIN/llvm-readelf" --dynamic "$DEST/libmp3lame.so" | tee "$DEST/dynamic.txt"
 grep -F 'Library soname: [libmp3lame.so]' "$DEST/dynamic.txt"
 python3 "$ROOT/native/mp3/repack_apk.py" "$APP" "$DEST/libmp3lame.so" x86_64 "$DEST/unsigned.apk"
+echo "Aligning replacement APK"
 "$TOOLS/zipalign" -P 16 -f 4 "$DEST/unsigned.apk" "$DEST/aligned.apk"
-# Android Gradle Plugin generated this debug key for these two APKs.
+test -s "$DEST/aligned.apk"
+echo "Alignment completed"
+# CI explicitly sets the same ephemeral debug key for both Gradle APKs.
 # Never use the production distribution signing key for this demonstration.
-DEBUG_KEY="$HOME/.android/debug.keystore"
-test -s "$DEBUG_KEY"
+DEBUG_KEY="${BOOKFETCH_CI_DEBUG_KEYSTORE:?Explicit CI debug keystore required}"
+if [[ ! -s "$DEBUG_KEY" ]]; then
+    echo "::error::CI debug keystore missing at $DEBUG_KEY" >&2
+    exit 1
+fi
+echo "Signing replacement with the same CI debug certificate"
 "$TOOLS/apksigner" sign --ks "$DEBUG_KEY" --ks-key-alias androiddebugkey \
     --ks-pass pass:android --key-pass pass:android --out "$DEST/app-replacement.apk" "$DEST/aligned.apk"
+echo "Verifying replacement APK alignment and all three certificates"
 "$TOOLS/zipalign" -c -P 16 4 "$DEST/app-replacement.apk"
 for item in "$APP" "$TEST" "$DEST/app-replacement.apk"; do
     "$TOOLS/apksigner" verify --print-certs "$item" | grep '^Signer #1 certificate SHA-256 digest:' >> "$DEST/signatures.txt"
 done
+cat "$DEST/signatures.txt"
 test "$(sort -u "$DEST/signatures.txt" | wc -l)" -eq 1
 python3 - "$APP" "$DEST/app-replacement.apk" "$DEST/libmp3lame.so" <<'PY'
 import re,sys,zipfile

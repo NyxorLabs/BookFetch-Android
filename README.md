@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.12 APK replacement fix and phone-test workflow
+## Status: 1.0.0-alpha.12.13 explicit CI debug signing
+
+Alpha.12.12 passed the ZIP repacker regression tests and built the historically signed release APK. The auxiliary replacement script exited after writing the unsigned APK, without a specific failure message. Avoid reliance on SDK-dependent default debug keystore locations: generate an ephemeral CI key at a known path, configure Gradle's debug signing to use it, and use that same key to re-sign the replacement. Add named phase logs and error line diagnostics. Production signing is unchanged. The owner-approved phone-test workflow remains available after full CI passes.
+
+### Previous replacement milestone
 
 Alpha.12.11 built the release APK with the historical distribution certificate and verified its native libraries, notices and ZIP alignment. Its optional library replacement failed because writing a ZIP entry mutated the original ZipInfo. Copy the metadata before writing, and add independent repacker regression tests. Retain all original and replacement Android tests. Ordinary CI keeps the signed APK internal. An owner-approved manual Android CI run can now upload the signed test APK bundled with exact corresponding source, checksums and instructions; see [distribution preparation](native/mp3/DISTRIBUTION.md). No stable release is published.
 
