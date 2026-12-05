@@ -61,6 +61,13 @@
     <string name="series_consent">Download the selected books as separate files or audiobook folders. Confirm that you are authorized to export each selected book. Provider access is checked individually.</string>
     <string name="series_download_selected">Download (%1$d)</string>
     <string name="series_result">Added: %1$d · Errors: %2$d</string>
+    <string name="serial_transfer">Downloading episodes</string>
+    <string name="serial_merge_stage">Combining EPUB episodes</string>
+    <string name="serial_progress">Episodes: %1$d of %2$d</string>
+    <string name="serial_current_episode">Episode %1$d: %2$s of %3$s</string>
+    <string name="serial_notification">Episodes %1$d of %2$d · %3$d%%</string>
+    <string name="serial_cache_error">Could not access the episode cache.</string>
+    <string name="serial_merge_error">Could not combine the EPUB episodes. The original episode files were not published.</string>
     <string name="serial_open">View episodes</string>
     <string name="serial_loading">Loading episodes…</string>
     <string name="serial_count">Episodes: %1$d</string>
@@ -72,7 +79,7 @@
     <string name="serial_empty">No episodes published yet.</string>
     <string name="serial_limit">Episode count is unknown or exceeds the 200-episode inspection limit.</string>
     <string name="serial_incomplete">The episode list is incomplete or invalid. Refresh and try again.</string>
-    <string name="serial_preview_note">Preview only. Combined EPUB export will be added in a later version.</string>
+    <string name="serial_preview_note">Download EPUB directly from the search result. All episodes are exported as one book, subject to access checks.</string>
     <string name="serial_close">Close</string>
     <string name="serial_refresh">Refresh</string>
     <string name="kind_series">Series</string>

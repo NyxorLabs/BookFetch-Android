@@ -307,9 +307,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
             "audio_transcode" -> R.string.audio_transcode_stage
-            "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; else -> R.string.epub_transfer }
             "validate" -> R.string.epub_validate
-            "prepare" -> R.string.epub_prepare_stage
+            "prepare" -> if(QueueStates.usesEpisodeCache(job)) R.string.serial_merge_stage else R.string.epub_prepare_stage
             "save" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
         }
@@ -353,6 +353,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         return
     }
     if (stable) {
+        if (QueueStates.usesEpisodeCache(job) && chapters!=null)
+            Text(stringResource(R.string.serial_progress,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodySmall)
         if (job.bookId.startsWith("AudioBook:")) {
             Text(if (chapters != null) stringResource(R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters)
                 else stringResource(R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -363,7 +365,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         else LinearProgressIndicator(Modifier.fillMaxWidth())
         if (job.bookId.startsWith("AudioBook:")) {
             val chapter = if (merging) mergeProgressText(job,mergeFraction) else if (chapters != null && job.chapterBytes != null && job.chapterTotalBytes != null)
-                stringResource(R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
+                stringResource(if(QueueStates.usesEpisodeCache(job)) R.string.serial_current_episode else R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
                     downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)) else ""
             Text(chapter, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -372,7 +374,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         return
     }
-    if (chapters != null) Text(stringResource(if ((job.stage == "audio_cache_check" || job.stage == "metadata" || job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED))) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
+    if (chapters != null && QueueStates.usesEpisodeCache(job))
+        Text(stringResource(R.string.serial_progress,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodyMedium)
+    else if (chapters != null) Text(stringResource(if ((job.stage == "audio_cache_check" || job.stage == "metadata" || job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED))) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
         style = MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
         if (merging) {
@@ -393,7 +397,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         }), job.currentChapter, chapters), style = MaterialTheme.typography.bodySmall)
     }
     if (job.stage in setOf("download", "audio_connect", "audio_network_retry", "audio_verify") && job.chapterBytes != null && job.chapterTotalBytes != null && chapters != null) {
-        Text(stringResource(R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
+        Text(stringResource(if(QueueStates.usesEpisodeCache(job)) R.string.serial_current_episode else R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
             downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)), style = MaterialTheme.typography.bodySmall)
     }
     if (job.bytesDownloaded > 0 || total != null) {
@@ -445,9 +449,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
             "audio_transcode" -> R.string.audio_transcode_stage
-            "download" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_transfer else R.string.epub_transfer
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; else -> R.string.epub_transfer }
             "validate" -> R.string.epub_validate
-            "prepare" -> R.string.epub_prepare_stage
+            "prepare" -> if(QueueStates.usesEpisodeCache(job)) R.string.serial_merge_stage else R.string.epub_prepare_stage
             "save" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
         })), style = MaterialTheme.typography.bodySmall)
@@ -470,6 +474,10 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "epub_mime" -> R.string.epub_mime
         "epub_zip" -> R.string.epub_zip
         "epub_prepare" -> R.string.epub_prepare
+        "serial_limit" -> R.string.serial_limit
+        "serial_incomplete" -> R.string.serial_incomplete
+        "serial_cache" -> R.string.serial_cache_error
+        "serial_merge" -> R.string.serial_merge_error
         "audio_export_unavailable" -> R.string.audio_export_unavailable
         "audio_origin" -> R.string.audio_origin
         "audio_incomplete" -> R.string.audio_incomplete

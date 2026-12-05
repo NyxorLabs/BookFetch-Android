@@ -26,9 +26,14 @@ internal object QueueStates {
 
     fun canRetry(state: String) = state in setOf(FAILED, CANCELED, INTERRUPTED)
     fun canResume(state: String) = state == PAUSED || state == INTERRUPTED
+    fun usesEpisodeCache(job: DownloadJobEntity) = job.bookId.startsWith("TextSerial:")
+    fun usesChapterCache(job: DownloadJobEntity) = job.bookId.startsWith("AudioBook:") || usesEpisodeCache(job)
+    fun retainsChapterCache(job: DownloadJobEntity, error: String?) =
+        if (usesEpisodeCache(job)) error in setOf("network","rate","folder","serial_cache","epub_prepare","serial_merge")
+        else job.bookId.startsWith("AudioBook:") && retainsAudioCache(error)
     fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
     fun canResume(job: DownloadJobEntity) = canResume(job.state) ||
-        (job.state == FAILED && job.bookId.startsWith("AudioBook:") && retainsAudioCache(job.errorCode) && job.bytesDownloaded > 0)
+        (job.state == FAILED && usesChapterCache(job) && retainsChapterCache(job,job.errorCode) && job.bytesDownloaded > 0)
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
         (job.state == RUNNING && (job.stage in setOf("metadata", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify") ||
@@ -49,16 +54,17 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val clearPartial: suspend (String) -> Unit,
     private val readPartial: suspend (String) -> Pair<Long, Long?>,
     private val parallelism: Flow<Int> = flowOf(1),
-    private val readAudioCache: suspend (String) -> AudioCacheProgress? = { null }) {
+    private val readAudioCache: suspend (String) -> AudioCacheProgress? = { null },
+    private val readSerialCache: suspend (String) -> AudioCacheProgress? = { null }) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val initialized = scope.async {
         dao.recoverInterrupted()
         // Repair the display after process death using actual cache inventory.
         for (row in dao.observeAll().first()) {
-            if (!row.bookId.startsWith("AudioBook:")) continue
+            if (!QueueStates.usesChapterCache(row)) continue
             if (row.state == QueueStates.CANCELED || row.state == QueueStates.COMPLETED ||
-                (row.state == QueueStates.FAILED && !QueueStates.retainsAudioCache(row.errorCode))) {
+                (row.state == QueueStates.FAILED && !QueueStates.retainsChapterCache(row,row.errorCode))) {
                 clearPartial(row.id)
             } else if (row.state in setOf(QueueStates.PAUSED, QueueStates.INTERRUPTED, QueueStates.QUEUED, QueueStates.FAILED)) {
                 dao.upsert(retained(row, row.state, row.errorCode))
@@ -119,8 +125,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         val base = row.copy(state = state, stage = null, errorCode = error,
             chapterBytes = null, chapterTotalBytes = null, currentChapter = null,
             transcodeChapterPermille = null, transcodeStartedAtMs = null, transcodeAudioMs = null, transcodeReusedChapters = null)
-        if (row.bookId.startsWith("AudioBook:")) {
-            val snapshot = readAudioCache(row.id)
+        if (QueueStates.usesChapterCache(row)) {
+            val snapshot = if (QueueStates.usesEpisodeCache(row)) readSerialCache(row.id) else readAudioCache(row.id)
             return base.copy(bytesDownloaded = snapshot?.bytes ?: 0L, totalBytes = null,
                 chaptersDone = snapshot?.chaptersDone, chaptersTotal = snapshot?.chaptersTotal)
         }
@@ -136,7 +142,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
         require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
             else audioEncoding == null)
-        require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook") && book.id.startsWith(book.kind + ":"))
+        require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook", "TextSerial") && book.id.startsWith(book.kind + ":"))
         initialized.await()
         val inserted = mutex.withLock {
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false
@@ -342,7 +348,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             mutex.withLock {
                 val row = requireNotNull(dao.find(item.id))
                 val output = saved
-                val keepFailure = row.bookId.startsWith("AudioBook:") && QueueStates.retainsAudioCache(error)
+                val keepFailure = QueueStates.retainsChapterCache(row,error)
                 if (output != null || row.state == QueueStates.CANCELLING ||
                     (row.state != QueueStates.PAUSING && !keepFailure)) clearPartial(row.id)
                 dao.upsert(when {
@@ -357,7 +363,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                             chapterBytes = null, chapterTotalBytes = null, currentChapter = null,
             transcodeChapterPermille = null, transcodeStartedAtMs = null, transcodeAudioMs = null, transcodeReusedChapters = null)
                     keepFailure -> retained(row, QueueStates.FAILED, error ?: "invalid").copy(stage = row.stage)
-                    row.bookId.startsWith("AudioBook:") -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid",
+                    QueueStates.usesChapterCache(row) -> row.copy(state = QueueStates.FAILED, errorCode = error ?: "invalid",
                         bytesDownloaded = 0, totalBytes = null, chaptersDone = null, chaptersTotal = null,
                         chapterBytes = null, chapterTotalBytes = null, currentChapter = null,
             transcodeChapterPermille = null, transcodeStartedAtMs = null, transcodeAudioMs = null, transcodeReusedChapters = null)

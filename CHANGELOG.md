@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.13.3 (SERIAL-002)
+- Download a text serial as one confirmed EPUB job, checking parent/episode access before content requests. Retain validated episode checkpoints with conditional server revalidation; merge ordered EPUB 2 resources and nested NCX, preserve rights and compatible embedded cover, publish only the validated combined output.
+- Display episode progress in Downloads and notifications; preserve existing EPUB/audio workflows, signing and Room schema. Interrupted episode content restarts from zero; completed validated episodes may be reused.
+
 ## 1.0.0-alpha.13.2 (SERIAL-001)
 - Inspect text serial metadata and complete ordered episode lists through authenticated read-only requests. Validate episode parent, unique IDs/positions, count, access and bounded pagination. Show individual reading status, refresh and localized errors. No episode content download or EPUB export yet.
 - Add parser regression tests; preserve existing download queue, series workflow, Room schema and APK signing.

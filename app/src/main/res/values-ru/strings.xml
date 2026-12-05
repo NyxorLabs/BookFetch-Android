@@ -61,6 +61,13 @@
     <string name="series_consent">Выбранные книги будут сохранены отдельно. Подтвердите, что имеете право на экспорт каждой выбранной книги. Доступ проверяется для каждой книги.</string>
     <string name="series_download_selected">Скачать (%1$d)</string>
     <string name="series_result">Добавлено: %1$d · Ошибок: %2$d</string>
+    <string name="serial_transfer">Скачивание эпизодов</string>
+    <string name="serial_merge_stage">Объединение эпизодов в EPUB</string>
+    <string name="serial_progress">Эпизодов: %1$d из %2$d</string>
+    <string name="serial_current_episode">Эпизод %1$d: %2$s из %3$s</string>
+    <string name="serial_notification">Эпизоды %1$d из %2$d · %3$d%%</string>
+    <string name="serial_cache_error">Не удалось открыть кэш эпизодов.</string>
+    <string name="serial_merge_error">Не удалось объединить эпизоды EPUB. Отдельные файлы эпизодов не опубликованы.</string>
     <string name="serial_open">Открыть эпизоды</string>
     <string name="serial_loading">Получение списка эпизодов…</string>
     <string name="serial_count">Эпизодов: %1$d</string>
@@ -72,7 +79,7 @@
     <string name="serial_empty">Эпизоды ещё не опубликованы.</string>
     <string name="serial_limit">Количество эпизодов неизвестно или превышает предел просмотра в 200 эпизодов.</string>
     <string name="serial_incomplete">Список эпизодов неполный или некорректный. Обновите список и повторите попытку.</string>
-    <string name="serial_preview_note">Пока доступен просмотр. Экспорт единого EPUB будет добавлен в следующем этапе.</string>
+    <string name="serial_preview_note">Скачать EPUB можно из результатов поиска. Все эпизоды будут объединены в одну книгу после проверки доступа.</string>
     <string name="serial_close">Закрыть</string>
     <string name="serial_refresh">Обновить</string>
     <string name="kind_series">Серия</string>

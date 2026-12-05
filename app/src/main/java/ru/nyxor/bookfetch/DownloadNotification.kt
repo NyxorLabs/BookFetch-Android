@@ -30,9 +30,9 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "audio_merge_verify" -> R.string.audio_merge_verify
             "audio_transcode" -> R.string.audio_transcode_stage
             "metadata" -> R.string.epub_metadata
-            "download" -> if (job.bookId.startsWith("AudioBook:") == true) R.string.audio_transfer else R.string.epub_transfer
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; else -> R.string.epub_transfer }
             "validate" -> R.string.epub_validate
-            "prepare" -> R.string.epub_prepare_stage
+            "prepare" -> if(QueueStates.usesEpisodeCache(job)) R.string.serial_merge_stage else R.string.epub_prepare_stage
             "save" -> if (job.bookId.startsWith("AudioBook:") == true) R.string.audio_save else R.string.epub_save
             else -> R.string.download_notification_start
         }
@@ -50,7 +50,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
         job.stage == "audio_merge_verify" && percent != null ->
             getString(R.string.audio_merge_verify_progress,percent)
         job.stage == "download" && job.chaptersTotal != null ->
-            getString(R.string.download_notification_audio_transfer,job.chaptersDone ?: 0,job.chaptersTotal,percent ?: 0)
+            getString(if(QueueStates.usesEpisodeCache(job)) R.string.serial_notification else R.string.download_notification_audio_transfer,job.chaptersDone ?: 0,job.chaptersTotal,percent ?: 0)
         !DownloadPresentation.isMergeStage(job.stage) && job.currentChapter != null && job.chaptersTotal != null ->
             getString(R.string.audio_stage_chapter,getString(stage),job.currentChapter,job.chaptersTotal)
         else -> getString(stage)

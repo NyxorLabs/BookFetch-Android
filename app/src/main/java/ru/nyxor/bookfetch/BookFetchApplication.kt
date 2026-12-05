@@ -22,21 +22,25 @@ class BookFetchApplication : Application() {
     private val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage, partials) }
     private val audioCache by lazy { AudioChapterCache(java.io.File(cacheDir, "audio-chapters")) }
     private val audioDownloader by lazy { YandexAudioDownloader(this, yandexId, downloadStorage, audioCache) }
+    private val serialCache by lazy { SerialEpisodeCache(java.io.File(cacheDir,"serial-episodes")) }
+    private val serialDownloader by lazy { YandexSerialDownloader(yandexId,downloadStorage,serialCache,publicHttp) }
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val folder = settings.settings.first().folderUri
             if (job.bookId.startsWith("AudioBook:")) audioDownloader.download(job, folder, progress)
+            else if (job.bookId.startsWith("TextSerial:")) serialDownloader.download(job,folder,progress)
             else {
                 val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")
                 epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress)
             }
         }), deleteOutput = downloadStorage::deleteSavedOutput,
-            clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { partials.clear(id); audioCache.clear(id) } },
+            clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { partials.clear(id); audioCache.clear(id); serialCache.clear(id) } },
             readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val part = partials.load(id)
                 if (part != null) part.bytes to part.total else { partials.clear(id); 0L to null }
             } }, parallelism = settings.settings.map { it.parallelDownloads },
-            readAudioCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { audioCache.snapshot(id) } })
+            readAudioCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { audioCache.snapshot(id) } },
+            readSerialCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { serialCache.snapshot(id) } })
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")

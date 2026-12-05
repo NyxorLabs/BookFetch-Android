@@ -14,7 +14,7 @@ data class BookReference(
 
 data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false)
 
-data class SerialEpisode(val id: String, val position: Int, val title: String, val readable: Boolean?)
+data class SerialEpisode(val id: String, val position: Int, val title: String, val readable: Boolean?, val exportBlocked: Boolean = false)
 data class SerialContents(val total: Int?, val readable: Boolean?, val episodes: List<SerialEpisode>)
 
 data class SearchPage(val books: List<BookReference>, val nextCursor: String? = null)

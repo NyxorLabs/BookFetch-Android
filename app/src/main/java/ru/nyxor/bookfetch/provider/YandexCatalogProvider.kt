@@ -70,9 +70,13 @@ class YandexCatalogProvider(private val client: OkHttpClient,
 
     /** Read metadata only; never request episode contents from the catalogue. */
     override suspend fun serial(bookId: String): SerialContents {
+        val token=bookToken() ?: throw CatalogFailure("auth")
+        return inspectSerial(bookId,token).first
+    }
+
+    internal suspend fun inspectSerial(bookId: String, token: String): Pair<SerialContents,JSONObject> {
         val uid=bookId.removePrefix("TextSerial:")
         if (!bookId.startsWith("TextSerial:") || !validId(uid)) throw CatalogFailure("invalid")
-        val token=bookToken() ?: throw CatalogFailure("auth")
         val base=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
             .addPathSegments("api/v5/books").addPathSegment(uid).build()
         fun request(url: HttpUrl) = Request.Builder().url(url)
@@ -82,14 +86,15 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             val resource=root.optJSONObject("book") ?: root
             if (resource.optString("source_type")!="serial" ||
                 resource.optString("uuid",uid)!=uid) throw CatalogFailure("invalid")
-            resource
+            root
         }
-        val access=book.opt("can_be_read") as? Boolean
-        val total=(book.opt("episodes_count") as? Int)?.takeIf { it>=0 }
+        val resource=book.optJSONObject("book") ?: book
+        val access=resource.opt("can_be_read") as? Boolean
+        val total=(resource.opt("episodes_count") as? Int)?.takeIf { it>=0 }
         // Unknown/denied parent access is metadata only, as on the server.
-        if (access!=true) return SerialContents(total,access,emptyList())
+        if (access!=true) return SerialContents(total,access,emptyList()) to book
         if (total==null || total>200) throw CatalogFailure("serial_limit")
-        if (total==0) return SerialContents(0,true,emptyList())
+        if (total==0) return SerialContents(0,true,emptyList()) to book
         val episodes=mutableListOf<SerialEpisode>()
         val ids=mutableSetOf<String>()
         val positions=mutableSetOf<Int>()
@@ -101,7 +106,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                 if (!ids.add(row.id) || !positions.add(row.position)) throw CatalogFailure("serial_incomplete")
                 episodes.add(row)
             }
-            if (episodes.size==total) return SerialContents(total,true,episodes.sortedBy { it.position })
+            if (episodes.size==total) return SerialContents(total,true,episodes.sortedBy { it.position }) to book
             if (episodes.size>total || rows.size<50) throw CatalogFailure("serial_incomplete")
         }
         throw CatalogFailure("serial_incomplete")
@@ -181,7 +186,10 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                     !validId(id) || position !in 1..total || !ids.add(id) || !positions.add(position))
                     throw CatalogFailure("serial_incomplete")
                 SerialEpisode(id,position,clean((row.opt("title") as? String).orEmpty()),
-                    row.opt("can_be_read") as? Boolean)
+                    row.opt("can_be_read") as? Boolean,
+                    row.opt("can_be_downloaded")==false || row.opt("encrypted")==true || row.opt("drm")==true ||
+                        row.optJSONObject("export")?.let { it.opt("allowed")==false || it.opt("encrypted")==true ||
+                            it.opt("drm")==true || it.has("url") && it.opt("url")!="https://api.bookmate.yandex.net/api/v5/books/$id/content/v4" }==true)
             }
         }
 

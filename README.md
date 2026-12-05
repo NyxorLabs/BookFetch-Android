@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.13.2 text serial inspection
+## Status: 1.0.0-alpha.13.3 combined serial EPUB candidate
+
+SERIAL-002: add an entire text serial like an ordinary EPUB download, including from a series selection. One job, ordered episode progress, complete verified unencrypted EPUB 2 episodes, conditional reuse of finalized cached episodes after a fresh access check, and one merged EPUB with namespaced resources and nested NCX navigation. Existing episode cover declarations are retained when a valid embedded raster cover is available; no additional remote cover fetching. Interrupted episodes restart; validated cached episodes require an ETag and 304 revalidation to skip content transfer. Max 200 episodes and 100 MiB combined source/output, 300 MiB expanded. Unsupported EPUB structures fail closed. No Room or signing changes. CI and real-device validation pending.
+
+### Previous milestone: 1.0.0-alpha.13.2 text serial inspection
 
 SERIAL-001: show current episode count and ordered episode metadata for a text serial using the same fixed read-only endpoints as the server. Check parent reading access before listing episodes; strictly validate parent identity, episode IDs, positions, total count and pagination (up to 200 episodes). Display true/false/unknown reading access separately. No content requests, enqueue or combined EPUB export in this milestone. Real-device metadata acceptance pending. Preserve series and existing downloads.
 

@@ -232,7 +232,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     }
     seriesBook?.let { series ->
         val available=seriesContents?.books.orEmpty().filter {
-            it.kind in setOf("TextBook","AudioBook") && (it.providerId to it.id) !in byBook
+            it.kind in setOf("TextBook","AudioBook","TextSerial") && (it.providerId to it.id) !in byBook
         }
         val selection=available.filter { it.id in seriesSelected }
         val hasAudio=selection.any { it.kind=="AudioBook" }
@@ -273,7 +273,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                         else -> R.string.kind_comic
                                     }),style=MaterialTheme.typography.bodySmall)
                                     if ((book.providerId to book.id) in byBook) Text(stringResource(R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
-                                    else if (book.kind !in setOf("TextBook","AudioBook")) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
+                                    else if (book.kind !in setOf("TextBook","AudioBook","TextSerial")) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -366,7 +366,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 }
                             }
                         }
-                        if (book.kind in setOf("TextBook", "AudioBook")) {
+                        if (book.kind in setOf("TextBook", "AudioBook", "TextSerial")) {
                             val queued = byBook[book.providerId to book.id]
                             val adding = enqueueBusy == book.id
                             val message = enqueueMessages[book.id]
