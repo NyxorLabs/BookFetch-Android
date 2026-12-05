@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.3 internal Android integration verification
+## Status: 1.0.0-alpha.12.4 native APK notice verification fix
+
+Alpha.12.3 compiled successfully, including the instrumentation APK, but CI stopped before the emulator because the notice comparison incorrectly removed the assets directory from the staged path. Compare the exact packaged bytes against the original staged assets and report missing or mismatched files explicitly. The encoder, profile implementation and instrumentation tests are unchanged.
 
 The alpha.12.2 internal candidate passed the host encoder, four ABI cross-builds, Android lint, unit tests and APK layout checks. This iteration adds Android API 29 x86_64 instrumentation using synthetic AAC fixtures: real MediaCodec-to-LAME CBR/VBR, multi-chapter output, embedded tags, cancellation and limit failures, PCM mismatch rejection, DataStore profiles and a real Room 8-to-9 upgrade. The emulator results are pending until CI completes. This is not a physical ARM device test.
 

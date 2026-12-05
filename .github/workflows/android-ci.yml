@@ -63,7 +63,11 @@ jobs:
               root = Path(os.environ['RUNNER_TEMP']) / 'bookfetch-mp3'
               for name in ('COPYING','LICENSE','SOURCE.txt'):
                   path = 'assets/licenses/lame/' + name
-                  assert apk.read(path) == (root / path.removeprefix('assets/')).read_bytes()
+                  staged = root / path
+                  assert staged.is_file(), f'Missing staged notice: {staged}'
+                  assert path in files, f'Missing APK notice: {path}'
+                  assert apk.read(path) == staged.read_bytes(), f'Notice differs: {path}'
+                  print(f'Verified {path}')
           PY
       - name: Enable KVM for Android emulator
         run: |

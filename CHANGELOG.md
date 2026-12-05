@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0-alpha.12.3 (internal development; Android integration verification)
+## 1.0.0-alpha.12.4 (internal development; CI notice path fix)
+- Correct staged notice paths in APK verification: assets/licenses/lame remains part of the path. Explicitly verify staged file presence, ZIP entry presence and exact byte equality for all three required notices. No runtime, signing or test-coverage changes.
+
+## 1.0.0-alpha.12.3 (build and unit tests passed; CI notice path failure before emulator)
 - Add Android instrumentation CI on API 29 x86_64 with generated audio fixtures: real CBR/VBR MP3 conversion, joined chapters, ID3 text/artwork, source preservation, size/cancellation/mismatch failure handling, profile persistence and Room migration 8 to 9.
 - Stage exact upstream LAME source archive and original notices; embed notices and source build identity in native APK assets and expose them in Settings. Keep native APK publication disabled until distribution terms are approved. Preserve original application signing configuration.
 
