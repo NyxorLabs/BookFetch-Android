@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.10 embedded audio artwork
+## Status: 1.0.0-alpha.10.1 embedded audio artwork
+
+Host tests generate synthetic JPEG fixtures using FFmpeg instead of desktop Java imaging APIs unavailable to Android unit-test compilation.
 
 Embed the normalized source JPEG (up to 1 MiB) into MP3 APIC and M4A covr, including supported fragmented M4A. Keep the separate cover.jpg. Replace prior artwork with the source cover when available; otherwise preserve existing embedded artwork. If artwork insertion exceeds a limit or fails validation, retry textual tags without new artwork and show a per-chapter warning. No audio transcoding.
 

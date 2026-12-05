@@ -108,10 +108,11 @@ class AudioTagsTest {
     }
 
     private fun jpeg(): ByteArray {
-        val image = java.awt.image.BufferedImage(32,32,java.awt.image.BufferedImage.TYPE_INT_RGB)
-        val out = java.io.ByteArrayOutputStream()
-        assertTrue(javax.imageio.ImageIO.write(image,"jpg",out))
-        return out.toByteArray()
+        val image = File(temp.newFolder(),"fixture.jpg")
+        command("ffmpeg","-v","error","-f","lavfi","-i","color=c=blue:s=32x32:d=0.1",
+            "-frames:v","1","-c:v","mjpeg","-threads","1","-pix_fmt","yuvj420p",
+            image.absolutePath)
+        return image.readBytes().also { assertTrue(AudioTags.supportsArtwork(it)) }
     }
 
     private fun assertArtwork(file: File, expected: ByteArray) {
@@ -234,6 +235,7 @@ class AudioTagsTest {
             fun hash(file: File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0",
                 "-f","hash","-hash","sha256","-")
             assertEquals(extension + " fastStart=" + fastStart + " decoded audio hash", hash(source),hash(target))
+            assertEquals(extension + " retagged decoded audio hash", hash(source),hash(retagged))
         }
     }
 }

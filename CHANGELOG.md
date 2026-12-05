@@ -1,6 +1,9 @@
 # Changelog
 
-## 1.0.0-alpha.10 (development; embedded audiobook covers)
+## 1.0.0-alpha.10.1 (development; artwork test compilation fix)
+- Generate synthetic JPEG fixtures with the existing host FFmpeg executable rather than desktop Java imaging APIs. Keep extraction, duplicate artwork, fragmented duration and decoded audio integrity assertions; also verify the decoded audio after retagging. No runtime or signing changes.
+
+## 1.0.0-alpha.10 (CI stopped at unit-test compilation; embedded audiobook covers)
 - Embed the already normalized source JPEG as MP3 APIC / MP4 covr for every supported chapter, including indexed fragmented M4A. Keep cover.jpg and existing artwork when no source JPEG is available; replace existing pictures when embedding the source front cover.
 - If artwork cannot be embedded within existing limits or fails audio validation, retry text-only tags and report incomplete artwork; retain original audio fallback. No new network source, no transcoding or signing changes.
 - Extend host tests to extract and compare actual JPEG artwork, reject invalid images, check duplicate-free retagging and retain audio hash and fragmented duration checks.
