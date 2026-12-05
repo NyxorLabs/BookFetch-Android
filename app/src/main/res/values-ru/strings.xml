@@ -234,4 +234,6 @@
     <string name="audio_merge_verify_progress">Проверка целостности аудио: %1$d%%</string>
     <string name="download_notification_job_line">%1$s: %2$s</string>
     <string name="download_notification_percent_line">%1$s (%2$d%%)</string>
+    <string name="audio_tags_merged_text_unreadable">Android не подтвердил название, альбом или автора во встроенных тегах; файл с тегами сохранён</string>
+    <string name="audio_tags_merged_author_missing">Источник не предоставил имя автора</string>
 </resources>

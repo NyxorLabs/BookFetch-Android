@@ -29,13 +29,15 @@ internal object AudioMetadata {
             (labels(obj.opt(role+"_objects")) + labels(obj.opt(role),true)).distinct().take(30)
         }.firstOrNull { it.isNotEmpty() }.orEmpty().joinToString(", ")
 
-    fun tags(root: JSONObject, uid: String): JSONObject {
+    fun tags(root: JSONObject, uid: String, fallbackTitle: String = ""): JSONObject {
         require(uid.matches(Regex("[A-Za-z0-9_-]{1,160}")))
         val book = root.optJSONObject("audiobook") ?: root
         val normalized = EpubMetadata.fromYandex(JSONObject(root.toString()).put("book",book))
         val series = normalized.series.singleOrNull()
         return JSONObject()
-            .put("book_title",clean(book.opt("title")))
+            .put("book_title",clean(book.opt("title")).ifBlank { clean(book.opt("name")) }
+                .ifBlank { clean(root.opt("title")) }.ifBlank { clean(root.opt("name")) }
+                .ifBlank { clean(fallbackTitle) })
             .put("authors",people(root,book,"authors"))
             .put("narrator",people(root,book,"narrators"))
             .put("series",series?.title.orEmpty())
@@ -45,9 +47,9 @@ internal object AudioMetadata {
             .put("source","https://books.yandex.ru/audiobooks/" + uid)
     }
 
-    fun write(root: JSONObject, uid: String, target: File): File {
+    fun write(root: JSONObject, uid: String, target: File, fallbackTitle: String = ""): File {
         require(target.name == "metadata.json")
-        val data = tags(root,uid).toString(2).toByteArray(Charsets.UTF_8)
+        val data = tags(root,uid,fallbackTitle).toString(2).toByteArray(Charsets.UTF_8)
         if (data.size.toLong() !in 1..MAX_BYTES) throw EpubFailure("audio_metadata")
         try {
             target.outputStream().use { out -> out.write(data); out.fd.sync() }

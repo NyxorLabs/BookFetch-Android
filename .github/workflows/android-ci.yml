@@ -59,7 +59,7 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.0.0-alpha.11.5-debug
+          name: BookFetch-Android-1.0.0-alpha.11.6-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -92,10 +92,10 @@ jobs:
           gradle --no-daemon :app:assembleRelease
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
           mkdir -p "$RUNNER_TEMP/signed"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.11.5.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/signed/BookFetch-1.0.0-alpha.11.6.apk"
       - uses: actions/upload-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && hashFiles('app/build/outputs/apk/release/app-release.apk') != ''
         with:
-          name: BookFetch-Android-1.0.0-alpha.11.5-signed
-          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.11.5.apk
+          name: BookFetch-Android-1.0.0-alpha.11.6-signed
+          path: ${{ runner.temp }}/signed/BookFetch-1.0.0-alpha.11.6.apk
           if-no-files-found: error

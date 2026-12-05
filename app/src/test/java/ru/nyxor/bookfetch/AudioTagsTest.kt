@@ -260,6 +260,45 @@ class AudioTagsTest {
         assertTrue("complete movie duration",movieDuration(target) in 0.95..1.1)
     }
 
+    @Test fun largePlayableM4aHasReadableTextAndArtwork() {
+        org.junit.Assume.assumeTrue(runCatching {
+            command("ffmpeg","-version"); command("ffprobe","-version"); true
+        }.getOrDefault(false))
+        val source = File(temp.newFolder(),"01.m4a")
+        command("ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=440:duration=1",
+            "-c:a","aac",source.absolutePath)
+        // Enlarge a genuine trailing movie with a legal free child; offsets
+        // remain unchanged. The earlier large-track test covers exact stsz bytes.
+        val raw = source.readBytes()
+        var pos = 0
+        while (pos+8 <= raw.size) {
+            val n = ByteBuffer.wrap(raw,pos,4).int
+            require(n >= 8 && n <= raw.size-pos)
+            if (String(raw,pos+4,4,Charsets.ISO_8859_1) == "moov") {
+                assertEquals(raw.size,pos+n)
+                val padding = atom("free",ByteArray(5*1024*1024))
+                ByteBuffer.wrap(raw).putInt(pos,n+padding.size)
+                source.writeBytes(raw+padding)
+                break
+            }
+            pos += n
+        }
+        assertTrue(source.length() > 5L*1024*1024)
+        val output = File(temp.newFolder(),"01.m4a")
+        val artwork = jpeg()
+        val book = fields.copy(title="Ночной дозор",album="Ночной дозор",artist="Сергей Лукьяненко",
+            track=1,count=1,artwork=artwork)
+        assertTrue(AudioTags.write(source,output,book) {})
+        val actual = JSONObject(command("ffprobe","-v","error","-show_entries","format_tags",
+            "-of","json",output.absolutePath)).getJSONObject("format").getJSONObject("tags")
+        assertEquals(book.title,actual.getString("title"))
+        assertEquals(book.album,actual.getString("album"))
+        assertEquals(book.artist,actual.getString("artist"))
+        assertArtwork(output,artwork)
+        fun hash(file:File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0","-f","hash","-hash","sha256","-")
+        assertEquals(hash(source),hash(output))
+    }
+
     /** Generate short genuine audio on CI; compare decoded samples and reader tags. */
     @Test fun realMp3AndM4aRoundTrip() {
         org.junit.Assume.assumeTrue(runCatching {

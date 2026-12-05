@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11.5 (development; large merged M4A tags)
+## 1.0.0-alpha.11.6 (development; merged tag diagnostics)
+- Normalize source title aliases with the existing job title as last fallback; use the same normalized metadata in sidecar and embedded tags. Report missing author rather than inventing it.
+- Read back merged text tags through Android MediaMetadataRetriever without discarding validated tagged audio when Android cannot confirm them. Add a large playable M4A regression test using FFprobe, actual JPEG extraction and decoded audio hash. No changes to merging or signing. AIMP-specific cause and device result remain unconfirmed.
+
+## 1.0.0-alpha.11.5 (CI passed; missing merged text tags reported)
 - Stream ordinary M4A movie headers and unchanged children, including large track/sample tables; materialize only bounded user metadata. Preserve exact audio bytes, sample offsets and existing unrelated metadata. Keep artwork and actual metadata limits and the existing fragmented writer.
 - Test a movie larger than 4 MiB with 1.1 million sample-size entries in both movie placements, embedded artwork and byte-exact table preservation. Reject oversized user metadata. No changes to downloading, merging, verification or signing.
 

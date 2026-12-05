@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.5 large M4A metadata support
+## Status: 1.0.0-alpha.11.6 merged text metadata readback
+
+Use source title/name or the existing search-card title as fallback for book title and album. Check merged title, album and artist via Android MediaMetadataRetriever after audio validation; retain the valid tagged file and report unconfirmed text or missing source author. The specific AIMP failure remains unconfirmed until a real affected output is inspected. A large playable M4A host regression test checks actual FFprobe text, artwork and audio hash.
 
 Stream ordinary M4A movie children, including large audio sample tables, without materializing the full moov atom. Edit only bounded user metadata and preserve audio bytes and absolute sample offsets. The 4 MiB metadata and 1 MiB embedded JPEG limits remain; fragmented M4A keeps its existing bounded path. Host tests exercise large technical tables before and after media, exact byte preservation and oversized metadata rejection. Physical-device validation is pending.
 

@@ -22,6 +22,13 @@ class AudioMetadataTest {
         assertFalse(tags.toString().contains("signed"))
     }
 
+    @Test fun titleUsesSourceAliasesBeforeSearchCardFallback() {
+        assertEquals("Source name",AudioMetadata.tags(JSONObject("""{"audiobook":{"name":"Source name"}}"""),"id","Search title").getString("book_title"))
+        assertEquals("Outer title",AudioMetadata.tags(JSONObject("""{"title":"Outer title","audiobook":{}}"""),"id","Search title").getString("book_title"))
+        assertEquals("Search title",AudioMetadata.tags(JSONObject("""{"audiobook":{}}"""),"id","Search title").getString("book_title"))
+        assertEquals("Source title",AudioMetadata.tags(JSONObject("""{"audiobook":{"title":"Source title","name":"Other"}}"""),"id","Search title").getString("book_title"))
+    }
+
     @Test fun absentAndAmbiguousValuesRemainEmpty() {
         val tags = AudioMetadata.tags(JSONObject("""{"audiobook":{"title":"Книга","series_list":[{"title":"A"},{"title":"B"}]}}"""),"id")
         for (key in listOf("authors","narrator","series","series_index","date","description"))

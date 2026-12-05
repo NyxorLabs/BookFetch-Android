@@ -308,7 +308,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val cover = sourceArtwork(root,job)
                 progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                 ctx.ensureActive()
-                val tags = AudioMetadata.write(root,uid,File(cache.partialFile(job.id).parentFile,"metadata.json"))
+                val tags = AudioMetadata.write(root,uid,File(cache.partialFile(job.id).parentFile,"metadata.json"),job.title)
                 ctx.ensureActive()
                 val tagData = JSONObject(tags.readText())
                 // The only new artwork is the already normalized provider cover.
@@ -385,7 +385,11 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             coverSkipped = true
                         }
                         if (failure == null) {
-                            if (coverSkipped) record("cover_skipped")
+                            // Do not discard a valid tagged file solely because Android's
+                            // metadata reader cannot see the tags. Surface that distinction.
+                            val textWarning = if (merged) MergedTagReadback.warning(target,fields) { ctx.ensureActive() } else null
+                            if (textWarning != null) record(textWarning)
+                            else if (coverSkipped) record("cover_skipped")
                             outputBytes = outputBytes - source.length() + target.length()
                             target
                         } else {
