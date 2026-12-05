@@ -1,4 +1,4 @@
-# Native MP3 distribution preparation (owner approval required)
+# Native MP3 distribution preparation (owner-approved phone testing)
 
 BookFetch's optional MP3 module uses the unmodified upstream LAME 3.100
 archive, pinned SHA-256
@@ -75,18 +75,24 @@ for the application and third-party material, including the permissions
 required by the applicable LGPL for user modification/relinking and
 debugging modifications. The project's root application license is not yet
 declared. This document and a successful build are not a legal compliance
-certification and do not grant rights to third-party material. Ordinary CI continues to withhold native APK artifacts. For a phone-test
-candidate only, the owner can explicitly enable `publish_test_apk` in a
-manual Android CI run on main. By selecting it, the owner confirms the
-right to distribute the application and bundled material for testing and
-permits recipients to modify the LAME library for their own use, relink or
-replace it in the application, and reverse engineer the application as
-needed to debug such modifications, consistent with the applicable LGPL.
-The owner must keep the corresponding source and notices available with
-the test binary and retain the bundle beyond the temporary CI retention
-period as necessary. This does not select a general license for the rest
-of the application or authorize a stable release. The test artifact includes
-the signed APK, exact sources, checksums, and build/replacement instructions
-and is uploaded only after the full CI passes. A public repository's
-Actions artifacts are not private distribution. Do not select the option
-without reviewing the terms and having the necessary rights.
+certification and do not grant rights to third-party material.
+
+On 2026-12-05 the owner approved automatic distribution of subsequent
+phone-test builds from main under the same test-distribution terms as the
+existing manual gate. Successful pushes to main now upload the signed
+phone-test package after all CI checks pass. Manual Android CI runs on
+main can still explicitly enable `publish_test_apk`; pull requests do not
+publish signed APKs. The approval is for test candidates only, not a
+general application license or stable release authorization.
+
+The test-distribution terms permit recipients to modify the LAME library
+for their own use, relink or replace it in the application, and reverse
+engineer the application as needed to debug such modifications, consistent
+with the applicable LGPL. The owner must have the necessary rights to
+distribute the application and bundled material and keep corresponding
+source and notices available with each test binary, retaining the bundle
+beyond temporary CI retention as necessary. The test artifact includes
+the signed APK, exact sources, checksums, and build/replacement instructions.
+A public repository's Actions artifacts are not private distribution.
+Revoke automatic publication before further distribution if these terms
+can no longer be met.

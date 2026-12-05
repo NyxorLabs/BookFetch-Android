@@ -9,9 +9,10 @@ LAME is an LGPL library (see the exact upstream COPYING, LICENSE and source noti
 The build recipe uses the unmodified upstream archive, disables its decoder and
 frontend, and links the library as a separate libmp3lame.so. The JNI bridge
 links dynamically to it, not to the static archive. CI assembles an internal
-APK with the native libraries and original notice assets. No native APK or
-library binary is published. CI publishes only the exact corresponding-source
-archive and build references, after successful checks. A normal Gradle build
+APK with the native libraries and original notice assets. After successful
+checks, main pushes publish the owner-approved signed phone-test package
+with exact corresponding source and build references. Manual opt-in remains
+available; no stable release is created. A normal Gradle build
 without the optional native directory excludes these libraries.
 
 Before distributing any APK containing the library, review the upstream
@@ -42,7 +43,7 @@ The bridge accepts bounded signed interleaved PCM16 buffers, mono/stereo,
 The internal candidate uses MediaCodec PCM16 decode and a single streaming
 encoder per output, bounded output sizes, cancellation, and the final LAME
 Xing/Info header. Matching PCM rate/channels are required across merged chapters;
-no resampling or guaranteed gapless chapter transitions. Alpha.12.10 passed all five Android API 29 x86_64 instrumentation tests. Alpha.12.11 adds the replacement and signed-candidate checks; these results are pending. CI runs stage.sh after verify.sh, then passes
+no resampling or guaranteed gapless chapter transitions. Alpha.12.10 passed all five Android API 29 x86_64 instrumentation tests. Alpha.12.13 passed the replacement and signed-candidate checks. CI runs stage.sh after verify.sh, then passes
 -PbookfetchMp3NativeDir=.../jniLibs and -PbookfetchMp3NoticeDir=.../assets.
 See DISTRIBUTION.md for the source package and user rebuild procedure.
-Distribution remains gated on licensing.
+Phone-test distribution is owner-approved; general release licensing remains pending.

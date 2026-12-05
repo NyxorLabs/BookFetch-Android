@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-alpha.12.14.1 (CI-only; automatic phone-test packages)
+- Record the owner's standing approval for subsequent phone-test builds on main. Publish the signed APK with exact corresponding sources and verified checksums after successful push CI; retain manual `publish_test_apk` and exclude pull requests. Preserve every existing native, Android, replacement and signature check. No runtime changes, signing-key changes or stable release.
+
 ## 1.0.0-alpha.12.14 (phone acceptance; compact audio profile selection)
 - Show the actual selected processing profile in the audiobook download dialog and preselect the configured default. Remove duplicated editable source-quality, output-format and MP3 settings from the dialog; they remain in Settings / Audio processing profiles.
 - Keep profile identity and immutable settings snapshot together; test unavailable and deleted default fallback and snapshot independence. Text-book download, existing queued jobs, signing and processing engine remain unchanged.
