@@ -101,13 +101,7 @@ internal class TranscodeEtaEstimator {
         }
         estimateMs = next.coerceAtLeast(1_000.0)
         lastEstimateAt = nowMs
-        val ms = requireNotNull(estimateMs)
-        val quantum = when {
-            ms < 120_000 -> 10_000L
-            ms < 600_000 -> 30_000L
-            else -> 60_000L
-        }
-        displayedMs = (kotlin.math.ceil(ms/quantum).toLong()*quantum).coerceAtLeast(quantum)
+        displayedMs = requireNotNull(estimateMs).toLong()
         return displayedMs
     }
 }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-alpha.12.16.2
+- Remove coarse ETA rounding; retain second precision, smoothing and five-second recalculation. Add regression assertion. No processing or signing changes.
+
 ## 1.0.0-alpha.12.16.1
 - Stabilize approximate MP3 remaining time with a persistent calculating row, earlier initial estimate, five-second recalculation interval, damped corrections, rounded output and stale-progress handling. Exclude restored chapters from speed calculations. Add deterministic estimator tests; no conversion, database, background scheduling or signing changes.
 

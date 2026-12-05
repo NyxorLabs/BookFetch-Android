@@ -58,6 +58,8 @@ class DownloadPresentationTest {
         assertNull(estimator.update(job,2000))
         val first=requireNotNull(estimator.update(job,6000))
         assertTrue(first>0)
+        assertEquals(DownloadPresentation.transcodeEtaMs(job,5000),first)
+        assertTrue(first/1000 % 60 != 0L)
         assertEquals(first,estimator.update(job.copy(chapterBytes=400),7000))
         val faster=requireNotNull(estimator.update(job.copy(chapterBytes=900),11000))
         assertTrue(faster<=first)
