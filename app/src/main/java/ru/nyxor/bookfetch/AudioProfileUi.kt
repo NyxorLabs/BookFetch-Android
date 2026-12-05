@@ -1,6 +1,10 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -50,11 +54,24 @@ internal fun AudioProfilePicker(custom: List<AudioProfile>, label: String, enabl
 }
 
 @Composable
-internal fun AudioProfileFields(value: AudioSelection, onChange: (AudioSelection)->Unit) {
+internal fun AudioSourceQualityPicker(value: AudioQuality, onChange: (AudioQuality)->Unit) {
     Text(stringResource(R.string.audio_quality),style=MaterialTheme.typography.titleSmall)
-    AudioChoice(stringResource(audioQualityLabel(value.quality)),AudioQuality.entries.toList(),
-        { stringResource(audioQualityLabel(it)) }) { onChange(value.copy(quality=it)) }
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
+        for (quality in AudioQuality.entries) {
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
+                .selectable(selected=value==quality,role=Role.RadioButton,onClick={onChange(quality)}),
+                verticalAlignment=Alignment.CenterVertically) {
+                RadioButton(selected=value==quality,onClick=null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(audioQualityLabel(quality)))
+            }
+        }
+    }
     Text(stringResource(R.string.audio_quality_note),style=MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+internal fun AudioProfileFields(value: AudioSelection, onChange: (AudioSelection)->Unit) {
     Text(stringResource(R.string.audio_output_mode),style=MaterialTheme.typography.titleSmall)
     AudioChoice(stringResource(audioSaveModeLabel(value.mode)),AudioSaveMode.available(BuildConfig.MP3_NATIVE),
         { stringResource(audioSaveModeLabel(it)) }) { onChange(value.copy(mode=it)) }
@@ -88,7 +105,6 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(profile.name,style=MaterialTheme.typography.titleSmall)
                     Text(stringResource(audioSaveModeLabel(profile.selection.mode)))
-                    Text(stringResource(audioQualityLabel(profile.selection.quality)),style=MaterialTheme.typography.bodySmall)
                     if(profile.selection.mode.transcodes) Text(mp3EncodingLabel(profile.selection.encoding),style=MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         TextButton(enabled=enabled && (BuildConfig.MP3_NATIVE || !profile.selection.mode.transcodes),onClick={editing=profile}) {

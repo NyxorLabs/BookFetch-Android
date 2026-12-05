@@ -35,19 +35,20 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
+    var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
     var enqueueBusy by remember { mutableStateOf<String?>(null) }
     val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
-    fun startDownload(book: BookReference, selected: AudioSelection) {
+    fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality) {
         if (enqueueBusy != null) return
         enqueueBusy = book.id
         enqueueMessages.remove(book.id)
         scope.launch {
             try {
-                val added = queue.enqueue(book, exportAuthorized = true, quality = selected.quality, mergeAudio = selected.mode.merge,
+                val added = queue.enqueue(book, exportAuthorized = true, quality = quality, mergeAudio = selected.mode.merge,
                     audioContainer = selected.mode.container,
                     audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes })
                 enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
@@ -89,6 +90,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
                     if (book.kind == "AudioBook") {
+                        AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }
                         Text(stringResource(R.string.audio_profile_title), style = MaterialTheme.typography.titleSmall)
                         AudioProfilePicker(settings.audioProfiles, label = profileLabel(selectedProfile.id,settings.audioProfiles),
                             enabled = true, onSelect = { id, value -> selectedProfile = AudioProfileChoice(id,value) })
@@ -96,7 +98,8 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection()) }) {
+            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection(),
+                if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX) }) {
                 Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
@@ -149,7 +152,11 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)
                             } else {
-                                Button(enabled = enqueueBusy == null, onClick = { selectedProfile = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE); pending = book }) {
+                                Button(enabled = enqueueBusy == null, onClick = {
+                                    selectedQuality = AudioQuality.MAX
+                                    selectedProfile = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
+                                    pending = book
+                                }) {
                                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
                                 }
                                 message?.let {

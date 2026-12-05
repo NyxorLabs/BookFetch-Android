@@ -5,7 +5,7 @@ import org.junit.Test
 
 class AudioProfilesTest {
     @Test fun defaultsAndCustomProfilesRoundTrip() {
-        val a = AudioProfile("id-1","Мой MP3",AudioSelection(AudioQuality.MIN,AudioSaveMode.MP3_BOOK,Mp3Encoding.VBR6))
+        val a = AudioProfile("id-1","Мой MP3",AudioSelection(AudioSaveMode.MP3_BOOK,Mp3Encoding.VBR6))
         val b = AudioProfile("id-2","M4B",AudioSelection(mode=AudioSaveMode.M4B))
         val profiles = AudioProfiles.upsert(AudioProfiles.upsert(emptyList(),a),b)
         assertEquals(profiles,AudioProfiles.decode(AudioProfiles.encode(profiles)))
@@ -20,7 +20,7 @@ class AudioProfilesTest {
         assertEquals(Mp3Encoding.VBR6,a.selection.encoding)
     }
     @Test fun dialogDefaultKeepsProfileIdAndSnapshotTogether() {
-        val custom = AudioProfile("custom","Custom",AudioSelection(AudioQuality.MIN,AudioSaveMode.MP3_CHAPTERS,Mp3Encoding.VBR6))
+        val custom = AudioProfile("custom","Custom",AudioSelection(AudioSaveMode.MP3_CHAPTERS,Mp3Encoding.VBR6))
         val choice = AudioProfiles.resolveDefault(custom.id,listOf(custom),true)
         assertEquals(custom.id,choice.id)
         assertEquals(custom.selection,choice.selection)
@@ -34,6 +34,23 @@ class AudioProfilesTest {
         assertEquals(fallback,AudioProfiles.resolveDefault("mp3_book",emptyList(),false))
         assertEquals(AudioProfileChoice("m4b",AudioSelection(mode=AudioSaveMode.M4B)),
             AudioProfiles.resolveDefault("m4b",emptyList(),false))
+    }
+
+    @Test fun legacyQualityDoesNotAffectProcessingProfilesOrExistingJobs() {
+        val raw="""[{"id":"old","name":"Old MP3","quality":"min","mode":"MP3_CHAPTERS","encoding":"vbr4"},
+            {"id":"old2","name":"Old M4B","quality":"max","mode":"M4B","encoding":"cbr96"}]"""
+        val profiles=AudioProfiles.decode(raw)
+        assertEquals(2,profiles.size)
+        assertEquals(AudioSelection(AudioSaveMode.MP3_CHAPTERS,Mp3Encoding.VBR4),profiles[0].selection)
+        assertEquals(AudioSelection(AudioSaveMode.M4B),profiles[1].selection)
+        val saved=AudioProfiles.encode(profiles)
+        assertFalse(saved.contains("\"quality\""))
+        assertEquals(profiles,AudioProfiles.decode(saved))
+        assertEquals("old",AudioProfiles.resolveDefault("old",profiles,true).id)
+        val oldJob=DownloadJobEntity("job","yandex","AudioBook:book","Book",createdAt=1,
+            audioQuality="min",audioContainer="mp3",audioEncoding="vbr4")
+        assertEquals(AudioQuality.MIN,AudioQuality.fromStored(QueueStates.reset(oldJob).audioQuality))
+        assertEquals(AudioQuality.MAX,AudioQuality.fromStored(null))
     }
 
     @Test fun rejectsBadNamesIdsAndDuplicateNames() {

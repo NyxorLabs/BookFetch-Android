@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.12.18 (PROFILE-002)
+- Select maximum/minimum source quality independently in the audiobook confirmation; default to maximum for each new job. Show only the selected profile name in confirmation. Remove source quality from processing profiles and profile settings.
+- Read legacy profiles without losing names, IDs, default selection, output mode or encoder parameters; ignore and omit obsolete quality on the next profile save. Existing job quality and processing snapshots remain unchanged. Add migration-compatibility tests; no Room schema, converter, scheduling or signing changes.
+
 ## 1.0.0-alpha.12.17 (NOTIFY-001)
 - Use compact and expanded system-decorated MP3 notifications with separate chapter and overall progress, encoding and live elapsed/ETA. Hide zero pending counts and distinguish transfer/processing stages.
 - Share latest-snapshot notification updates between foreground and UIDT hosts, flushing throttled updates and immediately publishing chapter/stage transitions. Add safe Pause action via non-exported receiver for a single eligible active job. Preserve OS privacy, queue semantics, signature and background scheduling.

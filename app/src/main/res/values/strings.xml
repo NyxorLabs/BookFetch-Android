@@ -195,7 +195,7 @@
     <string name="audio_quality">Preferred source quality</string>
     <string name="audio_quality_max">Maximum</string>
     <string name="audio_quality_min">Minimum</string>
-    <string name="audio_quality_note">Uses the other available source variant when necessary. Explicit direct exports may offer only one quality. No audio transcoding.</string>
+    <string name="audio_quality_note">If the preferred source variant is unavailable, the other available variant is used. Direct exports may offer only one quality. Processing is configured independently.</string>
     <string name="audio_quality_preference">Preferred quality: %1$s</string>
     <string name="audio_connect">Connecting to source</string>
     <string name="audio_network_retry">Waiting to retry connection</string>

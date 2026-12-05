@@ -195,7 +195,7 @@
     <string name="audio_quality">Предпочтительное качество источника</string>
     <string name="audio_quality_max">Максимальное</string>
     <string name="audio_quality_min">Минимальное</string>
-    <string name="audio_quality_note">Если выбранного варианта нет, используется другой доступный. Прямой экспорт может предоставлять только один вариант. Без перекодирования.</string>
+    <string name="audio_quality_note">Если выбранного варианта нет, используется другой доступный. Прямой экспорт может предоставлять только один вариант. Обработка настраивается отдельно.</string>
     <string name="audio_quality_preference">Предпочтительное качество: %1$s</string>
     <string name="audio_connect">Подключение к источнику</string>
     <string name="audio_network_retry">Ожидание повторного подключения</string>

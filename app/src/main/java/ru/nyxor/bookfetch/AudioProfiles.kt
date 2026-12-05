@@ -3,8 +3,9 @@ package ru.nyxor.bookfetch
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class AudioSelection(val quality: AudioQuality = AudioQuality.MAX,
-    val mode: AudioSaveMode = AudioSaveMode.CHAPTERS, val encoding: Mp3Encoding = Mp3Encoding.CBR96)
+/** Processing parameters only. Source quality is selected independently per job. */
+data class AudioSelection(val mode: AudioSaveMode = AudioSaveMode.CHAPTERS,
+    val encoding: Mp3Encoding = Mp3Encoding.CBR96)
 
 data class AudioProfile(val id: String, val name: String, val selection: AudioSelection)
 
@@ -18,8 +19,8 @@ internal object AudioProfiles {
         DEFAULT to AudioSelection(),
         "m4a" to AudioSelection(mode=AudioSaveMode.M4A),
         "m4b" to AudioSelection(mode=AudioSaveMode.M4B),
-        "mp3_compact" to AudioSelection(AudioQuality.MIN,AudioSaveMode.MP3_CHAPTERS,Mp3Encoding.CBR64),
-        "mp3_book" to AudioSelection(AudioQuality.MAX,AudioSaveMode.MP3_BOOK,Mp3Encoding.VBR4))
+        "mp3_compact" to AudioSelection(AudioSaveMode.MP3_CHAPTERS,Mp3Encoding.CBR64),
+        "mp3_book" to AudioSelection(AudioSaveMode.MP3_BOOK,Mp3Encoding.VBR4))
 
     fun find(id: String, custom: List<AudioProfile>): AudioSelection? =
         builtIn[id] ?: custom.firstOrNull { it.id == id }?.selection
@@ -55,7 +56,7 @@ internal object AudioProfiles {
         return JSONArray().apply {
             profiles.forEach {
                 put(JSONObject().put("id",it.id).put("name",it.name)
-                    .put("quality",it.selection.quality.stored).put("mode",it.selection.mode.name)
+                    .put("mode",it.selection.mode.name)
                     .put("encoding",it.selection.encoding.stored))
             }
         }.toString()
@@ -67,10 +68,11 @@ internal object AudioProfiles {
         var list = emptyList<AudioProfile>()
         for (i in 0 until minOf(arr.length(),MAX_CUSTOM)) {
             val item = arr.optJSONObject(i) ?: continue
-            val quality = AudioQuality.entries.firstOrNull { it.stored == item.optString("quality") } ?: continue
+            // Legacy profile JSON included a source-quality field. It is
+            // deliberately ignored, preserving identity and processing settings.
             val mode = AudioSaveMode.entries.firstOrNull { it.name == item.optString("mode") } ?: continue
             val encoding = Mp3Encoding.fromStored(item.optString("encoding")) ?: continue
-            val profile = AudioProfile(item.optString("id"),item.optString("name"),AudioSelection(quality,mode,encoding))
+            val profile = AudioProfile(item.optString("id"),item.optString("name"),AudioSelection(mode,encoding))
             if (list.any { it.id == profile.id }) continue
             list = runCatching { upsert(list,profile) }.getOrDefault(list)
         }

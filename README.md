@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.17 expanded download notifications
+## Status: 1.0.0-alpha.12.18 independent source quality and processing profiles
+
+PROFILE-002: choose maximum or minimum source quality independently in the audiobook download confirmation, defaulting to maximum for each new request. The chosen processing profile exposes only its name, while output mode and MP3 encoder settings remain in profile settings. Profiles no longer contain source quality. Legacy profile JSON is read without losing IDs, names, modes, encoder settings or default profile selection; its obsolete quality field is ignored and omitted when profiles are next saved. Existing queued and completed jobs retain their immutable source quality and processing settings. EPUB behavior, database schema, background execution, signing and automatic test APK publication are unchanged. Add regression coverage for legacy profile decoding and job snapshot retention. Physical-device acceptance pending.
+
+### Previous milestone: 1.0.0-alpha.12.17 expanded download notifications
 
 NOTIFY-001: compact MP3 notifications show the title, active stage, chapter and overall progress. Expanded system-decorated RemoteViews display separate chapter and overall bars, encoding, elapsed and smoothed ETA. Both transfer hosts use a shared latest-snapshot observer: stage/chapter/state transitions publish immediately, and throttled progress is flushed on the next one-second tick even without another database emission. Notification ETA uses the same estimator algorithm with its own lifetime; predictions are approximate and may differ briefly from an independently opened screen. Hide empty queue counts. A single safely pausable running job exposes an immutable, explicit Pause action to a non-exported receiver, which rechecks queue state; no background starts or automatic resume. Parallel jobs retain per-job stage lines. System skin, available height, font scale, permissions and lock-screen visibility remain OS-controlled. Android fixture tests inflate both layouts and check progress/action state; actual HyperOS appearance and actions require physical-device acceptance. No queue persistence, converter, signing or background scheduling changes.
 

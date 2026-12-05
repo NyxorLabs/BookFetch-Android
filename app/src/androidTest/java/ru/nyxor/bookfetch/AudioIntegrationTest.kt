@@ -205,7 +205,7 @@ class AudioIntegrationTest {
         val repository=SettingsRepository(context)
         val previous=repository.settings.first().defaultAudioProfile
         val id=UUID.randomUUID().toString()
-        val p=AudioProfile(id,"CI profile "+id,AudioSelection(AudioQuality.MIN,AudioSaveMode.MP3_BOOK,Mp3Encoding.VBR4))
+        val p=AudioProfile(id,"CI profile "+id,AudioSelection(AudioSaveMode.MP3_BOOK,Mp3Encoding.VBR4))
         try {
             repository.upsertAudioProfile(p)
             repository.setDefaultAudioProfile(id)
