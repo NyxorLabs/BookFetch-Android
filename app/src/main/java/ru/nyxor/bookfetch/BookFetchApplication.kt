@@ -12,7 +12,7 @@ class BookFetchApplication : Application() {
         .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
     val providers by lazy { ru.nyxor.bookfetch.provider.ProviderRegistry(
-        listOf(ru.nyxor.bookfetch.provider.YandexCatalogProvider(publicHttp))) }
+        listOf(ru.nyxor.bookfetch.provider.YandexCatalogProvider(publicHttp) { yandexId.bookToken() })) }
     val coverLoader by lazy { coil.ImageLoader.Builder(this).okHttpClient(publicHttp).build() }
     val yandexId by lazy { YandexIdAccount(this, publicHttp) }
     val yandexVault by lazy { YandexTokenVault(this) }

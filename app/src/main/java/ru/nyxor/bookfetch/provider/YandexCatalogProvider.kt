@@ -12,7 +12,8 @@ import org.json.JSONObject
 
 class CatalogFailure(val code: String) : IOException(code)
 
-class YandexCatalogProvider(private val client: OkHttpClient) : BookProvider {
+class YandexCatalogProvider(private val client: OkHttpClient,
+    private val bookToken: suspend () -> String? = { null }) : BookProvider {
     override val id = "yandex"
     override suspend fun acquisitions(bookId: String): List<Acquisition> = emptyList()
 
@@ -25,7 +26,50 @@ class YandexCatalogProvider(private val client: OkHttpClient) : BookProvider {
         val request = Request.Builder().url("https://api-gateway.bookmate.yandex.net/graphql")
             .header("Accept", "application/json").header("User-Agent", "BookFetch-Android/1")
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
-        return suspendCancellableCoroutine { continuation ->
+        return fetchJson(request,::normalize)
+    }
+
+    override suspend fun series(bookId: String): SeriesContents {
+        val uid = bookId.removePrefix("Series:")
+        if (!bookId.startsWith("Series:") || !validId(uid)) throw CatalogFailure("invalid")
+        val token = bookToken() ?: throw CatalogFailure("auth")
+        val first = okhttp3.HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+            .addPathSegments("api/v5/series").addPathSegment(uid).addPathSegment("parts")
+            .addQueryParameter("per_page","50").build()
+        var url = first
+        val visited = mutableSetOf<String>()
+        val items = linkedMapOf<String,BookReference>()
+        var ordinal = 0
+        repeat(5) { page ->
+            if (!visited.add(url.toString())) return SeriesContents(items.values.toList(),true)
+            val request = Request.Builder().url(url).header("Accept","application/json")
+                .header("User-Agent","BookFetch-Android/1").header("auth-token",token).build()
+            val root = fetchJson(request,{ it })
+            val rows = root.optJSONArray("parts") ?: throw CatalogFailure("invalid")
+            if (rows.length() > 200) throw CatalogFailure("invalid")
+            for (i in 0 until rows.length()) {
+                ordinal++
+                val item = normalizeSeriesItem(rows.optJSONObject(i) ?: continue,ordinal) ?: continue
+                if (item.id !in items && items.size == 200) return SeriesContents(items.values.toList(),true)
+                items.putIfAbsent(item.id,item)
+            }
+            val next = (root.opt("next_page") as? String)?.takeIf { it.isNotBlank() }
+                ?: (root.opt("next") as? String)?.takeIf { it.isNotBlank() }
+            if (rows.length() == 0) return SeriesContents(items.values.toList(),false)
+            if (next != null) {
+                val candidate = if (next.startsWith("?")) url.resolve(next)
+                    else first.resolve("/api/v5/")?.resolve(next)
+                url = candidate?.takeIf { validSeriesPage(first,it) } ?: throw CatalogFailure("invalid")
+            } else if (rows.length() >= 50) {
+                url = first.newBuilder().setQueryParameter("page",(page+2).toString()).build()
+            } else return SeriesContents(items.values.toList(),false)
+            if (items.size >= 200) return SeriesContents(items.values.toList(),true)
+        }
+        return SeriesContents(items.values.toList(),true)
+    }
+
+    private suspend fun <T> fetchJson(request: Request, parse: (JSONObject)->T): T =
+        suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -36,6 +80,7 @@ class YandexCatalogProvider(private val client: OkHttpClient) : BookProvider {
                     try {
                         val page = response.use { r ->
                             if (r.code == 429) throw CatalogFailure("rate")
+                            if (r.code == 401 || r.code == 403) throw CatalogFailure("auth")
                             if (!r.isSuccessful) throw CatalogFailure("unavailable")
                             val body = r.body ?: throw CatalogFailure("invalid")
                             if (body.contentType()?.subtype != "json") throw CatalogFailure("invalid")
@@ -50,7 +95,7 @@ class YandexCatalogProvider(private val client: OkHttpClient) : BookProvider {
                                     out.write(buffer, 0, count)
                                 }
                             }
-                            normalize(JSONObject(out.toString("UTF-8")))
+                            parse(JSONObject(out.toString("UTF-8")))
                         }
                         if (continuation.isActive) continuation.resume(page)
                     } catch (e: Exception) {
@@ -60,7 +105,6 @@ class YandexCatalogProvider(private val client: OkHttpClient) : BookProvider {
                 }
             })
         }
-    }
 
     companion object {
         private const val MAX_BYTES = 2 * 1024 * 1024
@@ -77,6 +121,39 @@ class YandexCatalogProvider(private val client: OkHttpClient) : BookProvider {
         } catch (_: Exception) { null }
 
         private fun clean(s: String) = s.filter { !it.isISOControl() }.trim().take(500)
+        private fun validId(s: String) = s.matches(Regex("[A-Za-z0-9_-]{1,160}"))
+
+        internal fun validSeriesPage(first: HttpUrl, next: HttpUrl): Boolean =
+            next.isHttps && next.host == first.host && next.port == 443 &&
+                next.username.isEmpty() && next.password.isEmpty() && next.fragment == null &&
+                next.encodedPath == first.encodedPath && next.toString().length <= 4096
+
+        internal fun normalizeSeriesItem(row: JSONObject, ordinal: Int): BookReference? {
+            val resource = row.optJSONObject("resource") ?: row.optJSONObject("book")
+                ?: row.optJSONObject("audiobook") ?: row.optJSONObject("comicbook") ?: row
+            val type = (row.opt("resource_type") as? String)?.takeIf { it.isNotBlank() }
+                ?: listOf("book","audiobook","comicbook").firstOrNull { row.optJSONObject(it) != null }
+                ?: "book"
+            val kind = when(type) {
+                "book" -> if (resource.optString("source_type") == "serial") "TextSerial" else "TextBook"
+                "audiobook" -> "AudioBook"
+                "comicbook" -> "ComicBook"
+                else -> return null
+            }
+            val uid = resource.optString("uuid")
+            if (!validId(uid)) return null
+            val title = clean(resource.optString("title")).ifBlank { clean(resource.optString("name")) }.ifBlank { uid }
+            val position = sequenceOf(row.opt("position_label"),row.opt("position"))
+                .mapNotNull { when(it) { is String -> clean(it); is Number -> it.toString(); else -> null } }
+                .firstOrNull { it.isNotBlank() } ?: ordinal.toString()
+            val authors = resource.optJSONArray("authors")
+            val names = (0 until minOf(authors?.length() ?: 0,30)).mapNotNull {
+                authors?.optJSONObject(it)?.let { author -> clean(author.optString("name")).takeIf(String::isNotBlank) }
+            }.distinct()
+            val cover = resource.optJSONObject("cover")?.optString("url")?.let(::publicCover)
+            return BookReference("yandex","$kind:$uid",title,names,cover,kind,
+                "https://books.yandex.ru/${paths.getValue(kind)}/$uid",position)
+        }
 
         fun normalize(root: JSONObject): SearchPage {
             if (root.optJSONArray("errors")?.length()?.let { it > 0 } == true) throw CatalogFailure("unavailable")
@@ -96,7 +173,12 @@ class YandexCatalogProvider(private val client: OkHttpClient) : BookProvider {
                 val names = (0 until minOf(authors?.length() ?: 0, 30))
                     .mapNotNull { authors?.optJSONObject(it)?.optString("name")?.let(::clean)?.takeIf(String::isNotBlank) }.distinct()
                 val cover = book.optJSONObject("cover")?.optString("url")?.let(::publicCover)
-                books.putIfAbsent(id, BookReference("yandex", id, title, names, cover, kind, "https://books.yandex.ru/$path/$uid"))
+                val itemCount = when(kind) {
+                    "Series" -> entry.optJSONObject("items")?.optInt("total",-1)
+                    "TextSerial" -> entry.optJSONObject("episodes")?.optInt("total",-1)
+                    else -> null
+                }?.takeIf { it >= 0 }
+                books.putIfAbsent(id, BookReference("yandex", id, title, names, cover, kind, "https://books.yandex.ru/$path/$uid",itemCount=itemCount))
             }
             val cursor = (result.opt("cursor") as? String)?.takeIf { it.isNotBlank() && it.length <= 4096 }
             return SearchPage(books.values.toList(), cursor)

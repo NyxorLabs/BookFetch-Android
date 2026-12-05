@@ -14,6 +14,25 @@ class YandexCatalogTest {
         assertEquals("https://books.yandex.ru/books/abc", result.books.single().sourceUrl)
         assertEquals("next", result.nextCursor)
     }
+    @Test fun normalizesSeriesPartsWithoutConfusingSerialsWithBooks() {
+        val book=YandexCatalogProvider.normalizeSeriesItem(JSONObject("""{"resource_type":"book","position_label":"2.1","resource":{"uuid":"abc","title":"Part"}}"""),1)
+        assertEquals("TextBook:abc",book?.id)
+        assertEquals("2.1",book?.position)
+        assertEquals("AudioBook:aud",YandexCatalogProvider.normalizeSeriesItem(JSONObject("""{"audiobook":{"uuid":"aud","title":"Audio"}}"""),2)?.id)
+        assertEquals("TextSerial:s",YandexCatalogProvider.normalizeSeriesItem(JSONObject("""{"book":{"uuid":"s","source_type":"serial","title":"Serial"}}"""),3)?.id)
+        assertNull(YandexCatalogProvider.normalizeSeriesItem(JSONObject("""{"book":{"uuid":"../bad"}}"""),1))
+        assertNull(YandexCatalogProvider.normalizeSeriesItem(JSONObject("""{"resource_type":"unknown","resource":{"uuid":"x"}}"""),1))
+    }
+
+    @Test fun seriesPaginationCannotSendTokenToAnotherOriginOrEndpoint() {
+        val first=okhttp3.HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+            .addPathSegments("api/v5/series/abc/parts").build()
+        assertTrue(YandexCatalogProvider.validSeriesPage(first,first.newBuilder().addQueryParameter("page","2").build()))
+        assertFalse(YandexCatalogProvider.validSeriesPage(first,first.newBuilder().host("evil.example").build()))
+        assertFalse(YandexCatalogProvider.validSeriesPage(first,first.newBuilder().addPathSegment("other").build()))
+        assertFalse(YandexCatalogProvider.validSeriesPage(first,first.newBuilder().username("x").build()))
+    }
+
     @Test fun validatesCoverUrls() {
         assertNotNull(YandexCatalogProvider.publicCover("https://api.bookmate.ru/assets/a/b.jpg"))
         listOf("https://evil.example/assets/a/b.jpg","http://api.bookmate.ru/assets/a/b.jpg",

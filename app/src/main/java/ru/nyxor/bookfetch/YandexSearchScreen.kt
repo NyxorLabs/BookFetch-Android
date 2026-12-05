@@ -37,6 +37,14 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
     var enqueueBusy by remember { mutableStateOf<String?>(null) }
+    var seriesBook by remember { mutableStateOf<BookReference?>(null) }
+    var seriesContents by remember { mutableStateOf<SeriesContents?>(null) }
+    var seriesError by remember { mutableStateOf<String?>(null) }
+    var seriesBusy by remember { mutableStateOf(false) }
+    var seriesJob by remember { mutableStateOf<Job?>(null) }
+    var seriesSelected by remember { mutableStateOf(setOf<String>()) }
+    var batchBusy by remember { mutableStateOf(false) }
+    var batchResult by remember { mutableStateOf<Pair<Int,Int>?>(null) }
     val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
@@ -56,6 +64,52 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { enqueueMessages[book.id] = R.string.queue_error }
             finally { enqueueBusy = null }
+        }
+    }
+
+    fun openSeries(book: BookReference) {
+        seriesJob?.cancel()
+        seriesBook=book
+        seriesContents=null
+        seriesError=null
+        seriesSelected=emptySet()
+        batchResult=null
+        selectedQuality=AudioQuality.MAX
+        selectedProfile=AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
+        seriesBusy=true
+        seriesJob=scope.launch {
+            try {
+                seriesContents=provider.series(book.id)
+            } catch (e: CancellationException) { throw e }
+            catch (e: CatalogFailure) { seriesError=e.code }
+            catch (_: Exception) { seriesError="invalid" }
+            finally { seriesBusy=false }
+        }
+    }
+
+    fun enqueueSeries(items: List<BookReference>, profile: AudioSelection, quality: AudioQuality) {
+        if (batchBusy || items.isEmpty()) return
+        batchBusy=true
+        var added=0
+        var failed=0
+        scope.launch {
+            try {
+                for (book in items) {
+                    try {
+                        val audio=book.kind=="AudioBook"
+                        if (queue.enqueue(book,exportAuthorized=true,quality=quality,
+                                mergeAudio=audio && profile.mode.merge,
+                                audioContainer=profile.mode.container.takeIf { audio },
+                                audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes })) added++
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { failed++ }
+                }
+            } finally {
+                if (added>0) DownloadForegroundService.requestStart(context,queue)
+                batchResult=added to failed
+                batchBusy=false
+                seriesSelected=emptySet()
+            }
         }
     }
 
@@ -83,6 +137,67 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
 
     Text(stringResource(R.string.yandex_search_title), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(R.string.yandex_search_note))
+    seriesBook?.let { series ->
+        val available=seriesContents?.books.orEmpty().filter {
+            it.kind in setOf("TextBook","AudioBook") && (it.providerId to it.id) !in byBook
+        }
+        val selection=available.filter { it.id in seriesSelected }
+        val hasAudio=selection.any { it.kind=="AudioBook" }
+        AlertDialog(onDismissRequest={ if (!batchBusy) { seriesJob?.cancel(); seriesBook=null } },
+            title={Text(series.title)},
+            text={
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if (seriesBusy || batchBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    seriesError?.let {
+                        Text(stringResource(if (it=="auth") R.string.series_auth else R.string.search_failed),
+                            color=MaterialTheme.colorScheme.error)
+                        TextButton(onClick={openSeries(series)}) { Text(stringResource(R.string.search)) }
+                    }
+                    seriesContents?.let { contents ->
+                        if(contents.limited) Text(stringResource(R.string.series_limited))
+                        if(contents.books.isEmpty()) Text(stringResource(R.string.search_no_results))
+                        Row {
+                            TextButton(enabled=!batchBusy && available.isNotEmpty(),
+                                onClick={seriesSelected=available.map { it.id }.toSet()}) { Text(stringResource(R.string.series_select_all)) }
+                            TextButton(enabled=!batchBusy,onClick={seriesSelected=emptySet()}) { Text(stringResource(R.string.series_clear)) }
+                        }
+                        contents.books.forEach { book ->
+                            val eligible=book in available && !batchBusy
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                                Checkbox(checked=book.id in seriesSelected && book in available,enabled=eligible,
+                                    onCheckedChange={ checked -> seriesSelected=if(checked) seriesSelected+book.id else seriesSelected-book.id })
+                                Column(Modifier.weight(1f)) {
+                                    Text(listOfNotNull(book.position,book.title).joinToString(". "))
+                                    Text(stringResource(when(book.kind) {
+                                        "AudioBook" -> R.string.kind_audio
+                                        "TextBook" -> R.string.kind_text
+                                        "TextSerial" -> R.string.kind_serial
+                                        else -> R.string.kind_comic
+                                    }),style=MaterialTheme.typography.bodySmall)
+                                    if ((book.providerId to book.id) in byBook) Text(stringResource(R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
+                                    else if (book.kind !in setOf("TextBook","AudioBook")) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if(hasAudio) {
+                            AudioSourceQualityPicker(selectedQuality) { if(!batchBusy) selectedQuality=it }
+                            Text(stringResource(R.string.audio_profile_title))
+                            AudioProfilePicker(settings.audioProfiles,profileLabel(selectedProfile.id,settings.audioProfiles),
+                                !batchBusy) { id,value -> selectedProfile=AudioProfileChoice(id,value) }
+                        }
+                        if(selection.isNotEmpty()) Text(stringResource(R.string.series_consent))
+                        batchResult?.let { Text(stringResource(R.string.series_result,it.first,it.second)) }
+                    }
+                }
+            },
+            confirmButton={TextButton(enabled=selection.isNotEmpty() && !batchBusy && !seriesBusy,
+                onClick={enqueueSeries(selection,selectedProfile.selection,selectedQuality)}) {
+                Text(stringResource(R.string.series_download_selected,selection.size))
+            }},
+            dismissButton={TextButton(enabled=!batchBusy,onClick={seriesJob?.cancel();seriesBook=null}) {
+                Text(stringResource(R.string.yandex_cancel))
+            }})
+    }
     pending?.let { book ->
         AlertDialog(onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.queue_add)) },
@@ -138,6 +253,10 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                             "TextSerial" -> R.string.kind_serial
                             else -> R.string.kind_series
                         }))
+                        book.itemCount?.let { Text(stringResource(R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
+                        if (book.kind == "Series") {
+                            Button(enabled=!batchBusy,onClick={openSeries(book)}) { Text(stringResource(R.string.series_open)) }
+                        }
                         if (book.kind in setOf("TextBook", "AudioBook")) {
                             val queued = byBook[book.providerId to book.id]
                             val adding = enqueueBusy == book.id

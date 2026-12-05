@@ -51,6 +51,16 @@
     <string name="kind_audio">Аудиокнига</string>
     <string name="kind_comic">Комикс</string>
     <string name="kind_serial">Сериал</string>
+    <string name="series_open">Открыть серию</string>
+    <string name="series_count">Позиций: %1$d</string>
+    <string name="series_auth">Для просмотра серии войдите в Яндекс Книги.</string>
+    <string name="series_limited">Показана только часть серии (ограничение каталога).</string>
+    <string name="series_select_all">Выбрать доступные</string>
+    <string name="series_clear">Снять выбор</string>
+    <string name="series_unsupported">Формат пока не поддерживается.</string>
+    <string name="series_consent">Выбранные книги будут сохранены отдельно. Подтвердите, что имеете право на экспорт каждой выбранной книги. Доступ проверяется для каждой книги.</string>
+    <string name="series_download_selected">Скачать (%1$d)</string>
+    <string name="series_result">Добавлено: %1$d · Ошибок: %2$d</string>
     <string name="kind_series">Серия</string>
     <string name="open_source">Открыть в Яндекс Книгах</string>
     <string name="epub_download">Скачать EPUB</string>

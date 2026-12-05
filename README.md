@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.19 acceptance candidate
+## Status: 1.0.0-alpha.13.1 series discovery and selected book downloads
+
+SERIES-001: authenticated, read-only series parts lookup using the same fixed provider endpoint as the server. Bounded pagination, same-origin and same-path validation, stable deduplication and provider order. Open a series from search, select supported unqueued books, and explicitly confirm export for each selected item. Existing per-book download handlers check access independently; audiobook selections share the chosen source quality and processing profile. Unsupported serial/comic items remain visible but disabled. No serial export yet. No Room schema or signing changes. Synthetic parsing and pagination guard tests added; live series acceptance pending.
+
+### Previous milestone: 1.0.0-alpha.12.19 acceptance candidate
 
 Feature freeze for the alpha.12 processing milestone. Add a queue-level pause/resume/checkpoint cleanup regression test using synthetic cache bytes and a fake transfer handler; existing Android instrumentation separately verifies real MP3 encoding and cache reopening. See the [physical-device acceptance checklist](docs/ACCEPTANCE-ALPHA12.md). No runtime feature, signing, migration or provider changes in this candidate. Physical-device acceptance and release readiness remain pending; successful CI is necessary but not sufficient.
 

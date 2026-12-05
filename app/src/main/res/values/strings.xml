@@ -51,6 +51,16 @@
     <string name="kind_audio">Audiobook</string>
     <string name="kind_comic">Comic</string>
     <string name="kind_serial">Serial</string>
+    <string name="series_open">View series</string>
+    <string name="series_count">Items: %1$d</string>
+    <string name="series_auth">Sign in to Yandex Books to view the series.</string>
+    <string name="series_limited">Only part of this series is displayed (catalog limit).</string>
+    <string name="series_select_all">Select all available</string>
+    <string name="series_clear">Clear</string>
+    <string name="series_unsupported">This format is not supported yet.</string>
+    <string name="series_consent">Download the selected books as separate files or audiobook folders. Confirm that you are authorized to export each selected book. Provider access is checked individually.</string>
+    <string name="series_download_selected">Download (%1$d)</string>
+    <string name="series_result">Added: %1$d · Errors: %2$d</string>
     <string name="kind_series">Series</string>
     <string name="open_source">Open in Yandex Books</string>
     <string name="epub_download">Download EPUB</string>

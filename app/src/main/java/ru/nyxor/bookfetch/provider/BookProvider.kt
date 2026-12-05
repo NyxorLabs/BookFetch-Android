@@ -7,8 +7,12 @@ data class BookReference(
     val authors: List<String> = emptyList(),
     val coverUrl: String? = null,
     val kind: String = "unknown",
-    val sourceUrl: String? = null
+    val sourceUrl: String? = null,
+    val position: String? = null,
+    val itemCount: Int? = null
 )
+
+data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false)
 
 data class SearchPage(val books: List<BookReference>, val nextCursor: String? = null)
 data class Acquisition(val url: String, val mediaType: String, val fileName: String? = null)
@@ -17,6 +21,7 @@ interface BookProvider {
     val id: String
     suspend fun search(query: String, cursor: String? = null): SearchPage
     suspend fun acquisitions(bookId: String): List<Acquisition>
+    suspend fun series(bookId: String): SeriesContents = throw CatalogFailure("unavailable")
 }
 
 class ProviderRegistry(providers: List<BookProvider> = emptyList()) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.13.1 (SERIES-001)
+- Discover ordered series parts using bounded authenticated metadata requests with fixed origin/path and no redirects. Show counts and positions, support explicit selection and batch enqueue of ordinary text/audio books through existing authorized handlers. Mark unsupported serial/comic items; no serial EPUB merging yet.
+- Add source quality/profile selection for selected audiobooks, deduplication, pagination safety tests and Russian/English strings. Preserve existing job settings, database and signing.
+
 ## 1.0.0-alpha.12.19 (acceptance candidate)
 - Freeze alpha.12 features for device acceptance. Add queue-level pause/resume regression exercising checkpoint retention, immutable job settings and cleanup on completion. Document device acceptance criteria, known limitations and release gates. No runtime changes.
 
