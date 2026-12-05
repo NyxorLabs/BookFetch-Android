@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.6 merged text metadata readback
+## Status: 1.0.0-alpha.11.7 Android muxer metadata interoperability
+
+Normalize recognizable headerless moov/meta mdta blocks produced by Android MediaMuxer to ISO FullBox layout. Preserve all keyed values and audio offsets. A real user-provided merged file was readable by FFprobe but not Mutagen until this four-byte header was inserted; AIMP acceptance still requires device testing. No user media is included in the repository.
 
 Use source title/name or the existing search-card title as fallback for book title and album. Check merged title, album and artist via Android MediaMetadataRetriever after audio validation; retain the valid tagged file and report unconfirmed text or missing source author. The specific AIMP failure remains unconfirmed until a real affected output is inspected. A large playable M4A host regression test checks actual FFprobe text, artwork and audio hash.
 

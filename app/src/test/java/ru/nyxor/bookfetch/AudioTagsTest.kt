@@ -260,6 +260,36 @@ class AudioTagsTest {
         assertTrue("complete movie duration",movieDuration(target) in 0.95..1.1)
     }
 
+    @Test fun androidMuxerMetaGetsFullBoxHeaderWithoutChangingValuesOrOffsets() {
+        val ftyp = atom("ftyp","M4A ".toByteArray())
+        val media = atom("mdat",byteArrayOf(1,2,3,4,5))
+        fun i(n:Int) = ByteBuffer.allocate(4).putInt(n).array()
+        val handler = atom("hdlr",i(0)+i(0)+"mdta".toByteArray()+ByteArray(13))
+        val key = "com.android.version".toByteArray()
+        val keys = atom("keys",i(0)+i(1)+i(8+key.size)+"mdta".toByteArray()+key)
+        val item = i(26)+i(1)+atom("data",i(1)+i(0)+"16".toByteArray())
+        val serviceBody = handler+keys+atom("ilst",item)
+        val direct = atom("meta",serviceBody)
+        val full = atom("meta",i(0)+serviceBody)
+        val mvhd = atom("mvhd",byteArrayOf(0))
+        val track = atom("trak",atom("stco",byteArrayOf(0,0,0,0)))
+        val source = File(temp.newFolder(),"01.m4a").apply {
+            writeBytes(ftyp+media+atom("moov",mvhd+direct+track))
+        }
+        val target = File(temp.newFolder(),"01.m4a")
+        assertTrue(AudioTags.write(source,target,fields) {})
+        val raw = target.readBytes()
+        assertArrayEquals(ftyp+media,raw.copyOfRange(0,ftyp.size+media.size))
+        val metaOffset = ftyp.size+media.size+8+mvhd.size
+        assertArrayEquals(full,raw.copyOfRange(metaOffset,metaOffset+full.size))
+        val next = metaOffset+full.size
+        assertArrayEquals(track,raw.copyOfRange(next,next+track.size))
+        assertTrue(String(raw,Charsets.UTF_8).contains("Глава"))
+        val second = File(temp.newFolder(),"01.m4a")
+        assertTrue(AudioTags.write(target,second,fields) {})
+        assertArrayEquals(raw,second.readBytes())
+    }
+
     @Test fun largePlayableM4aHasReadableTextAndArtwork() {
         org.junit.Assume.assumeTrue(runCatching {
             command("ffmpeg","-version"); command("ffprobe","-version"); true

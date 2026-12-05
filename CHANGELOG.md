@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11.6 (development; merged tag diagnostics)
+## 1.0.0-alpha.11.7 (development; merged M4A tag interoperability)
+- Normalize recognizable Android-style direct movie mdta metadata without FullBox version/flags. Preserve original keyed metadata, technical track tables, audio bytes and embedded iTunes tags. Leave already normalized metadata unchanged. Add regression coverage for the exact layout and idempotent retagging.
+- Real affected output inspected locally: FFprobe saw all tags, Mutagen did not. Adding four zero bytes to the direct meta header restored Mutagen readability while preserving FFprobe tags and the exact pre-moov bytes. AIMP acceptance pending. No user audio in repository.
+
+## 1.0.0-alpha.11.6 (CI passed; merged tag diagnostics)
 - Normalize source title aliases with the existing job title as last fallback; use the same normalized metadata in sidecar and embedded tags. Report missing author rather than inventing it.
 - Read back merged text tags through Android MediaMetadataRetriever without discarding validated tagged audio when Android cannot confirm them. Add a large playable M4A regression test using FFprobe, actual JPEG extraction and decoded audio hash. No changes to merging or signing. AIMP-specific cause and device result remain unconfirmed.
 

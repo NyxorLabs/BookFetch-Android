@@ -368,7 +368,25 @@ internal object AudioTags {
         copy(input,out,suffix,input.length()-suffix,check)
     }
 
-    private data class MoviePlan(val children: List<Top>, val udta: ByteArray, val payload: Long)
+    private data class MoviePlan(val children: List<Top>, val udta: ByteArray,
+        val normalizedMeta: Map<Long,ByteArray>, val payload: Long)
+
+    /** Android MediaMuxer can write a QuickTime-style moov/meta without the
+     * ISO FullBox version/flags. Strict readers then misparse its hdlr size
+     * and fail to reach the later udta/meta/ilst book tags. Normalize only
+     * recognizable mdta keyed metadata; keep every child and value intact. */
+    private fun normalizeMovieMeta(input: RandomAccessFile, child: Top): ByteArray? {
+        if (child.size > MAX_TAG) return null
+        val body = atoms(readBox(input,child)).single().body
+        if (body.size < 8 || uint(body,0) == 0L) return null
+        if (String(body,4,4,latin) != "hdlr") return null
+        val parts = try { atoms(body) } catch (_: Unsupported) { return null }
+        if (parts.map { it.kind } != listOf("hdlr","keys","ilst")) return null
+        val handler = parts.first().body
+        if (handler.size < 12 || String(handler,8,4,latin) != "mdta") return null
+        if (parts[1].body.size < 8) return null
+        return atom("meta",int(0),body)
+    }
 
     /** Parse only child headers of an ordinary movie. A long audiobook can
      * have millions of sample sizes inside trak; never allocate those tables. */
@@ -395,8 +413,13 @@ internal object AudioTags {
         val existing = children.singleOrNull { it.kind == "udta" }
         val metadata = existing?.let { atoms(atoms(readBox(input,it)).single().body) }.orEmpty()
         val udta = taggedUdta(metadata,f)
-        val payload = children.filter { it.kind != "udta" }.sumOf { it.size } + udta.size
-        return MoviePlan(children,udta,payload)
+        val normalized = children.filter { it.kind == "meta" }.mapNotNull { child ->
+            normalizeMovieMeta(input,child)?.let { child.start to it }
+        }.toMap()
+        val payload = children.filter { it.kind != "udta" }.sumOf {
+            normalized[it.start]?.size?.toLong() ?: it.size
+        } + udta.size
+        return MoviePlan(children,udta,normalized,payload)
     }
 
     private fun writeBoxHeader(out: OutputStream, kind: String, payload: Long) {
@@ -411,6 +434,7 @@ internal object AudioTags {
         for (child in plan.children) {
             check()
             if (child.kind == "udta") out.write(plan.udta)
+            else if (child.start in plan.normalizedMeta) out.write(requireNotNull(plan.normalizedMeta[child.start]))
             else copy(input,out,child.start,child.size,check)
         }
         if (plan.children.none { it.kind == "udta" }) out.write(plan.udta)
