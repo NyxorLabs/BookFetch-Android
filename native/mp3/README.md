@@ -9,8 +9,10 @@ LAME is an LGPL library (see the exact upstream COPYING, LICENSE and source noti
 The build recipe uses the unmodified upstream archive, disables its decoder and
 frontend, and links the library as a separate libmp3lame.so. The JNI bridge
 links dynamically to it, not to the static archive. CI assembles an internal
-APK with the native libraries, but no APK or native artifact is published.
-A normal Gradle build without the optional native directory excludes these libraries.
+APK with the native libraries and original notice assets. No native APK or
+library binary is published. CI publishes only the exact corresponding-source
+archive and build references, after successful checks. A normal Gradle build
+without the optional native directory excludes these libraries.
 
 Before distributing any APK containing the library, review the upstream
 license notices, include the required license texts and copyright notices,
@@ -32,13 +34,15 @@ The output path must not already exist. The script checks the archive hash,
 builds the host JNI and four Android ABIs targeting API 26, and runs an actual
 host encoding smoke test through the same JNI code. It checks MP3 codec,
 sample rate, channel count, bitrate, duration, and decodes each output.
-Android execution is not proven by a successful cross-build.
+Android execution is not proven by a successful cross-build. CI additionally runs
+Android instrumentation tests on an API 29 x86_64 emulator.
 
 The bridge accepts bounded signed interleaved PCM16 buffers, mono/stereo,
 16/22.05/24/32/44.1/48 kHz, CBR 64/96/128 kbps and VBR quality settings.
 The internal candidate uses MediaCodec PCM16 decode and a single streaming
 encoder per output, bounded output sizes, cancellation, and the final LAME
 Xing/Info header. Matching PCM rate/channels are required across merged chapters;
-no resampling or guaranteed gapless chapter transitions. Actual Android execution
-has not yet been verified. CI passes -PbookfetchMp3NativeDir=.../jniLibs after
-staging the four ABI directories. Distribution remains gated on licensing.
+no resampling or guaranteed gapless chapter transitions. Android emulator results are pending. CI runs stage.sh after verify.sh, then passes
+-PbookfetchMp3NativeDir=.../jniLibs and -PbookfetchMp3NoticeDir=.../assets.
+See DISTRIBUTION.md for the source package and user rebuild procedure.
+Distribution remains gated on licensing.

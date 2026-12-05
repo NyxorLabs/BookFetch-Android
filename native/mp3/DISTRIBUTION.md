@@ -1,0 +1,58 @@
+# Native MP3 distribution preparation (not yet a release authorization)
+
+BookFetch's optional MP3 module uses the unmodified upstream LAME 3.100
+archive, pinned SHA-256
+`ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e`.
+Refer to the original COPYING, LICENSE and source-level notices in the archive
+for the applicable terms. The upstream archive is supplied intact; the
+encoder is built as a separate libmp3lame.so, with a separate dynamically
+linked JNI bridge. The decoder and frontend of LAME are not built.
+
+## Build and source package
+
+With Linux x86_64, Java 17, Gradle 8.13, Android SDK 36, build-tools 35.0.0,
+Android NDK 28.2.13676358, FFmpeg and a C build toolchain installed, check out
+the exact BookFetch commit printed in the APK's assets/licenses/lame/SOURCE.txt
+or corresponding-source artifact. From that checkout:
+
+    WORK=/tmp/bookfetch-native-rebuild
+    bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$WORK"
+    bash native/mp3/stage.sh "$WORK"
+    gradle --no-daemon -PbookfetchMp3NativeDir="$WORK/jniLibs" \
+      -PbookfetchMp3NoticeDir="$WORK/assets" :app:assembleDebug
+
+The work path must not exist before verify.sh. The source artifact contains
+the exact upstream archive, original notices, checksum, build identity and
+copies of the native build recipe. The exact repository commit contains the
+application and full build recipe. Keep the corresponding source available
+alongside each distributed binary; CI artifact retention alone is not a
+permanent source distribution mechanism.
+
+## Replacement and local rebuild
+
+The app uses the separately packaged libmp3lame.so through its JNI bridge.
+An interface-compatible, user-built library for the matching ABI can replace
+the corresponding file in WORK/jniLibs/<ABI>/libmp3lame.so before Gradle
+assembly. Keep the library SONAME and required symbols unchanged, use API 26
+or compatible lower minimum, and provide compatible 16 KiB ELF segment
+alignment. If the ABI/API changes, rebuild the bridge as well. Recheck the
+native tests and APK layout. Keep the original archive and any modifications
+and build instructions available under the applicable LAME license.
+
+A locally rebuilt APK is signed with the user's own debug or release key.
+Android will not accept it as an update to an installation signed with the
+official different key. Use a separate test device/emulator or back up data
+before replacing that installation. Do not share the official signing key.
+No app-side signature lock is introduced by this module.
+
+## Distribution gate
+
+Before public release, the project owner must review and approve the terms
+for the application and third-party material, including the permissions
+required by the applicable LGPL for user modification/relinking and
+debugging modifications. The project's root application license is not yet
+declared. This document and a successful build are not a legal compliance
+certification and do not grant rights to third-party material. The workflow
+continues to withhold native APK artifacts until the release terms and a
+tested replacement/rebuild path are approved. Retain the source package and
+notices with the eventual APK distribution; do not rely on temporary CI links.

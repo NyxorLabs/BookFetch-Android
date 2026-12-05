@@ -2,13 +2,14 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.2 internal MP3 and processing profiles candidate
+## Status: 1.0.0-alpha.12.3 internal Android integration verification
 
-Internal CI candidate: native MediaCodec PCM16 decode and LAME MP3 encoding, source chapters / lossless merged M4A/M4B / separate or merged MP3, CBR 64/96/128 and VBR V2/V4/V6/V8, five built-in profiles and up to 20 named custom profiles. Settings can select a default and create, edit or delete custom profiles. Each queued job snapshots source quality, output mode and encoding. Migration 8 to 9 preserves existing jobs. MP3 conversion progress is separate from network transfer and appears in app and notifications. No automatic fallback to another format on MP3 failure; cached authorized source files can be retried. Merged MP3 requires matching PCM rates/channels (no resampling); internal M4B chapter markers are not implemented. Android native execution and full device acceptance remain pending.
+The alpha.12.2 internal candidate passed the host encoder, four ABI cross-builds, Android lint, unit tests and APK layout checks. This iteration adds Android API 29 x86_64 instrumentation using synthetic AAC fixtures: real MediaCodec-to-LAME CBR/VBR, multi-chapter output, embedded tags, cancellation and limit failures, PCM mismatch rejection, DataStore profiles and a real Room 8-to-9 upgrade. The emulator results are pending until CI completes. This is not a physical ARM device test.
 
-CI assembles an internal APK with four ABIs but does not publish an APK containing LAME before distribution-license preparation is finalized. Normal local builds without the native property keep the source/M4A/M4B modes and retain any stored MP3 profiles without selecting them. See native/mp3/README.md.
+Audio output remains original chapters, merged AAC M4A/M4B, or CBR/VBR MP3 chapters/book. Existing jobs retain their settings; custom profiles may be edited without changing jobs. No resampling, M4B chapter markers or runtime changes to the network layer.
 
-The existing APK remains unchanged in functionality. CI builds a pinned LAME 3.100 encoder and a separate JNI bridge for Android arm64-v8a, armeabi-v7a, x86_64 and x86 at API 26; the host smoke test exercises the same bridge with generated PCM and checks real MP3 decoding. The native libraries are not yet packaged or distributed in the APK. See [native/mp3/README.md](native/mp3/README.md) for reproduction and license requirements. The Android AAC decoder, download integration and MP3 output option are a subsequent stage.
+Native APKs now include original upstream license notices, the exact source SHA-256 and build commit information, displayed in Settings. CI stages the unmodified LAME archive and build references as a separate corresponding-source artifact. A native APK is still not published pending review of the distribution terms and tested user-rebuild procedure. See [native/mp3/README.md](native/mp3/README.md) and [distribution preparation](native/mp3/DISTRIBUTION.md).
+
 
 Choose source chapters (default), one M4A or one M4B in the download dialog. M4B uses the existing verified lossless AAC/MP4 merge, embedded book metadata and artwork, iTunes audiobook media kind, and a .m4b filename. If lossless merge is unsupported, the existing separate-chapter fallback is explicitly reported. Room migration 7 to 8 retains prior jobs and persists the new selection across retries. Storage and exact output deletion support M4B. Internal chapter markers and actual AAC-to-MP3 transcoding are not implemented in this stage. Physical-device M4B validation pending.
 

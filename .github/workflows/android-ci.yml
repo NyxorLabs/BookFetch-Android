@@ -9,6 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -37,16 +38,17 @@ jobs:
         run: sdkmanager --install 'ndk;28.2.13676358'
       - name: Verify native MP3 encoder (host and Android ABIs)
         run: bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
-      - name: Stage native libraries for internal build
-        run: |
-          set -euo pipefail
-          root="$RUNNER_TEMP/bookfetch-mp3"
-          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
-            mkdir -p "$root/jniLibs/$abi"
-            cp "$root/$abi/"*.so "$root/jniLibs/$abi/"
-          done
+      - name: Stage native libraries and corresponding source
+        run: bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3"
+      - name: Generate synthetic Android audio fixtures
+        run: bash native/mp3/test-fixtures.sh "$RUNNER_TEMP/bookfetch-android-fixtures"
       - name: Build and lint internal MP3 candidate
-        run: gradle --no-daemon -PbookfetchMp3NativeDir="$RUNNER_TEMP/bookfetch-mp3/jniLibs" :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
+        run: |
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          gradle --no-daemon -PbookfetchMp3NativeDir="$root/jniLibs" \
+            -PbookfetchMp3NoticeDir="$root/assets" \
+            -PbookfetchTestFixtureDir="$RUNNER_TEMP/bookfetch-android-fixtures" \
+            :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify native APK layout without publishing
         run: |
           python3 - <<'PY'
@@ -56,7 +58,42 @@ jobs:
               for abi in ('arm64-v8a','armeabi-v7a','x86_64','x86'):
                   for lib in ('libmp3lame.so','libbookfetch_lame_jni.so'):
                       assert f'lib/{abi}/{lib}' in files, (abi, lib)
+              from pathlib import Path
+              import os
+              root = Path(os.environ['RUNNER_TEMP']) / 'bookfetch-mp3'
+              for name in ('COPYING','LICENSE','SOURCE.txt'):
+                  path = 'assets/licenses/lame/' + name
+                  assert apk.read(path) == (root / path.removeprefix('assets/')).read_bytes()
           PY
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Exercise MP3, profiles and migration on Android API 29
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: >-
+            gradle --no-daemon
+            -PbookfetchMp3NativeDir="$RUNNER_TEMP/bookfetch-mp3/jniLibs"
+            -PbookfetchMp3NoticeDir="$RUNNER_TEMP/bookfetch-mp3/assets"
+            -PbookfetchTestFixtureDir="$RUNNER_TEMP/bookfetch-android-fixtures"
+            :app:connectedDebugAndroidTest
+      - name: Upload Android instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-instrumentation-reports
+          path: |
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/
+          if-no-files-found: ignore
       - name: Report failed unit tests
         if: failure()
         run: |
@@ -83,6 +120,13 @@ jobs:
         with:
           name: Room-schema
           path: app/schemas/
+          if-no-files-found: error
+      - name: Publish exact upstream LAME source and build references
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAME-3.100-corresponding-source
+          path: ${{ runner.temp }}/bookfetch-mp3/corresponding-source/
           if-no-files-found: error
       # Internal candidate only: do not distribute an APK containing LAME
       # until the corresponding-source and replacement terms are finalized.

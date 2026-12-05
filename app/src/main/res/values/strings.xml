@@ -269,4 +269,8 @@
     <string name="audio_vbr_note">V0 is highest quality, V9 lowest. Available presets: V2, V4, V6 and V8. Actual bitrate varies.</string>
     <string name="audio_profiles_snapshot_note">Changing a profile does not change already queued downloads.</string>
     <string name="audio_profile_native_unavailable">MP3 is not available in this build. Saved MP3 profiles are retained.</string>
+    <string name="lame_notice">MP3 encoder: LAME 3.100 (LGPL)</string>
+    <string name="lame_license">LAME license and corresponding source</string>
+    <string name="lame_notice_unavailable">License text unavailable in this build.</string>
+    <string name="lame_source_link">Open LAME project</string>
 </resources>

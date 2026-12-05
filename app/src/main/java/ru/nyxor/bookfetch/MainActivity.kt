@@ -242,6 +242,7 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
     HorizontalDivider()
     Text(stringResource(R.string.settings_empty))
     Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
+    if (BuildConfig.MP3_NATIVE) LameNoticeSection()
 }
 
 /** One accessible radio target for the entire row, including its label and empty space. */

@@ -269,4 +269,8 @@
     <string name="audio_vbr_note">V0 — наивысшее качество, V9 — минимальное. Доступны V2, V4, V6, V8. Битрейт переменный.</string>
     <string name="audio_profiles_snapshot_note">Изменение профиля не влияет на уже добавленные загрузки.</string>
     <string name="audio_profile_native_unavailable">MP3 недоступен в этой сборке. Сохранённые профили MP3 не удаляются.</string>
+    <string name="lame_notice">MP3-энкодер: LAME 3.100 (LGPL)</string>
+    <string name="lame_license">Лицензия LAME и исходный код</string>
+    <string name="lame_notice_unavailable">Текст лицензии недоступен в этой сборке.</string>
+    <string name="lame_source_link">Открыть проект LAME</string>
 </resources>

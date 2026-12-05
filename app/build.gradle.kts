@@ -5,16 +5,26 @@ plugins {
     id("com.google.devtools.ksp")
 }
 val mp3NativeDir = providers.gradleProperty("bookfetchMp3NativeDir").orNull
+val mp3NoticeDir = providers.gradleProperty("bookfetchMp3NoticeDir").orNull
+val testFixtureDir = providers.gradleProperty("bookfetchTestFixtureDir").orNull
+require(mp3NativeDir == null || mp3NoticeDir != null) {
+    "Native MP3 builds require the corresponding LAME notice assets"
+}
 android {
-    if (mp3NativeDir != null) sourceSets.getByName("main").jniLibs.srcDir(mp3NativeDir)
+    if (mp3NativeDir != null) {
+        sourceSets.getByName("main").jniLibs.srcDir(mp3NativeDir)
+        sourceSets.getByName("main").assets.srcDir(requireNotNull(mp3NoticeDir))
+    }
+    if (testFixtureDir != null) sourceSets.getByName("androidTest").assets.srcDir(testFixtureDir)
     namespace = "ru.nyxor.bookfetch"
     compileSdk = 36
     defaultConfig {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 57
-        versionName = "1.0.0-alpha.12.2"
+        versionCode = 58
+        versionName = "1.0.0-alpha.12.3"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
         buildConfigField("String", "YANDEX_CLIENT_ID", "\"93bce4cd1e4945d38dd7566b66bd3d3e\"")
@@ -58,5 +68,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
