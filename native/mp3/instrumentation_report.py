@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Fail closed on AndroidJUnitRunner's raw am instrument protocol."""
+import json
+import re
+import sys
+from pathlib import Path
+
+CLASS = "ru.nyxor.bookfetch.AudioIntegrationTest"
+EXPECTED = {
+    (CLASS, name) for name in (
+        "androidCbrVbrAndTaggedOutput",
+        "conversionFailureNeverPublishesPartialFile",
+        "profilesPersistAndDefaultResetsOnDelete",
+        "actualRoomVersion8DatabaseMigratesWithoutLosingJobs",
+        "exactUpstreamNoticesArePresentInNativeApk",
+    )
+}
+
+
+def parse(raw):
+    status = {}
+    started = set()
+    passed = set()
+    failures = []
+    final = []
+    declared_counts = set()
+    for line in raw.splitlines():
+        if line.startswith("INSTRUMENTATION_STATUS: "):
+            key, sep, value = line.removeprefix("INSTRUMENTATION_STATUS: ").partition("=")
+            if sep:
+                status[key] = value
+        elif line.startswith("INSTRUMENTATION_STATUS_CODE: "):
+            code = int(line.rsplit(": ", 1)[1])
+            ident = (status.get("class", ""), status.get("test", ""))
+            if "numtests" in status:
+                declared_counts.add(int(status["numtests"]))
+            if code == 1:
+                if not all(ident) or ident in started:
+                    failures.append(f"Invalid or duplicate test start: {ident}")
+                started.add(ident)
+            elif code == 0:
+                if ident not in started or ident in passed:
+                    failures.append(f"Invalid or duplicate test completion: {ident}")
+                passed.add(ident)
+            else:
+                failures.append(f"Non-success test status {code}: {ident}")
+            status.clear()
+        elif line.startswith("INSTRUMENTATION_CODE: "):
+            final.append(int(line.rsplit(": ", 1)[1]))
+        elif line.startswith(("INSTRUMENTATION_FAILED:", "INSTRUMENTATION_ABORTED:")):
+            failures.append(line)
+    if final != [-1]:
+        failures.append(f"Missing or invalid final instrumentation code: {final}")
+    if not EXPECTED <= passed:
+        failures.append(f"Missing required passes: {sorted(EXPECTED - passed)}")
+    if started != passed:
+        failures.append(f"Unfinished tests: {sorted(started - passed)}")
+    if declared_counts != {len(passed)}:
+        failures.append(f"Declared test count {sorted(declared_counts)} != passed count {len(passed)}")
+    if not re.search(r"(?m)^\s*OK \(" + str(len(passed)) + r" tests?\)\s*$", raw):
+        failures.append("JUnit success summary absent or inconsistent")
+    return {"ok": not failures, "started": sorted(started), "passed": sorted(passed),
+            "expected": sorted(EXPECTED), "failures": failures}
+
+
+def main():
+    report = parse(Path(sys.argv[1]).read_text(errors="replace"))
+    Path(sys.argv[2]).write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.9 bounded AVD disk allocation
+## Status: 1.0.0-alpha.12.10 disk headroom and direct instrumentation
+
+Alpha.12.9 passed compilation, native and APK checks, KVM and AVD discovery, but the emulator still required 7372.80 MiB of free space with 7293.30 MiB available. Keep the 2 GiB userdata configuration, uninstall the unused pinned NDK after APK assembly, remove build intermediates, reclaim unrelated hosted-runner SDKs earlier and require at least 10 GiB free after emulator/image installation. Run the existing application and test APKs directly through ADB, without recompilation. An independently unit-tested parser requires all five expected Android tests to start and finish successfully, rejects skipped, failed or incomplete runs, and records the raw output and JSON summary. APK publication remains gated; no runtime or signing changes.
 
 Alpha.12.8 passed both KVM checks and AVD discovery, but the stock device tried to allocate 12288 MiB of userdata with only 3869.89 MiB available. Set the test device userdata to 2 GiB explicitly, disable an unnecessary virtual SD card, and require 4 GiB of available host space before boot. Reclaim CI-owned native build intermediates after staging and, if needed, unused preinstalled .NET/GHC SDKs on the ephemeral Ubuntu runner. Preserve APKs, JNI libraries, source package, Gradle and Android SDK. No application behavior or instrumentation changes.
 

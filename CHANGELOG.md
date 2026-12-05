@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.9 (internal development; emulator disk allocation)
+## 1.0.0-alpha.12.10 (internal development; disk headroom and direct instrumentation)
+- Alpha.12.9 failed with 7293.30 MiB available versus 7372.80 MiB required despite a 2 GiB AVD setting. Reclaim the pinned NDK and compiled intermediates after APK assembly, increase the disk headroom target, keep the 2 GiB partition, and require 10 GiB free after SDK emulator installation.
+- Install the already-built APK and test APK directly with ADB. Run AndroidJUnitRunner without a second Gradle build. Parse the instrumentation protocol with independent unit tests, require all five integration tests to pass, and preserve raw output and JSON results. No test skipping, publication, runtime or signing changes.
+
+## 1.0.0-alpha.12.9 (KVM and AVD passed; emulator still lacked 79.50 MiB)
 - Limit AVD userdata to 2 GiB in configuration and emulator CLI, disable the virtual SD card, report disk availability and require 4 GiB free before launch. Reclaim native build intermediates and unused hosted-runner SDKs when needed; preserve corresponding source and packaged JNI libraries.
 - Alpha.12.8 passed KVM and AVD discovery but failed allocating a 12 GiB userdata partition. All tests remain mandatory. No runtime or signing changes.
 

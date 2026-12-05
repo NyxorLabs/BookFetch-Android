@@ -134,8 +134,8 @@ grep -E '^(disk.dataPartition.size|hw.sdCard)=' "$AVD_PATH/config.ini"
 df -h "$AVD_PATH" "$ANDROID_HOME" | tee "$OUT/disk-space.txt"
 # Leave room for userdata, package installation and Gradle scratch files.
 available_kib=$(df -Pk "$AVD_PATH" | awk 'END {print $4}')
-if (( available_kib < 4*1024*1024 )); then
-    echo "::error::Less than 4 GiB available for the test AVD."
+if (( available_kib < 10*1024*1024 )); then
+    echo "::error::Less than 10 GiB available for the test AVD (emulator previously required 7372.80 MiB)."
     exit 1
 fi
 cp "$ANDROID_AVD_HOME/$AVD.ini" "$OUT/avd-pointer.ini"
@@ -178,29 +178,19 @@ timeout 15 "$ADB" shell settings put global window_animation_scale 0
 timeout 15 "$ADB" shell settings put global transition_animation_scale 0
 timeout 15 "$ADB" shell settings put global animator_duration_scale 0
 timeout 15 "$ADB" shell input keyevent 82
-root="$RUNNER_TEMP/bookfetch-mp3"
-gradle --no-daemon \
-    -PbookfetchMp3NativeDir="$root/jniLibs" \
-    -PbookfetchMp3NoticeDir="$root/assets" \
-    -PbookfetchTestFixtureDir="$RUNNER_TEMP/bookfetch-android-fixtures" \
-    :app:connectedDebugAndroidTest
-python3 - <<'PY'
-from pathlib import Path
-import xml.etree.ElementTree as ET
-expected={
-    'androidCbrVbrAndTaggedOutput',
-    'conversionFailureNeverPublishesPartialFile',
-    'profilesPersistAndDefaultResetsOnDelete',
-    'actualRoomVersion8DatabaseMigratesWithoutLosingJobs',
-    'exactUpstreamNoticesArePresentInNativeApk',
-}
-passed=set()
-for file in Path('app/build/outputs/androidTest-results/connected').rglob('*.xml'):
-    for case in ET.parse(file).getroot().iter('testcase'):
-        if case.get('classname','').endswith('.AudioIntegrationTest') and all(
-            case.find(kind) is None for kind in ('failure','error','skipped')
-        ):
-            passed.add(case.get('name'))
-assert expected <= passed, f'Missing successful Android tests: {expected-passed}'
-print('All five required Android integration tests passed.')
-PY
+# The two APKs were already assembled and verified on this runner. Do not
+# rebuild or fetch Gradle dependencies again after disk reclamation.
+APP="app/build/outputs/apk/debug/app-debug.apk"
+TEST="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+test -s "$APP"
+test -s "$TEST"
+timeout 120 "$ADB" install -r -t "$APP"
+timeout 120 "$ADB" install -r -t "$TEST"
+timeout 20 "$ADB" shell pm list instrumentation | tee "$OUT/instrumentation-components.txt"
+grep -Fq 'instrumentation:ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner (target=ru.nyxor.bookfetch)' "$OUT/instrumentation-components.txt"
+# am instrument can exit zero even when JUnit tests fail. The report parser
+# independently requires every expected test to start and finish successfully.
+timeout 480 "$ADB" shell am instrument -w -r \
+    ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
+    | tee "$OUT/instrumentation.txt"
+python3 native/mp3/instrumentation_report.py "$OUT/instrumentation.txt" "$OUT/instrumentation-summary.json"

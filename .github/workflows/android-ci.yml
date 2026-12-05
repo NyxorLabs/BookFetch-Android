@@ -37,6 +37,8 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
+      - name: Verify instrumentation report parser
+        run: python3 -m unittest discover -s native/mp3 -p 'test_instrumentation_report.py' -v
       - name: Install pinned NDK for MP3 feasibility tests
         run: sdkmanager --install 'ndk;28.2.13676358'
       - name: Verify native MP3 encoder (host and Android ABIs)
@@ -75,21 +77,26 @@ jobs:
       - name: Free disk space for Android instrumentation
         run: |
           set -euo pipefail
-          df -h "$RUNNER_TEMP"
           root="$RUNNER_TEMP/bookfetch-mp3"
-          # Only intermediates from this CI run, after staging and APK validation.
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          df -h "$RUNNER_TEMP"
+          # Both APKs are complete. No later Gradle or NDK build is necessary.
           for abi in host arm64-v8a armeabi-v7a x86_64 x86; do
             rm -rf -- "$root/build-$abi"
           done
-          rm -rf -- "$root/classes" "$root/source"
-          # The hosted Ubuntu runner includes unrelated SDKs we do not use.
-          # Reclaim them before downloading the emulator image.
-          if (( $(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}') < 8*1024*1024 )); then
-            sudo rm -rf -- /usr/share/dotnet /opt/ghc
+          rm -rf -- "$root/classes" "$root/source" app/build/intermediates
+          # Remove the pinned, now unused NDK from this ephemeral runner.
+          # The exact source archive, staged .so files and APKs are retained.
+          timeout 180 sdkmanager --uninstall 'ndk;28.2.13676358'
+          if (( $(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}') < 16*1024*1024 )); then
+            sudo rm -rf -- /usr/share/dotnet /opt/ghc /usr/local/share/boost
           fi
           df -h "$RUNNER_TEMP"
           test -s "$root/corresponding-source/lame-3.100.tar.gz"
           test -s "$root/jniLibs/x86_64/libmp3lame.so"
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - name: Exercise MP3, profiles and migration on Android API 29
         timeout-minutes: 25
         run: bash native/mp3/android-integration.sh
@@ -106,8 +113,8 @@ jobs:
         with:
           name: android-instrumentation-reports
           path: |
-            app/build/outputs/androidTest-results/connected/
-            app/build/reports/androidTests/connected/
+            ${{ runner.temp }}/bookfetch-emulator/instrumentation.txt
+            ${{ runner.temp }}/bookfetch-emulator/instrumentation-summary.json
           if-no-files-found: ignore
       - name: Report failed unit tests
         if: failure()
