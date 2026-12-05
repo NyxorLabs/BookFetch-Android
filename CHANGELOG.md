@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.14.2 (UI-001/009/010/018)
+- Populate My books from completed downloads and open recorded EPUB/audio files via Android with read-only URI grants. List actual audio members for multi-file books; handle missing, changed, inaccessible and unsupported outputs without deleting records. Legacy Downloads files use canonical-path validation and a non-exported FileProvider.
+- Group Downloads by state, replace hardcoded MP3/M4A and misleading success labels with neutral audio labels, and make deferred OPDS explicitly unavailable. Preserve existing job actions, progress, storage, database and signing.
+
 ## 1.0.0-alpha.14.1.1
 - Fix T03 from independent device acceptance: keep the download history flow collected above the tab content so returning to Downloads never renders a temporary empty history and resets the scroll. Share the retained rows with Search.
 - Add a Compose navigation instrumentation regression with synthetic completed jobs and a delayed history flow. Retest T03, T12 and R03 on device; previous 22 PASS are not a substitute for the new build's acceptance. No download engine, database or signing changes.

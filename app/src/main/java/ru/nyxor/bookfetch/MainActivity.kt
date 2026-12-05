@@ -148,7 +148,7 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                     Page.SETTINGS -> SettingsScreen(app.settings,app.downloadStorage,settings)
                     Page.CATALOGS -> CatalogsScreen(app,catalogCount,catalogOpened,{catalogOpened=it},onYandexLogin)
                     Page.DOWNLOADS -> DownloadsScreen(queue,app.coverLoader,jobs.value)
-                    Page.LIBRARY -> Text(stringResource(page.message))
+                    Page.LIBRARY -> SavedBooksScreen(jobs.value,app.coverLoader) { selected=Page.DOWNLOADS.name }
                 }
             }
         }

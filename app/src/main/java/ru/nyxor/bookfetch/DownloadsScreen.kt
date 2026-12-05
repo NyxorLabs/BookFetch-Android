@@ -138,7 +138,10 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
     if (error) Text(stringResource(R.string.queue_error), color = MaterialTheme.colorScheme.error)
     if (engineError) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error)
     if (jobs.isEmpty()) Text(stringResource(R.string.queue_empty))
-    jobs.forEach { job ->
+    val sections=downloadSections(jobs)
+    sections.forEach { (heading,rows) ->
+        if(rows.isNotEmpty()) Text(stringResource(heading),style=MaterialTheme.typography.titleMedium)
+        rows.forEach { job ->
         key(job.id) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,11 +149,12 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
                         DownloadCover(job, imageLoader)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(job.title, style = MaterialTheme.typography.titleMedium)
-                            Text(if (job.providerId == "yandex") stringResource(R.string.yandex_search_title) + if (job.bookId.startsWith("AudioBook:")) " · MP3/M4A" else " · EPUB" else job.providerId,
-                                style = MaterialTheme.typography.bodySmall)
+                            Text(if(job.providerId=="yandex") stringResource(R.string.yandex_search_title)+" · "+
+                                stringResource(savedKindLabel(job)) else job.providerId,style=MaterialTheme.typography.bodySmall)
                         }
                     }
                     DownloadJobSummary(job)
+                    if(job.state==QueueStates.COMPLETED && job.id !in removing) SavedBookActions(job)
                     removalErrors[job.id]?.let { code ->
                         Text(stringResource(if (code == "delete_file") R.string.queue_delete_failed else R.string.queue_error), color = MaterialTheme.colorScheme.error)
                     }
@@ -191,6 +195,41 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
             }
         }
     }
+    }
+}
+
+internal fun downloadSections(jobs: List<DownloadJobEntity>): List<Pair<Int,List<DownloadJobEntity>>> {
+    val problems=setOf(QueueStates.FAILED,QueueStates.CANCELED,QueueStates.INTERRUPTED)
+    return listOf(
+        R.string.download_section_active to jobs.filter { it.state!=QueueStates.COMPLETED && it.state !in problems },
+        R.string.download_section_problems to jobs.filter { it.state in problems },
+        R.string.download_section_ready to jobs.filter { it.state==QueueStates.COMPLETED }
+    )
+}
+
+@Composable
+internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,onDownloads: ()->Unit) {
+    val completed=jobs.filter { it.state==QueueStates.COMPLETED }
+    Text(stringResource(R.string.library_history_note),style=MaterialTheme.typography.bodySmall)
+    if(completed.isEmpty()) Text(stringResource(R.string.library_empty))
+    completed.forEach { job ->
+        key(job.id) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        DownloadCover(job,imageLoader)
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Text(job.title,style=MaterialTheme.typography.titleMedium)
+                            Text(stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.queue_final_size,downloadSizeText(job.bytesDownloaded)),style=MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    SavedBookActions(job)
+                }
+            }
+        }
+    }
+    OutlinedButton(onClick=onDownloads,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.queue_open)) }
 }
 
 @Composable
@@ -315,15 +354,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         QueueStates.CANCELLING -> R.string.queue_cancelling
         QueueStates.PAUSING -> R.string.queue_pausing
         QueueStates.PAUSED -> R.string.queue_paused
-        QueueStates.COMPLETED -> if (job.bookId.startsWith("AudioBook:")) {
-            if (job.mergeAudio && !mergeFailed) {
-                when(outputMode) {
-                    AudioSaveMode.M4B -> R.string.audio_m4b_saved
-                    AudioSaveMode.MP3_BOOK -> R.string.audio_mp3_saved
-                    else -> R.string.audio_merged_saved
-                }
-            } else R.string.audio_saved
-        } else R.string.epub_saved
+        QueueStates.COMPLETED -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_saved_ready else R.string.epub_saved
         QueueStates.FAILED -> R.string.queue_failed
         QueueStates.CANCELED -> R.string.epub_canceled
         QueueStates.INTERRUPTED -> R.string.queue_interrupted

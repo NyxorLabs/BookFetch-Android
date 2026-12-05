@@ -2,7 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.1.1 downloads scroll regression fix
+## Status: 1.0.0-alpha.14.2 completed books and download organization
+
+UI-001/009/010/018: My books now lists completed download records, without a separate filesystem scanner or built-in reader. Open EPUB or audio using Android ACTION_VIEW with an explicit read-only content URI grant; multi-file audio presents the saved playable members in their original order. Check actual recorded file names, access and sizes; show errors instead of guessing paths or launching unrelated files. Android 8/9 legacy Downloads paths use a non-exported FileProvider with canonical-path checks. Group Downloads into in-progress, attention and completed sections, use neutral audio labels until actual files are inspected, and replace the OPDS placeholder card with a clearly unavailable feature note. History-only deletion keeps the existing files, but removes the book from this record-backed view. No new download formats, database changes or signing changes. CI and device acceptance pending.
+
+Alpha.14.1.1 passed CI #90 and 25/25 independent physical-device checks (private QA report commit 3382a2c9132bae7936e68abd777267f99fcb2d1d).
+
+### Previous milestone: 1.0.0-alpha.14.1.1 downloads scroll regression fix
 
 Independent physical-device QA for alpha.14.1 recorded 22 PASS, 1 FAIL (T03), 2 BLOCKED (T12/R03). See the private BookFetch-QA report, commit 6d339fd110d4eef2fe2bea82a34d636c7c4c5808. T03: a tab-local cold Room flow emitted an initial empty list, shortening the scrollable history and clamping its offset. Collect jobs once at the root and pass the retained list to both Downloads and Search. Add a Compose instrumentation regression using the actual navigation UI with a delayed synthetic history flow; no real downloads or account changes. CI and physical retest pending. No database or signing changes.
 

@@ -20,6 +20,12 @@
         <!-- Enabled only through the API 34+ resource override. -->
         <service android:name=".DownloadTransferJob" android:permission="android.permission.BIND_JOB_SERVICE"
             android:enabled="@bool/uidt_service_enabled" android:exported="false" tools:targetApi="34" />
+        <!-- Legacy Android 8/9 Downloads files are exposed only by explicit read grants. -->
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.savedfiles" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/saved_file_paths" />
+        </provider>
         <receiver android:name=".DownloadNotificationActionReceiver" android:exported="false" />
         <service android:name=".DownloadForegroundService" android:exported="false"
             android:foregroundServiceType="dataSync" android:stopWithTask="false" />

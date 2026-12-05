@@ -49,6 +49,9 @@ class DownloadNavigationTest {
         compose.waitUntil(10000) {
             compose.onAllNodesWithText("QA history 12").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithTag("nav-LIBRARY").performClick()
+        compose.onNodeWithText("QA history 1").assertIsDisplayed()
+        compose.onNodeWithTag("nav-DOWNLOADS").performClick()
         val anchor=compose.onNodeWithText("QA history 10")
         anchor.performScrollTo().assertIsDisplayed()
         fun offset(): Float=compose.onNodeWithTag("route-DOWNLOADS")

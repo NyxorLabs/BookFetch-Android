@@ -1,0 +1,115 @@
+package ru.nyxor.bookfetch
+
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal fun savedKindLabel(job: DownloadJobEntity): Int = when {
+    job.bookId.startsWith("AudioBook:") -> R.string.kind_audio
+    job.bookId.startsWith("TextSerial:") -> R.string.kind_serial
+    else -> R.string.kind_text
+}
+
+internal data class SavedBookMember(val uri: Uri,val name: String,val mime: String,val bytes: Long)
+internal data class SavedBookMembers(val files: List<SavedBookMember>,val missing: Boolean)
+
+internal object SavedBookAccess {
+    fun mime(name: String,audio: Boolean): String? =
+        when(name.substringAfterLast('.',"").lowercase(Locale.ROOT)) {
+            "epub" -> if(!audio) "application/epub+zip" else null
+            "mp3" -> if(audio) "audio/mpeg" else null
+            "m4a","m4b" -> if(audio) "audio/mp4" else null
+            else -> null
+        }
+
+    private fun recordedFiles(job: DownloadJobEntity): List<AudioOutputFile> {
+        require(job.state==QueueStates.COMPLETED && job.bytesDownloaded>0)
+        val ref=requireNotNull(job.outputUri)
+        require(ref.isNotBlank())
+        return if(AudioOutput.isGroup(ref)) {
+            require(job.bookId.startsWith("AudioBook:"))
+            AudioOutput.decode(ref,job.bytesDownloaded)
+        } else listOf(AudioOutputFile(ref,job.bytesDownloaded))
+    }
+
+    private fun readMember(context: Context,entry: AudioOutputFile,audio: Boolean): SavedBookMember? {
+        val uri=Uri.parse(entry.reference)
+        val name: String
+        val safeUri: Uri
+        val resolver=context.contentResolver
+        when(uri.scheme) {
+            "content" -> {
+                require(uri.encodedQuery==null && uri.encodedFragment==null && uri.userInfo==null)
+                if(uri.authority=="media") {
+                    val parts=uri.pathSegments
+                    require(parts.size==3 && parts[1]=="downloads" && (parts[2].toLongOrNull() ?: -1)>0)
+                } else require(DocumentsContract.isDocumentUri(context,uri))
+                val fields=arrayOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE)
+                name=resolver.query(uri,fields,null,null,null)?.use { cursor ->
+                    require(cursor.moveToFirst())
+                    if(!cursor.isNull(1)) require(cursor.getLong(1)==entry.bytes)
+                    cursor.getString(0)
+                } ?: throw EpubFailure("folder")
+                safeUri=uri
+            }
+            "file" -> {
+                require(Build.VERSION.SDK_INT<=28 && uri.authority.isNullOrEmpty() &&
+                    uri.encodedQuery==null && uri.encodedFragment==null)
+                @Suppress("DEPRECATION")
+                val root=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
+                val file=File(requireNotNull(uri.path))
+                require(file.absoluteFile==file.canonicalFile && file.path.startsWith(root.path+File.separator))
+                require(file.isFile && file.length()==entry.bytes)
+                name=file.name
+                if(audio && name in setOf("cover.jpg","metadata.json")) return null
+                safeUri=FileProvider.getUriForFile(context,context.packageName+".savedfiles",file)
+            }
+            else -> throw EpubFailure("folder")
+        }
+        // Sidecars are not playable and must never be granted to a reader/player.
+        if(audio && name in setOf("cover.jpg","metadata.json")) return null
+        require(name.isNotBlank() && name.length<=500 && name.none { it.isISOControl() || it=='/' || it=='\\' })
+        val media=mime(name,audio) ?: throw EpubFailure("folder")
+        return SavedBookMember(safeUri,name,media,entry.bytes)
+    }
+
+    suspend fun inspect(context: Context,job: DownloadJobEntity): SavedBookMembers=withContext(Dispatchers.IO) {
+        val audio=job.bookId.startsWith("AudioBook:")
+        var missing=false
+        val files=recordedFiles(job).mapNotNull { entry ->
+            try { readMember(context,entry,audio) }
+            catch(e: CancellationException) { throw e }
+            catch(_: Exception) { missing=true;null }
+        }
+        SavedBookMembers(files,missing)
+    }
+
+    suspend fun verify(context: Context,member: SavedBookMember): Boolean=withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.openFileDescriptor(member.uri,"r")?.use { fd ->
+                val size=fd.statSize
+                size<0 || size==member.bytes
+            } ?: false
+        } catch(e: CancellationException) { throw e }
+        catch(_: Exception) { false }
+    }
+
+    fun viewIntent(member: SavedBookMember): Intent {
+        require(member.uri.scheme=="content")
+        require(member.mime in setOf("application/epub+zip","audio/mpeg","audio/mp4"))
+        return Intent(Intent.ACTION_VIEW).setDataAndType(member.uri,member.mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData=ClipData.newRawUri("BookFetch",member.uri) }
+    }
+}

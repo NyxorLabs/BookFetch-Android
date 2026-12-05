@@ -59,13 +59,10 @@ fun CatalogsScreen(app: BookFetchApplication, catalogCount: Int, opened: Boolean
                 Text(stringResource(R.string.catalog_source_settings), color = MaterialTheme.colorScheme.primary)
             }
         }
-        Text(stringResource(R.string.catalog_custom), style = MaterialTheme.typography.titleMedium)
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (catalogCount == 0) stringResource(R.string.catalog_opds_empty) else stringResource(R.string.saved_catalogs, catalogCount))
-                Text(stringResource(R.string.catalog_opds_planned), style = MaterialTheme.typography.bodySmall)
-            }
-        }
+        HorizontalDivider()
+        Text(stringResource(R.string.catalog_opds_unavailable),style=MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.catalog_opds_planned),style=MaterialTheme.typography.bodySmall)
+        if(catalogCount>0) Text(stringResource(R.string.saved_catalogs,catalogCount),style=MaterialTheme.typography.bodySmall)
     }
 }
 
