@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.11.1 (development; merge progress and pause control)
+## 1.0.0-alpha.11.2 (development; merge notification progress)
+- Use actual merge and verification counters in the shared background notification for Android 8+ foreground service and Android 14+ UIDT. Show indeterminate finalization and per-job status lines in expanded parallel notifications. Preserve normal transfer progress and avoid aggregating incompatible processing stages.
+- Add notification percentage regression tests. No changes to merging, transfer, storage or signing implementation.
+
+## 1.0.0-alpha.11.1 (CI passed; merge notification defect reported)
 - Report completed merge chapters independently of downloaded chapters, show indeterminate container finalization and throttled sample verification percentages. Keep compact search progress slots stable.
 - Disable manual pause during final audio processing in both queue policy and UI. Preserve cancellation before publication, system interruption recovery, source cache, and normal download pause/resume. Add queue and progress regression tests.
 

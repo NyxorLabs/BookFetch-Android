@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.1 merge progress and processing controls
+## Status: 1.0.0-alpha.11.2 background notification merge progress
+
+The shared foreground-service and UIDT notification now reports merge chapter counts, indeterminate container finalization and integrity verification percentages. Parallel jobs show per-job stages in expanded notifications; mixed-stage jobs do not display a misleading aggregate percentage. Device notification appearance and lock-screen visibility depend on Android settings.
 
 Show independent merge chapter counts, indeterminate container finalization and sample verification progress in search and Downloads. Pause is unavailable during final audio processing (artwork, tags, merge, finalization and verification); cancel remains available before final publication. System interruption can still requeue from the verified source cache.
 

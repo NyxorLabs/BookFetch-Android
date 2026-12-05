@@ -150,6 +150,21 @@ internal fun notificationPercent(bytes: Long, total: Long?): Int? {
     return (bytes.coerceIn(0L, total).toDouble() / total.toDouble() * 100).toInt().coerceIn(0, 100)
 }
 
+/** Single-job notification progress is based on the active stage, not completed download bytes. */
+internal fun jobNotificationPercent(job: DownloadJobEntity): Int? {
+    if (job.state != QueueStates.RUNNING) return null
+    if (DownloadPresentation.isMergeStage(job.stage)) {
+        return when (job.stage) {
+            "audio_merge", "audio_merge_verify" -> notificationPercent(job.chapterBytes ?: 0L, job.chapterTotalBytes)
+            else -> null
+        }
+    }
+    if (job.stage in setOf("download","audio_connect","audio_network_retry","audio_verify")) {
+        DownloadPresentation.chapterFraction(job)?.let { return (it*100).toInt().coerceIn(0,100) }
+    }
+    return if (job.stage == "download") notificationPercent(job.bytesDownloaded,job.totalBytes) else null
+}
+
 internal fun aggregateNotificationPercent(jobs: List<DownloadJobEntity>): Int? {
     if (jobs.isEmpty() || jobs.any { it.stage != "download" || (it.totalBytes ?: 0L) <= 0 }) return null
     // Double avoids overflowing long counters when summing large jobs.
