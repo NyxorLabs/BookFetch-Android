@@ -156,6 +156,11 @@
     <string name="queue_delete_no_file">No saved file is associated with this record.</string>
     <string name="queue_delete_file_warning">The saved file will also be permanently deleted.</string>
     <string name="queue_delete_failed">Could not delete the saved file. The download record was kept; check file access or remove only the record.</string>
+    <string name="download_notification_audio_transfer">Downloading: %1$d/%2$d · %3$d%%</string>
+    <string name="download_notification_chapter">Chapter %1$d of %2$d</string>
+    <string name="download_notification_overall">Overall: %1$d%%</string>
+    <string name="download_notification_queued">Queued: %1$d</string>
+    <string name="download_notification_finishing">Finishing conversion…</string>
     <string name="download_notification_channel">BookFetch downloads</string>
     <string name="download_notification_start">Starting downloads</string>
     <string name="download_notification_status">%1$s · Queued: %2$d</string>

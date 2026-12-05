@@ -58,6 +58,23 @@ class AudioIntegrationTest {
 
     @Test fun androidCbrVbrAndTaggedOutput() = runBlocking {
         assertTrue("CI must use the native MP3 build",BuildConfig.MP3_NATIVE)
+        // Exercise real RemoteViews inflation with Android resources, both bars,
+        // queue visibility and the state-dependent notification action.
+        instrumentation.runOnMainSync {
+            val job=DownloadJobEntity(UUID.randomUUID().toString(),"yandex","AudioBook:fixture","Fixture",createdAt=1,
+                state=QueueStates.RUNNING,stage="audio_transcode",chaptersDone=13,chaptersTotal=13,
+                currentChapter=2,chapterBytes=1360,chapterTotalBytes=13000,
+                audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360)
+            val parent=android.widget.FrameLayout(context)
+            val compact=context.transcodeNotificationView(job,0,null,false).apply(context,parent)
+            assertEquals(10,compact.findViewById<android.widget.ProgressBar>(R.id.notify_overall_bar).progress)
+            val big=context.transcodeNotificationView(job,0,NotificationTiming(30000,120000),true).apply(context,parent)
+            assertEquals(36,big.findViewById<android.widget.ProgressBar>(R.id.notify_chapter_bar).progress)
+            assertEquals(10,big.findViewById<android.widget.ProgressBar>(R.id.notify_overall_bar).progress)
+            assertEquals(android.view.View.GONE,big.findViewById<android.view.View>(R.id.notify_pending).visibility)
+            assertEquals(1,context.downloadNotification(listOf(job),0).actions.size)
+            assertNull(context.downloadNotification(listOf(job.copy(mergeAudio=true)),0).actions)
+        }
         val dir=work()
         try {
             val first=fixture(dir,"first.m4a")

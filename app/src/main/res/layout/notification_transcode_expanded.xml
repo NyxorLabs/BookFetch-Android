@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:paddingBottom="2dp">
+    <TextView android:id="@+id/notify_title" android:layout_width="match_parent"
+        android:layout_height="wrap_content" style="@style/TextAppearance.Compat.Notification.Title"
+        android:maxLines="2" android:ellipsize="end" />
+    <TextView android:id="@+id/notify_stage" android:layout_width="match_parent"
+        android:layout_height="wrap_content" style="@style/TextAppearance.Compat.Notification"
+        android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/notify_chapter" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="4dp"
+        style="@style/TextAppearance.Compat.Notification" android:maxLines="1" android:ellipsize="end" />
+    <ProgressBar android:id="@+id/notify_chapter_bar" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="6dp" android:max="100" />
+    <TextView android:id="@+id/notify_overall" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="4dp"
+        style="@style/TextAppearance.Compat.Notification" />
+    <ProgressBar android:id="@+id/notify_overall_bar" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="6dp" android:max="100" />
+    <TextView android:id="@+id/notify_elapsed" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginTop="4dp" style="@style/TextAppearance.Compat.Notification" />
+    <TextView android:id="@+id/notify_eta" android:layout_width="match_parent"
+        android:layout_height="wrap_content" style="@style/TextAppearance.Compat.Notification" />
+    <TextView android:id="@+id/notify_pending" android:layout_width="match_parent"
+        android:layout_height="wrap_content" style="@style/TextAppearance.Compat.Notification" android:visibility="gone" />
+</LinearLayout>

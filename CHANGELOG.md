@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.12.17 (NOTIFY-001)
+- Use compact and expanded system-decorated MP3 notifications with separate chapter and overall progress, encoding and live elapsed/ETA. Hide zero pending counts and distinguish transfer/processing stages.
+- Share latest-snapshot notification updates between foreground and UIDT hosts, flushing throttled updates and immediately publishing chapter/stage transitions. Add safe Pause action via non-exported receiver for a single eligible active job. Preserve OS privacy, queue semantics, signature and background scheduling.
+- Add notification model regression assertions and real Android RemoteViews inflation checks to the existing instrumentation suite.
+
 ## 1.0.0-alpha.12.16.3
 - Decrement the displayed MP3 ETA every second using monotonic elapsed time while keeping speed recalculation and smoothing at five-second intervals. Preserve second precision and stale-progress handling; never show a false zero before completion. Extend deterministic countdown tests. No changes to conversion, cache, database, background scheduling or signing.
 

@@ -28,6 +28,27 @@ class NotificationProgressTest {
         assertNull(jobNotificationPercent(row.copy(stage="save")))
     }
 
+    @Test fun chapterAndOverallCountersAreIndependentAndStageBoundariesAreImmediate() {
+        val row = DownloadJobEntity("id","yandex","AudioBook:book","Title",createdAt=1,
+            state=QueueStates.RUNNING,stage="audio_transcode",chaptersDone=13,chaptersTotal=13,
+            currentChapter=2,chapterBytes=1360,chapterTotalBytes=13000,
+            audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360,
+            transcodeStartedAtMs=1000,transcodeReusedChapters=0)
+        val snapshot=NotificationSnapshot(listOf(row),0)
+        assertEquals(36,notificationChapterPercent(row))
+        assertEquals(10,jobNotificationPercent(row))
+        assertNull(notificationChapterPercent(row.copy(transcodeChapterPermille=null)))
+        assertNull(notificationChapterPercent(row.copy(stage="save")))
+        assertNull(jobNotificationPercent(row.copy(stage="save")))
+        assertTrue(snapshot.needsClock)
+        assertEquals(snapshot.key,NotificationSnapshot(listOf(row.copy(chapterBytes=1400)),0).key)
+        assertNotEquals(snapshot.key,NotificationSnapshot(listOf(row.copy(currentChapter=3)),0).key)
+        assertNotEquals(snapshot.key,NotificationSnapshot(listOf(row.copy(stage="save")),0).key)
+        assertNotEquals(snapshot.key,NotificationSnapshot(listOf(row.copy(state=QueueStates.PAUSING)),0).key)
+        assertNotEquals(snapshot.key,NotificationSnapshot(listOf(row),1).key)
+        assertFalse(NotificationSnapshot(listOf(row,row.copy(id="other")),0).needsClock)
+    }
+
     @Test fun indeterminateWhenTotalUnknown() {
         assertNull(notificationPercent(12, null))
         assertNull(notificationPercent(12, 0))

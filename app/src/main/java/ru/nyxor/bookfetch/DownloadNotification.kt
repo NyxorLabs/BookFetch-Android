@@ -4,6 +4,12 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 
 internal const val DOWNLOAD_CHANNEL_ID = "bookfetch_downloads"
 internal const val DOWNLOAD_NOTIFICATION_ID = 1001
@@ -44,56 +50,174 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
         job.stage == "audio_merge_verify" && percent != null ->
             getString(R.string.audio_merge_verify_progress,percent)
         job.stage == "download" && job.chaptersTotal != null ->
-            getString(R.string.audio_chapters_progress,job.chaptersDone ?: 0,job.chaptersTotal)
+            getString(R.string.download_notification_audio_transfer,job.chaptersDone ?: 0,job.chaptersTotal,percent ?: 0)
         !DownloadPresentation.isMergeStage(job.stage) && job.currentChapter != null && job.chaptersTotal != null ->
             getString(R.string.audio_stage_chapter,getString(stage),job.currentChapter,job.chaptersTotal)
         else -> getString(stage)
     }
 }
 
-internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pending: Int): Notification {
+internal fun notificationChapterPercent(job: DownloadJobEntity): Int? =
+    if (job.state == QueueStates.RUNNING && job.stage == "audio_transcode")
+        job.transcodeChapterPermille?.coerceIn(0,1000)?.div(10) else null
+
+internal data class NotificationSnapshot(val active: List<DownloadJobEntity>, val pending: Int) {
+    // Includes chapter and action eligibility: publish boundaries immediately.
+    val key: List<Any?> get() = listOf(pending) + active.flatMap {
+        listOf(it.id,it.state,it.stage,it.currentChapter,it.transcodeStartedAtMs,it.transcodeReusedChapters,QueueStates.canPause(it))
+    }
+    val needsClock: Boolean get() = active.singleOrNull()?.let {
+        it.state == QueueStates.RUNNING && it.stage == "audio_transcode"
+    } == true
+}
+
+internal data class NotificationTiming(val elapsedMs: Long?, val etaMs: Long?)
+
+private class NotificationClock {
+    private var key: List<Any?>? = null
+    private var estimator = TranscodeEtaEstimator()
+    fun update(snapshot: NotificationSnapshot, now: Long): NotificationTiming? {
+        val job = snapshot.active.singleOrNull()?.takeIf {
+            it.state == QueueStates.RUNNING && it.stage == "audio_transcode"
+        } ?: run { key = null; return null }
+        val next = listOf(job.id,job.transcodeStartedAtMs,job.transcodeReusedChapters)
+        if (next != key) { estimator = TranscodeEtaEstimator(); key = next }
+        return NotificationTiming(DownloadPresentation.transcodeElapsedMs(job,now),estimator.update(job,now))
+    }
+}
+
+/** Collect the latest Room snapshot and flush it on the next tick even if no
+ * further database emission arrives. Both hosts call on Main; the ticker and
+ * collector are children of the same observer and stop with the host. */
+internal suspend fun observeDownloadNotifications(jobs: Flow<List<DownloadJobEntity>>,
+    publish: (NotificationSnapshot,NotificationTiming?) -> Unit) = coroutineScope {
+    var latest: NotificationSnapshot? = null
+    var sent: NotificationSnapshot? = null
+    var lastSentAt = 0L
+    val clock = NotificationClock()
+    fun flush(snapshot: NotificationSnapshot, now: Long) {
+        publish(snapshot,clock.update(snapshot,now))
+        sent = snapshot
+        lastSentAt = now
+    }
+    val ticker = launch {
+        while (isActive) {
+            delay(1000)
+            val snapshot = latest ?: continue
+            val now = SystemClock.elapsedRealtime()
+            if ((snapshot != sent || snapshot.needsClock) && now-lastSentAt >= 1000)
+                flush(snapshot,now)
+        }
+    }
+    try {
+        jobs.collect { rows ->
+            val snapshot = NotificationSnapshot(
+                rows.filter { it.state in setOf(QueueStates.RUNNING,QueueStates.CANCELLING,QueueStates.PAUSING) },
+                rows.count { it.state == QueueStates.QUEUED })
+            latest = snapshot
+            val now = SystemClock.elapsedRealtime()
+            if (sent?.key != snapshot.key || (snapshot != sent && now-lastSentAt >= 1000)) flush(snapshot,now)
+        }
+    } finally { ticker.cancel() }
+}
+
+private fun Context.withPending(text: String, pending: Int): String =
+    if (pending > 0) getString(R.string.download_notification_status,text,pending) else text
+
+/** Keep the collapsed layout below Android's smallest supported height.
+ * The expanded version uses system text appearances and two real progress bars. */
+internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: Int,
+    timing: NotificationTiming?, expanded: Boolean): RemoteViews {
+    val overall = jobNotificationPercent(job)
+    val part = notificationChapterPercent(job)
+    val chapter = job.currentChapter
+    val count = job.chaptersTotal
+    val encoding = Mp3Encoding.fromStored(job.audioEncoding)?.let {
+        if (it.vbr < 0) getString(R.string.audio_cbr_value,it.kbps)
+        else getString(R.string.audio_vbr_value,it.vbr)
+    }
+    val stage = notificationStageText(job)
+    if (!expanded) return RemoteViews(packageName,R.layout.notification_transcode_compact).apply {
+        setTextViewText(R.id.notify_title,job.title)
+        setTextViewText(R.id.notify_stage,stage)
+        setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+    }
+    return RemoteViews(packageName,R.layout.notification_transcode_expanded).apply {
+        setTextViewText(R.id.notify_title,job.title)
+        val mode = getString(R.string.audio_transcode_stage)
+        setTextViewText(R.id.notify_stage,if (encoding != null) "$mode · $encoding" else mode)
+        val chapterLabel = if (chapter != null && count != null) {
+            getString(R.string.download_notification_chapter,chapter,count) +
+                (part?.let { " · $it%" } ?: "")
+        } else getString(R.string.audio_transcode_cache_check)
+        setTextViewText(R.id.notify_chapter,chapterLabel)
+        setProgressBar(R.id.notify_chapter_bar,100,part ?: 0,part == null)
+        setTextViewText(R.id.notify_overall,overall?.let { getString(R.string.download_notification_overall,it) }
+            ?: getString(R.string.audio_transcode_stage))
+        setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+        val elapsed = timing?.elapsedMs?.let {
+            getString(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(it))
+        }
+        setTextViewText(R.id.notify_elapsed,elapsed.orEmpty())
+        setViewVisibility(R.id.notify_elapsed,if (elapsed == null) View.GONE else View.VISIBLE)
+        val eta = timing?.etaMs
+        setTextViewText(R.id.notify_eta,when {
+            overall == 100 -> getString(R.string.download_notification_finishing)
+            eta != null && eta > 0 -> getString(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta))
+            else -> getString(R.string.audio_transcode_eta_calculating)
+        })
+        setTextViewText(R.id.notify_pending,if (pending > 0) getString(R.string.download_notification_queued,pending) else "")
+        setViewVisibility(R.id.notify_pending,if (pending > 0) View.VISIBLE else View.GONE)
+    }
+}
+
+internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pending: Int,
+    timing: NotificationTiming? = null): Notification {
     val job = active.singleOrNull()
     val open = PendingIntent.getActivity(this, 0,
         Intent(this, MainActivity::class.java).apply {
             putExtra(DownloadForegroundService.EXTRA_OPEN_DOWNLOADS, true)
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val stage = job?.let { notificationStageText(it) } ?: getString(R.string.download_notification_start)
     val builder = Notification.Builder(this, DOWNLOAD_CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_download_notification)
         .setContentTitle(when {
             active.size > 1 -> getString(R.string.download_notification_multiple, active.size)
             else -> job?.title ?: getString(R.string.download_notification_channel)
         })
-        .setContentText(if (active.size > 1) {
-            val processing = active.firstOrNull { DownloadPresentation.isMergeStage(it.stage) }
-            if (processing != null) getString(R.string.download_notification_status,
-                getString(R.string.download_notification_job_line, processing.title, notificationStageText(processing)),pending)
-            else getString(R.string.queue_counts,active.size,pending)
-        } else getString(R.string.download_notification_status,
-            job?.let { notificationStageText(it) } ?: getString(R.string.download_notification_start),pending))
+        .setContentText(if (active.size > 1) withPending(getString(R.string.download_notification_multiple,active.size),pending)
+            else withPending(stage,pending))
         .setContentIntent(open)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setCategory(Notification.CATEGORY_PROGRESS)
+    val percent = if (job != null) jobNotificationPercent(job) else aggregateNotificationPercent(active)
+    if (percent != null) builder.setProgress(100,percent,false)
+    else builder.setProgress(0,0,true)
     if (active.size > 1) {
         val style = Notification.InboxStyle()
         active.forEach { row ->
             val stageText = notificationStageText(row)
-            val percent = jobNotificationPercent(row)
-            val detail = if (percent != null && !DownloadPresentation.isMergeStage(row.stage))
-                getString(R.string.download_notification_percent_line,stageText,percent) else stageText
+            val rowPercent = jobNotificationPercent(row)
+            val detail = if (rowPercent != null && !DownloadPresentation.isMergeStage(row.stage) &&
+                !(row.stage == "download" && row.chaptersTotal != null))
+                getString(R.string.download_notification_percent_line,stageText,rowPercent) else stageText
             style.addLine(getString(R.string.download_notification_job_line,row.title,detail))
         }
-        style.setSummaryText(getString(R.string.queue_counts,active.size,pending))
+        style.setSummaryText(withPending(getString(R.string.download_notification_multiple,active.size),pending))
         builder.setStyle(style)
     } else if (job != null) {
-        builder.setStyle(Notification.BigTextStyle().bigText(getString(R.string.download_notification_status,
-            notificationStageText(job),pending)))
+        if (job.state == QueueStates.RUNNING && job.stage == "audio_transcode") {
+            builder.setCustomContentView(transcodeNotificationView(job,pending,timing,false))
+                .setCustomBigContentView(transcodeNotificationView(job,pending,timing,true))
+                .setStyle(Notification.DecoratedCustomViewStyle())
+        } else builder.setStyle(Notification.BigTextStyle().bigText(withPending(stage,pending)))
+        if (job.state == QueueStates.RUNNING && QueueStates.canPause(job)) {
+            val pause = DownloadNotificationActionReceiver.pauseIntent(this,job.id)
+            builder.addAction(Notification.Action.Builder(null,getString(R.string.queue_pause),pause).build())
+        }
     }
-    val percent = if (job != null) jobNotificationPercent(job) else aggregateNotificationPercent(active)
-    if (percent != null) builder.setProgress(100,percent,false)
-    else builder.setProgress(0,0,true)
     return builder.build()
 }
-

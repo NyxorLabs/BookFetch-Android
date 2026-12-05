@@ -12,11 +12,9 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.collect
 
 /** A user-started, non-sticky dataSync service. No automatic boot/background restart. */
 class DownloadForegroundService : Service() {
@@ -58,21 +56,11 @@ class DownloadForegroundService : Service() {
             } catch (_: Exception) { Log.w("BookFetchDownloads", "Could not acquire partial wake lock") }
             Log.i("BookFetchDownloads", "Service started; wake lock held=" + (wakeLock?.isHeld == true))
             observer = scope.launch {
-                var lastUpdate = 0L
-                var lastKey = ""
-                queue.jobs.collect { jobs ->
-                    val active = jobs.filter { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
-                    val pending = jobs.count { it.state == QueueStates.QUEUED }
-                    val key = active.joinToString("|") { it.id + ":" + it.state + ":" + it.stage } + ":" + pending
-                    val now = SystemClock.elapsedRealtime()
-                    if (key != lastKey || now - lastUpdate >= 1000) {
-                        // Permission is optional for the service itself. Android can
-                        // suppress notification-drawer visibility if denied.
-                        try { notifications.notify(DOWNLOAD_NOTIFICATION_ID, downloadNotification(active, pending)) }
-                        catch (_: SecurityException) { }
-                        lastUpdate = now
-                        lastKey = key
-                    }
+                observeDownloadNotifications(queue.jobs) { snapshot,timing ->
+                    // Permission is optional for service execution.
+                    try { notifications.notify(DOWNLOAD_NOTIFICATION_ID,
+                        downloadNotification(snapshot.active,snapshot.pending,timing)) }
+                    catch (_: SecurityException) { }
                 }
             }
             worker = scope.launch {

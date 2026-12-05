@@ -10,13 +10,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
-import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.collect
 
 /** Android 14+ system-managed, user-initiated transfer. The same persistent
  * queue and cache are used by the legacy foreground service. */
@@ -58,17 +56,10 @@ class DownloadTransferJob : JobService() {
             }
             val registered = runCatching { connectivity.registerDefaultNetworkCallback(callback) }.isSuccess
             val observer = launch {
-                var last = 0L
-                var key = ""
-                queue.jobs.collect { jobs ->
-                    val active = jobs.filter { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
-                    val pending = jobs.count { it.state == QueueStates.QUEUED }
-                    val next = active.joinToString("|") { it.id + ":" + it.state + ":" + it.stage } + ":" + pending
-                    val now = SystemClock.elapsedRealtime()
-                    if (next != key || now - last >= 1000) {
-                        runCatching { notifications.notify(DOWNLOAD_NOTIFICATION_ID,downloadNotification(active,pending)) }
-                        key = next
-                        last = now
+                observeDownloadNotifications(queue.jobs) { snapshot,timing ->
+                    if (running === session) runCatching {
+                        notifications.notify(DOWNLOAD_NOTIFICATION_ID,
+                            downloadNotification(snapshot.active,snapshot.pending,timing))
                     }
                 }
             }

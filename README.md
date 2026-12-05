@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.16.3 live MP3 ETA countdown
+## Status: 1.0.0-alpha.12.17 expanded download notifications
+
+NOTIFY-001: compact MP3 notifications show the title, active stage, chapter and overall progress. Expanded system-decorated RemoteViews display separate chapter and overall bars, encoding, elapsed and smoothed ETA. Both transfer hosts use a shared latest-snapshot observer: stage/chapter/state transitions publish immediately, and throttled progress is flushed on the next one-second tick even without another database emission. Notification ETA uses the same estimator algorithm with its own lifetime; predictions are approximate and may differ briefly from an independently opened screen. Hide empty queue counts. A single safely pausable running job exposes an immutable, explicit Pause action to a non-exported receiver, which rechecks queue state; no background starts or automatic resume. Parallel jobs retain per-job stage lines. System skin, available height, font scale, permissions and lock-screen visibility remain OS-controlled. Android fixture tests inflate both layouts and check progress/action state; actual HyperOS appearance and actions require physical-device acceptance. No queue persistence, converter, signing or background scheduling changes.
+
+### Previous milestone: 1.0.0-alpha.12.16.3 live MP3 ETA countdown
 
 Always show the ETA row, including a calculating state while the cache baseline or initial speed is unknown. Use cumulative newly processed work (excluding restored chapters), refresh predictions at five-second intervals, damp corrections and retain HH:MM:SS precision without coarse rounding. Between recalculations, decrement the displayed ETA every second using monotonic elapsed time. If the estimate expires before actual completion, show calculating instead of a false zero. Retain the last estimate across brief chapter boundaries; clear stale estimates after 20 seconds without measurable progress instead of counting down to a false zero. Initial estimates may appear after five seconds with sufficient new progress. ETA remains chapter-weighted and excludes subsequent metadata and save work. Unit tests cover initial estimate, smoothing, throttling, chapter boundaries, stall and resumed cache. No changes to conversion, cache, database, signing or background scheduling.
 

@@ -156,6 +156,11 @@
     <string name="queue_delete_no_file">У этой записи нет сохранённого файла.</string>
     <string name="queue_delete_file_warning">Сохранённый файл также будет удалён без возможности восстановления.</string>
     <string name="queue_delete_failed">Не удалось удалить сохранённый файл. Запись оставлена; проверьте доступ к файлу или удалите только запись.</string>
+    <string name="download_notification_audio_transfer">Скачивание: %1$d/%2$d · %3$d%%</string>
+    <string name="download_notification_chapter">Глава %1$d из %2$d</string>
+    <string name="download_notification_overall">Общий прогресс: %1$d%%</string>
+    <string name="download_notification_queued">В очереди: %1$d</string>
+    <string name="download_notification_finishing">Завершение перекодирования…</string>
     <string name="download_notification_channel">Загрузки BookFetch</string>
     <string name="download_notification_start">Запуск загрузок</string>
     <string name="download_notification_status">%1$s · В очереди: %2$d</string>
