@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.7 (internal development; SDK KVM group permissions)
+## 1.0.0-alpha.12.8 (internal development; Android virtual device discovery)
+- Use explicit Android user, emulator and AVD directories, and an absolute avdmanager data path. Verify the generated configuration and register a missing pointer only for a successfully created AVD. Require emulator -list-avds to discover it before launch; archive discovery diagnostics.
+- Alpha.12.7 passed both KVM checks but failed to discover the AVD. No runtime, signing or test-coverage changes.
+
+## 1.0.0-alpha.12.7 (KVM checks passed; AVD discovery failed)
 - Add the runner to the kvm group and refresh active credentials via sg, with a guarded one-time re-execution. Check both group database and active membership. Preserve restricted device access and both KVM and SDK preflight checks.
 - Alpha.12.6 proved KVM_CREATE_VM succeeded, but Android Emulator ProbeKVM rejected missing group membership. No tests skipped, runtime or signing changes.
 

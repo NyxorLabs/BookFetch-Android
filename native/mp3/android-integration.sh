@@ -26,6 +26,14 @@ EMULATOR="$ANDROID_HOME/emulator/emulator"
 ADB="$ANDROID_HOME/platform-tools/adb"
 IMAGE='system-images;android-29;default;x86_64'
 AVD=bookfetch-ci
+# Both Java avdmanager and the native emulator must resolve the same AVD.
+# Use an isolated, explicit path; do not rely on HOME after sg.
+export ANDROID_USER_HOME="$RUNNER_TEMP/bookfetch-android-home/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+export ANDROID_SDK_HOME="$RUNNER_TEMP/bookfetch-android-home"
+mkdir -p "$ANDROID_AVD_HOME"
+AVD_PATH="$ANDROID_AVD_HOME/$AVD.avd"
 PID=''
 cleanup() {
     local rc=$?
@@ -96,7 +104,27 @@ timeout 480 sdkmanager --install 'emulator' "$IMAGE"
 "$EMULATOR" -version
 echo "Checking SDK acceleration as $(id -un), groups: $(id -nG)"
 "$EMULATOR" -accel-check
-printf 'no\n' | avdmanager create avd --force --name "$AVD" --package "$IMAGE"
+printf 'no\n' | avdmanager create avd --force --name "$AVD" --package "$IMAGE" --path "$AVD_PATH"
+echo "AVD directory: $ANDROID_AVD_HOME"
+avdmanager list avd | tee "$OUT/avdmanager-list.txt"
+# Verify a real, complete AVD before trying to boot. Some SDK versions
+# may create the data directory but register its pointer elsewhere.
+if [[ ! -s "$AVD_PATH/config.ini" ]]; then
+    echo "::error::avdmanager did not create the expected config.ini"
+    find "$ANDROID_USER_HOME" -maxdepth 3 -type f -name '*.ini' -print
+    exit 1
+fi
+if [[ ! -s "$ANDROID_AVD_HOME/$AVD.ini" ]]; then
+    # Register only a successfully created AVD, at its verified absolute path.
+    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-29\n' "$AVD_PATH" > "$ANDROID_AVD_HOME/$AVD.ini"
+fi
+cp "$ANDROID_AVD_HOME/$AVD.ini" "$OUT/avd-pointer.ini"
+cp "$AVD_PATH/config.ini" "$OUT/avd-config.ini"
+"$EMULATOR" -list-avds | tee "$OUT/emulator-avds.txt"
+grep -Fxq "$AVD" "$OUT/emulator-avds.txt" || {
+    echo "::error::Android Emulator cannot discover the registered AVD."
+    exit 1
+}
 timeout 20 "$ADB" start-server
 "$EMULATOR" -avd "$AVD" -port 5554 -accel on -gpu swiftshader \
     -no-window -no-snapshot -no-audio -no-boot-anim -cores 2 -memory 2048 \

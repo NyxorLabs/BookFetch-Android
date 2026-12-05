@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.7 KVM group membership fix
+## Status: 1.0.0-alpha.12.8 explicit Android virtual device paths
+
+Alpha.12.7 confirmed the KVM group credentials, actual VM creation and SDK acceleration probe. The emulator then exited with Unknown AVD name before boot. Use a single explicit SDK user/emulator/AVD directory and pass the absolute AVD data path to avdmanager. Check config.ini, register a missing pointer only for an existing configuration, and verify emulator -list-avds before boot. Archive AVD discovery diagnostics. All five Android tests remain mandatory, and APK publication remains gated.
 
 Alpha.12.6 passed native builds, unit tests, APK checks and KVM_CREATE_VM, but the SDK's own ProbeKVM rejected the runner because the kvm group had no members. Add the unprivileged runner to kvm and re-execute the integration script with refreshed group credentials via sg. Verify both active credentials and explicit membership; retain actual KVM VM creation, SDK acceleration check, bounded emulator startup and mandatory instrumentation. No application behavior or signing changes.
 
