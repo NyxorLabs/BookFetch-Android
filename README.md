@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.11 signed and replaceable native candidate
+## Status: 1.0.0-alpha.12.12 APK replacement fix and phone-test workflow
+
+Alpha.12.11 built the release APK with the historical distribution certificate and verified its native libraries, notices and ZIP alignment. Its optional library replacement failed because writing a ZIP entry mutated the original ZipInfo. Copy the metadata before writing, and add independent repacker regression tests. Retain all original and replacement Android tests. Ordinary CI keeps the signed APK internal. An owner-approved manual Android CI run can now upload the signed test APK bundled with exact corresponding source, checksums and instructions; see [distribution preparation](native/mp3/DISTRIBUTION.md). No stable release is published.
+
+### Previous integration milestone
 
 Alpha.12.10 passed the complete CI including five mandatory Android API 29 x86_64 instrumentation tests: CBR/VBR, joined MP3 and ID3/cover, cancellation and limit handling, DataStore profiles, Room migration and LAME notices. This iteration retains the proven emulator setup, builds an internal release APK with the historical distribution certificate, and exercises an independently re-linked replacement LAME binary in a locally re-signed debug APK on the same emulator. Both original and replacement must pass every integration test. CI packages the exact LAME source and exact checked-in application source with checksums and reproduction instructions. The signed binary is not yet uploaded pending explicit owner approval of distribution terms and durable corresponding-source hosting. See [distribution preparation](native/mp3/DISTRIBUTION.md). Physical ARM device acceptance is still pending.
 

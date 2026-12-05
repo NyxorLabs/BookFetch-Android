@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.11 (internal development; signed candidate and LAME replacement)
+## 1.0.0-alpha.12.12 (internal development; APK repack regression and opt-in phone testing)
+- Fix ZipInfo mutation while copying APK entries by using independent destination metadata. Add regression tests for stored/compressed entries, signature removal, source preservation, invalid input and existing output safety.
+- Alpha.12.11 built and verified the historically signed release APK but failed the auxiliary repacking step. Keep all integration checks. Add an explicit owner-approved manual CI input to package the signed phone-test APK together with corresponding source and checksums. No automatic APK publication or stable release; no runtime or signing-key changes.
+
+## 1.0.0-alpha.12.11 (signed APK verified; auxiliary repack failed)
 - Alpha.12.10 passed all five Android instrumentation tests. Retain the proven setup and test both original and independently re-linked LAME replacement APKs, re-signed with a local debug key. Add an APK repacking tool and document local signing/rebuild.
 - Build the internal release candidate using the existing distribution certificate and verify exact certificate fingerprint, four ABI layouts, notices and 16 KiB ZIP alignment. Publish source archives and checksums, not APKs. Distribution remains gated on owner approval and durable source availability. No runtime or signing-key changes.
 

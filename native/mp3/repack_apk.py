@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replace one native library, strip old signatures, leave APK unsigned."""
 import argparse
+import copy
 import re
 import shutil
 import zipfile
@@ -36,13 +37,13 @@ def main():
                     if re.fullmatch(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]+)",
                                     info.filename, flags=re.IGNORECASE):
                         continue
-                    with out.open(info, "w") as dst:
-                        if info.filename == target:
-                            with a.library.open("rb") as src:
-                                shutil.copyfileobj(src, dst, 1024 * 1024)
-                        else:
-                            with source.open(info) as src:
-                                shutil.copyfileobj(src, dst, 1024 * 1024)
+                    # ZipFile.open(..., "w") mutates the passed ZipInfo,
+                    # including its header offset, size and CRC. Never give it
+                    # the source archive's own metadata object.
+                    output_info = copy.copy(info)
+                    reader = a.library.open("rb") if info.filename == target else source.open(info)
+                    with reader as src, out.open(output_info, "w") as dst:
+                        shutil.copyfileobj(src, dst, 1024 * 1024)
     except Exception:
         a.output.unlink(missing_ok=True)
         raise

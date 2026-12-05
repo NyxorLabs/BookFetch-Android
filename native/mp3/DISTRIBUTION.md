@@ -75,7 +75,18 @@ for the application and third-party material, including the permissions
 required by the applicable LGPL for user modification/relinking and
 debugging modifications. The project's root application license is not yet
 declared. This document and a successful build are not a legal compliance
-certification and do not grant rights to third-party material. The workflow
-continues to withhold native APK artifacts until the release terms and a
-tested replacement/rebuild path are approved. Retain the source package and
-notices with the eventual APK distribution; do not rely on temporary CI links.
+certification and do not grant rights to third-party material. Ordinary CI continues to withhold native APK artifacts. For a phone-test
+candidate only, the owner can explicitly enable `publish_test_apk` in a
+manual Android CI run on main. By selecting it, the owner confirms the
+right to distribute the application and bundled material for testing and
+permits recipients to modify the LAME library for their own use, relink or
+replace it in the application, and reverse engineer the application as
+needed to debug such modifications, consistent with the applicable LGPL.
+The owner must keep the corresponding source and notices available with
+the test binary and retain the bundle beyond the temporary CI retention
+period as necessary. This does not select a general license for the rest
+of the application or authorize a stable release. The test artifact includes
+the signed APK, exact sources, checksums, and build/replacement instructions
+and is uploaded only after the full CI passes. A public repository's
+Actions artifacts are not private distribution. Do not select the option
+without reviewing the terms and having the necessary rights.

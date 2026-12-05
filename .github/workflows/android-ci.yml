@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_test_apk:
+        description: 'Owner approves test distribution terms (see native/mp3/DISTRIBUTION.md)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -37,8 +42,8 @@ jobs:
           fi
           ffmpeg -version
           ffprobe -version
-      - name: Verify instrumentation report parser
-        run: python3 -m unittest discover -s native/mp3 -p 'test_instrumentation_report.py' -v
+      - name: Verify instrumentation report parser and APK repacker
+        run: python3 -m unittest discover -s native/mp3 -p 'test_*.py' -v
       - name: Install pinned NDK for MP3 feasibility tests
         run: sdkmanager --install 'ndk;28.2.13676358'
       - name: Verify native MP3 encoder (host and Android ABIs)
@@ -112,7 +117,7 @@ jobs:
                   assert apk.read(path)==(root/path).read_bytes()
           PY
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
-          sha256sum "$apk" | sed 's@  .*@  BookFetch-1.0.0-alpha.12.11.apk@' > "$root/corresponding-source/candidate-apk.sha256"
+          sha256sum "$apk" | sed 's@  .*@  BookFetch-1.0.0-alpha.12.12.apk@' > "$root/corresponding-source/candidate-apk.sha256"
       - name: Build independently linked replacement library and re-sign test APK
         run: bash native/mp3/verify-replacement.sh "$RUNNER_TEMP/bookfetch-mp3"
       - name: Free disk space for Android instrumentation
@@ -193,5 +198,22 @@ jobs:
           name: LAME-3.100-corresponding-source
           path: ${{ runner.temp }}/bookfetch-mp3/corresponding-source/
           if-no-files-found: error
-      # Signed APK is built and checked internally only. No binary upload until
-      # the owner explicitly approves distribution terms and durable source hosting.
+      - name: Prepare owner-approved signed phone-test package
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_test_apk
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          dest="$RUNNER_TEMP/bookfetch-phone-test"
+          mkdir -p "$dest"
+          cp app/build/outputs/apk/release/app-release.apk "$dest/BookFetch-1.0.0-alpha.12.12.apk"
+          cp -a "$root/corresponding-source/." "$dest/"
+          (cd "$dest"; sha256sum --check SHA256SUMS; sha256sum --check candidate-apk.sha256)
+      - name: Upload signed phone-test APK with exact corresponding source
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_test_apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: BookFetch-Android-1.0.0-alpha.12.12-phone-test
+          path: ${{ runner.temp }}/bookfetch-phone-test/
+          if-no-files-found: error
+      # Ordinary pushes still do not upload native APKs. Manual phone testing
+      # requires explicit owner approval; no stable release is created.
