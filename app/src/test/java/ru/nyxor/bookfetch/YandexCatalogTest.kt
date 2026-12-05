@@ -33,6 +33,31 @@ class YandexCatalogTest {
         assertFalse(YandexCatalogProvider.validSeriesPage(first,first.newBuilder().username("x").build()))
     }
 
+    @Test fun serialEpisodePagePreservesPositionsAndTriStateAccess() {
+        val root=JSONObject("""{"episodes":[
+            {"uuid":"b","parent_uuid":"parent","source_type":"serial_episode","position":2,"title":"Second","can_be_read":false},
+            {"uuid":"a","parent_uuid":"parent","source_type":"serial_episode","position":1,"title":"First","can_be_read":true},
+            {"uuid":"c","parent_uuid":"parent","source_type":"serial_episode","position":3,"can_be_read":"true"}
+        ]}""")
+        val rows=YandexCatalogProvider.normalizeSerialPage(root,"parent",3)
+        assertEquals(listOf(2,1,3),rows.map { it.position })
+        assertEquals(listOf(false,true,null),rows.map { it.readable })
+        assertEquals("",rows.last().title)
+        val bad=root.getJSONArray("episodes").getJSONObject(2)
+        bad.put("position",2)
+        assertThrows(ru.nyxor.bookfetch.provider.CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeSerialPage(root,"parent",3)
+        }
+        bad.put("position",3).put("parent_uuid","other")
+        assertThrows(ru.nyxor.bookfetch.provider.CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeSerialPage(root,"parent",3)
+        }
+        bad.put("parent_uuid","parent").put("position","3")
+        assertThrows(ru.nyxor.bookfetch.provider.CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeSerialPage(root,"parent",3)
+        }
+    }
+
     @Test fun validatesCoverUrls() {
         assertNotNull(YandexCatalogProvider.publicCover("https://api.bookmate.ru/assets/a/b.jpg"))
         listOf("https://evil.example/assets/a/b.jpg","http://api.bookmate.ru/assets/a/b.jpg",

@@ -68,6 +68,45 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         return SeriesContents(items.values.toList(),true)
     }
 
+    /** Read metadata only; never request episode contents from the catalogue. */
+    override suspend fun serial(bookId: String): SerialContents {
+        val uid=bookId.removePrefix("TextSerial:")
+        if (!bookId.startsWith("TextSerial:") || !validId(uid)) throw CatalogFailure("invalid")
+        val token=bookToken() ?: throw CatalogFailure("auth")
+        val base=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+            .addPathSegments("api/v5/books").addPathSegment(uid).build()
+        fun request(url: HttpUrl) = Request.Builder().url(url)
+            .header("Accept","application/json").header("User-Agent","BookFetch-Android/1")
+            .header("auth-token",token).build()
+        val book=fetchJson(request(base)) { root ->
+            val resource=root.optJSONObject("book") ?: root
+            if (resource.optString("source_type")!="serial" ||
+                resource.optString("uuid",uid)!=uid) throw CatalogFailure("invalid")
+            resource
+        }
+        val access=book.opt("can_be_read") as? Boolean
+        val total=(book.opt("episodes_count") as? Int)?.takeIf { it>=0 }
+        // Unknown/denied parent access is metadata only, as on the server.
+        if (access!=true) return SerialContents(total,access,emptyList())
+        if (total==null || total>200) throw CatalogFailure("serial_limit")
+        if (total==0) return SerialContents(0,true,emptyList())
+        val episodes=mutableListOf<SerialEpisode>()
+        val ids=mutableSetOf<String>()
+        val positions=mutableSetOf<Int>()
+        for (page in 1..4) {
+            val url=base.newBuilder().addPathSegment("episodes").addQueryParameter("per_page","50")
+                .addQueryParameter("page",page.toString()).build()
+            val rows=fetchJson(request(url)) { root -> normalizeSerialPage(root,uid,total) }
+            for (row in rows) {
+                if (!ids.add(row.id) || !positions.add(row.position)) throw CatalogFailure("serial_incomplete")
+                episodes.add(row)
+            }
+            if (episodes.size==total) return SerialContents(total,true,episodes.sortedBy { it.position })
+            if (episodes.size>total || rows.size<50) throw CatalogFailure("serial_incomplete")
+        }
+        throw CatalogFailure("serial_incomplete")
+    }
+
     private suspend fun <T> fetchJson(request: Request, parse: (JSONObject)->T): T =
         suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
@@ -127,6 +166,24 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             next.isHttps && next.host == first.host && next.port == 443 &&
                 next.username.isEmpty() && next.password.isEmpty() && next.fragment == null &&
                 next.encodedPath == first.encodedPath && next.toString().length <= 4096
+
+        internal fun normalizeSerialPage(root: JSONObject, uid: String, total: Int): List<SerialEpisode> {
+            if (!validId(uid) || total !in 1..200) throw CatalogFailure("serial_incomplete")
+            val rows=root.optJSONArray("episodes") ?: throw CatalogFailure("serial_incomplete")
+            if (rows.length() !in 1..50) throw CatalogFailure("serial_incomplete")
+            val ids=mutableSetOf<String>()
+            val positions=mutableSetOf<Int>()
+            return (0 until rows.length()).map { i ->
+                val row=rows.optJSONObject(i) ?: throw CatalogFailure("serial_incomplete")
+                val id=row.opt("uuid") as? String ?: throw CatalogFailure("serial_incomplete")
+                val position=row.opt("position") as? Int ?: throw CatalogFailure("serial_incomplete")
+                if (row.opt("source_type")!="serial_episode" || row.opt("parent_uuid")!=uid ||
+                    !validId(id) || position !in 1..total || !ids.add(id) || !positions.add(position))
+                    throw CatalogFailure("serial_incomplete")
+                SerialEpisode(id,position,clean((row.opt("title") as? String).orEmpty()),
+                    row.opt("can_be_read") as? Boolean)
+            }
+        }
 
         internal fun normalizeSeriesItem(row: JSONObject, ordinal: Int): BookReference? {
             val resource = row.optJSONObject("resource") ?: row.optJSONObject("book")

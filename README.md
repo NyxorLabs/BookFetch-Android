@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.13.1.1 series selection usability
+## Status: 1.0.0-alpha.13.2 text serial inspection
+
+SERIAL-001: show current episode count and ordered episode metadata for a text serial using the same fixed read-only endpoints as the server. Check parent reading access before listing episodes; strictly validate parent identity, episode IDs, positions, total count and pagination (up to 200 episodes). Display true/false/unknown reading access separately. No content requests, enqueue or combined EPUB export in this milestone. Real-device metadata acceptance pending. Preserve series and existing downloads.
+
+### Previous milestone: 1.0.0-alpha.13.1.1 series selection usability
 
 Make the entire enabled series item row toggle its checkbox with a single accessible checkbox action and a minimum 48 dp touch target. Close the series dialog after the batch is queued without insertion errors; show the result and a Downloads shortcut on the original search card. For partial failure, keep the dialog open with only failed items selected for retry. Already queued and unsupported items remain disabled. No changes to provider access, download processing, database or signing.
 

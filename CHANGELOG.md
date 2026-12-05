@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.13.2 (SERIAL-001)
+- Inspect text serial metadata and complete ordered episode lists through authenticated read-only requests. Validate episode parent, unique IDs/positions, count, access and bounded pagination. Show individual reading status, refresh and localized errors. No episode content download or EPUB export yet.
+- Add parser regression tests; preserve existing download queue, series workflow, Room schema and APK signing.
+
 ## 1.0.0-alpha.13.1.1
 - Toggle series selection by tapping the entire enabled row, including title and checkbox, with a single accessible action. Close the dialog after successful batch enqueue; display the result on its search card with a Downloads shortcut. Keep failed items selected when enqueue partially fails. No downloader or signing changes.
 

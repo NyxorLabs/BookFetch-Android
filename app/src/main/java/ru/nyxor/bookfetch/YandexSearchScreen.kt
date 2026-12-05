@@ -39,6 +39,12 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
     var enqueueBusy by remember { mutableStateOf<String?>(null) }
+    var serialBook by remember { mutableStateOf<BookReference?>(null) }
+    var serialContents by remember { mutableStateOf<SerialContents?>(null) }
+    var serialError by remember { mutableStateOf<String?>(null) }
+    var serialBusy by remember { mutableStateOf(false) }
+    var serialJob by remember { mutableStateOf<Job?>(null) }
+    var serialRequest by remember { mutableIntStateOf(0) }
     var seriesBook by remember { mutableStateOf<BookReference?>(null) }
     var seriesContents by remember { mutableStateOf<SeriesContents?>(null) }
     var seriesError by remember { mutableStateOf<String?>(null) }
@@ -68,6 +74,31 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
             catch (_: Exception) { enqueueMessages[book.id] = R.string.queue_error }
             finally { enqueueBusy = null }
         }
+    }
+
+    fun openSerial(book: BookReference) {
+        serialJob?.cancel()
+        val request=++serialRequest
+        serialBook=book
+        serialContents=null
+        serialError=null
+        serialBusy=true
+        serialJob=scope.launch {
+            try {
+                val result=provider.serial(book.id)
+                if (request==serialRequest) serialContents=result
+            } catch (e: CancellationException) { throw e }
+            catch (e: CatalogFailure) { if (request==serialRequest) serialError=e.code }
+            catch (_: Exception) { if (request==serialRequest) serialError="invalid" }
+            finally { if (request==serialRequest) serialBusy=false }
+        }
+    }
+
+    fun closeSerial() {
+        serialRequest++
+        serialJob?.cancel()
+        serialBook=null
+        serialBusy=false
     }
 
     fun openSeries(book: BookReference) {
@@ -147,6 +178,58 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
 
     Text(stringResource(R.string.yandex_search_title), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(R.string.yandex_search_note))
+    serialBook?.let { serial ->
+        AlertDialog(onDismissRequest={closeSerial()},title={Text(serial.title)},
+            text={
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    if(serialBusy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.serial_loading))
+                    }
+                    serialError?.let { code ->
+                        Text(stringResource(when(code) {
+                            "auth" -> R.string.series_auth
+                            "network" -> R.string.search_network
+                            "rate" -> R.string.search_rate
+                            "serial_limit" -> R.string.serial_limit
+                            "serial_incomplete" -> R.string.serial_incomplete
+                            else -> R.string.search_failed
+                        }),color=MaterialTheme.colorScheme.error)
+                    }
+                    serialContents?.let { contents ->
+                        contents.total?.let { Text(stringResource(R.string.serial_count,it)) }
+                        when(contents.readable) {
+                            false -> Text(stringResource(R.string.serial_denied),color=MaterialTheme.colorScheme.error)
+                            null -> Text(stringResource(R.string.serial_unknown))
+                            true -> {
+                                Text(stringResource(R.string.serial_available_count,
+                                    contents.episodes.count { it.readable==true },contents.episodes.size))
+                                if(contents.episodes.isEmpty()) Text(stringResource(R.string.serial_empty))
+                                contents.episodes.forEach { episode ->
+                                    Column(Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                        Text(if(episode.title.isBlank()) stringResource(R.string.serial_episode,episode.position)
+                                            else "${episode.position}. ${episode.title}")
+                                        Text(stringResource(when(episode.readable) {
+                                            true -> R.string.serial_available
+                                            false -> R.string.serial_denied
+                                            null -> R.string.serial_unknown
+                                        }),style=MaterialTheme.typography.bodySmall,
+                                            color=if(episode.readable==false) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    HorizontalDivider()
+                                }
+                                Text(stringResource(R.string.serial_preview_note),style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton={TextButton(onClick={closeSerial()}){Text(stringResource(R.string.serial_close))}},
+            dismissButton={
+                if(!serialBusy) TextButton(onClick={openSerial(serial)}){Text(stringResource(R.string.serial_refresh))}
+            })
+    }
     seriesBook?.let { series ->
         val available=seriesContents?.books.orEmpty().filter {
             it.kind in setOf("TextBook","AudioBook") && (it.providerId to it.id) !in byBook
@@ -268,7 +351,10 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                             "TextSerial" -> R.string.kind_serial
                             else -> R.string.kind_series
                         }))
-                        book.itemCount?.let { Text(stringResource(R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
+                        book.itemCount?.let { Text(stringResource(if(book.kind=="TextSerial") R.string.serial_count else R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
+                        if (book.kind=="TextSerial") {
+                            Button(enabled=!batchBusy,onClick={openSerial(book)}) { Text(stringResource(R.string.serial_open)) }
+                        }
                         if (book.kind == "Series") {
                             Button(enabled=!batchBusy,onClick={openSeries(book)}) { Text(stringResource(R.string.series_open)) }
                             seriesResults[book.id]?.let { result ->
