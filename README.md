@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.5 emulator acceleration fix
+## Status: 1.0.0-alpha.12.6 bounded Android emulator startup
+
+Alpha.12.5 passed compilation and APK checks, but the live job displayed repeated ADB device-not-found messages before any instrumentation. Replace opaque emulator-runner polling with direct accelerated SDK emulator launch. Diagnose CPU virtualization, try loading the applicable KVM kernel module if no device is present, grant only the hosted runner user device access if needed, and require a successful real KVM_CREATE_VM call. No unverified software-emulation fallback. Preserve emulator stdout/stderr, fail immediately if the process exits, bound boot to eight minutes, and archive startup diagnostics. The same Android tests remain mandatory. If hosted virtualization is unavailable, the integration gate fails explicitly rather than reporting a false pass. Native APK publication remains disabled.
 
 Alpha.12.4 passed native builds, unit tests, lint, APK assembly and exact license-byte checks, but stopped at the KVM device-access preflight before instrumentation. Pin Ubuntu 24.04, wait for the udev event, try a runner-user ACL when necessary, and verify the actual KVM API. If acceleration is unavailable, the same mandatory API 29 x86_64 tests run with software emulation, with a larger boot/job timeout. No application behavior or instrumentation tests changed.
 

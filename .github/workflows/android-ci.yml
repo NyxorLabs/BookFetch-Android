@@ -6,10 +6,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -69,62 +72,16 @@ jobs:
                   assert apk.read(path) == staged.read_bytes(), f'Notice differs: {path}'
                   print(f'Verified {path}')
           PY
-      - name: Prepare emulator acceleration with diagnostics
-        id: acceleration
-        run: |
-          set -euo pipefail
-          echo "Runner: $(uname -a)"
-          id
-          if [[ -c /dev/kvm ]]; then
-            ls -l /dev/kvm
-            # The udev event is asynchronous. Wait for it before testing access.
-            if echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules &&
-                sudo udevadm control --reload-rules &&
-                sudo udevadm trigger --name-match=kvm &&
-                sudo udevadm settle --timeout=15; then
-              echo "KVM udev rule applied."
-            else
-              echo "::warning::Could not apply KVM udev rule."
-            fi
-            if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-              # This is an ephemeral hosted runner; grant access only to its user.
-              if command -v setfacl >/dev/null; then
-                sudo setfacl -m "u:$(id -un):rw" /dev/kvm ||
-                  echo "::warning::KVM ACL change failed."
-              else
-                echo "::warning::setfacl unavailable."
-              fi
-            fi
-            ls -l /dev/kvm
-          else
-            echo "::warning::Runner does not expose a KVM character device."
-          fi
-          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] &&
-              python3 -c 'import os,fcntl; fd=os.open("/dev/kvm",os.O_RDWR); assert fcntl.ioctl(fd,0xAE00,0)==12; os.close(fd)'; then
-            echo "KVM API is available."
-            echo "mode=kvm" >> "$GITHUB_OUTPUT"
-            echo "disable=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::KVM unavailable; using software emulation. Tests remain mandatory."
-            echo "mode=software" >> "$GITHUB_OUTPUT"
-            echo "disable=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Exercise MP3, profiles and migration on Android API 29
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        timeout-minutes: 25
+        run: bash native/mp3/android-integration.sh
+      - name: Upload emulator startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          api-level: 29
-          target: default
-          arch: x86_64
-          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
-          emulator-boot-timeout: 1800
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: >-
-            gradle --no-daemon
-            -PbookfetchMp3NativeDir="$RUNNER_TEMP/bookfetch-mp3/jniLibs"
-            -PbookfetchMp3NoticeDir="$RUNNER_TEMP/bookfetch-mp3/assets"
-            -PbookfetchTestFixtureDir="$RUNNER_TEMP/bookfetch-android-fixtures"
-            :app:connectedDebugAndroidTest
+          name: android-emulator-diagnostics
+          path: ${{ runner.temp }}/bookfetch-emulator/
+          if-no-files-found: ignore
       - name: Upload Android instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.5 (internal development; Android emulator acceleration)
+## 1.0.0-alpha.12.6 (internal development; bounded emulator startup)
+- Replace emulator-runner's repeated ADB polling with direct SDK emulator launch and KVM_CREATE_VM preflight, bounded SDK install and boot, process-exit detection, diagnostic artifacts and cleanup. Keep hardware acceleration mandatory; no unsupported software fallback. Cancel superseded runs of this workflow on the same ref.
+- Keep all Android instrumentation tests and native APK distribution gate. No application behavior or signing changes.
+
+## 1.0.0-alpha.12.5 (APK checks passed; repeated ADB device-not-found during emulator startup)
 - Pin Ubuntu 24.04, wait for udev, diagnose KVM permissions and verify KVM_GET_API_VERSION. Try a runner-user ACL when needed. Explicitly fall back to software emulation if KVM is unavailable, with longer boot and job timeouts. Do not skip instrumentation tests or weaken the APK publication gate.
 - No runtime or signing changes. Alpha.12.4 passed compilation, unit tests, lint and exact APK notice verification but did not reach emulator execution.
 

@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${ANDROID_HOME:?Android SDK required}" "${RUNNER_TEMP:?Runner temp required}"
+OUT="$RUNNER_TEMP/bookfetch-emulator"
+mkdir -p "$OUT"
+exec > >(tee -a "$OUT/startup.log") 2>&1
+EMULATOR="$ANDROID_HOME/emulator/emulator"
+ADB="$ANDROID_HOME/platform-tools/adb"
+IMAGE='system-images;android-29;default;x86_64'
+AVD=bookfetch-ci
+PID=''
+cleanup() {
+    local rc=$?
+    trap - EXIT
+    set +e
+    if [[ -x "$ADB" ]]; then
+        timeout 10 "$ADB" devices -l > "$OUT/adb-devices.txt" 2>&1
+        if [[ -n "$PID" ]]; then
+            timeout 15 "$ADB" -s emulator-5554 logcat -d -t 300 > "$OUT/logcat.txt" 2>&1
+            timeout 10 "$ADB" -s emulator-5554 emu kill >/dev/null 2>&1
+        fi
+    fi
+    if [[ -n "$PID" ]] && kill -0 "$PID" 2>/dev/null; then
+        kill "$PID" 2>/dev/null
+        sleep 2
+        kill -KILL "$PID" 2>/dev/null
+    fi
+    if [[ -n "$PID" ]]; then wait "$PID" 2>/dev/null; fi
+    if [[ -f "$OUT/emulator.log" ]]; then tail -n 100 "$OUT/emulator.log"; fi
+    exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+echo "Runner diagnostics"
+uname -a
+id
+lscpu | tee "$OUT/cpu.txt"
+if [[ ! -c /dev/kvm ]]; then
+    echo "KVM device missing; attempting kernel module load on hosted runner."
+    sudo modprobe kvm || true
+    if grep -qw vmx /proc/cpuinfo; then
+        sudo modprobe kvm_intel || true
+    elif grep -qw svm /proc/cpuinfo; then
+        sudo modprobe kvm_amd || true
+    fi
+    sudo udevadm settle --timeout=15 || true
+fi
+if [[ ! -c /dev/kvm ]]; then
+    echo "::error::KVM device unavailable on this runner. Android instrumentation not executed."
+    exit 1
+fi
+ls -l /dev/kvm
+if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+    if command -v setfacl >/dev/null; then
+        sudo setfacl -m "u:$(id -un):rw" /dev/kvm || true
+    fi
+    if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+        # Ephemeral GitHub-hosted runner: owner-only access, not world writable.
+        sudo chown "$(id -u):$(id -g)" /dev/kvm
+        sudo chmod u+rw /dev/kvm
+    fi
+fi
+ls -l /dev/kvm
+# GET_API_VERSION alone does not establish that a VM can actually be created.
+python3 - <<'PY'
+import os, fcntl
+with os.fdopen(os.open('/dev/kvm',os.O_RDWR),'rb',buffering=0) as dev:
+    version=fcntl.ioctl(dev,0xAE00,0)
+    if version != 12:
+        raise RuntimeError(f'Unexpected KVM API version: {version}')
+    vm=fcntl.ioctl(dev,0xAE01,0)
+    os.close(vm)
+    print('KVM_CREATE_VM succeeded')
+PY
+
+timeout 480 sdkmanager --install 'emulator' "$IMAGE"
+"$EMULATOR" -version
+"$EMULATOR" -accel-check
+printf 'no\n' | avdmanager create avd --force --name "$AVD" --package "$IMAGE"
+timeout 20 "$ADB" start-server
+"$EMULATOR" -avd "$AVD" -port 5554 -accel on -gpu swiftshader \
+    -no-window -no-snapshot -no-audio -no-boot-anim -cores 2 -memory 2048 \
+    > "$OUT/emulator.log" 2>&1 &
+PID=$!
+echo "Emulator PID: $PID"
+deadline=$((SECONDS+480))
+booted=false
+while (( SECONDS < deadline )); do
+    if ! kill -0 "$PID" 2>/dev/null; then
+        echo "::error::Android emulator exited before boot."
+        exit 1
+    fi
+    state="$(timeout 5 "$ADB" -s emulator-5554 get-state 2>/dev/null || true)"
+    if [[ "$state" == device ]]; then
+        ready="$(timeout 5 "$ADB" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+        if [[ "$ready" == 1 ]]; then
+            booted=true
+            break
+        fi
+    fi
+    echo "Boot pending: ADB state=${state:-absent}; elapsed=$((480-deadline+SECONDS))s"
+    sleep 5
+done
+if [[ "$booted" != true ]]; then
+    echo "::error::Android emulator did not boot in eight minutes."
+    exit 1
+fi
+export ANDROID_SERIAL=emulator-5554
+timeout 15 "$ADB" shell settings put global window_animation_scale 0
+timeout 15 "$ADB" shell settings put global transition_animation_scale 0
+timeout 15 "$ADB" shell settings put global animator_duration_scale 0
+timeout 15 "$ADB" shell input keyevent 82
+root="$RUNNER_TEMP/bookfetch-mp3"
+gradle --no-daemon \
+    -PbookfetchMp3NativeDir="$root/jniLibs" \
+    -PbookfetchMp3NoticeDir="$root/assets" \
+    -PbookfetchTestFixtureDir="$RUNNER_TEMP/bookfetch-android-fixtures" \
+    :app:connectedDebugAndroidTest
+python3 - <<'PY'
+from pathlib import Path
+import xml.etree.ElementTree as ET
+expected={
+    'androidCbrVbrAndTaggedOutput',
+    'conversionFailureNeverPublishesPartialFile',
+    'profilesPersistAndDefaultResetsOnDelete',
+    'actualRoomVersion8DatabaseMigratesWithoutLosingJobs',
+    'exactUpstreamNoticesArePresentInNativeApk',
+}
+passed=set()
+for file in Path('app/build/outputs/androidTest-results/connected').rglob('*.xml'):
+    for case in ET.parse(file).getroot().iter('testcase'):
+        if case.get('classname','').endswith('.AudioIntegrationTest') and all(
+            case.find(kind) is None for kind in ('failure','error','skipped')
+        ):
+            passed.add(case.get('name'))
+assert expected <= passed, f'Missing successful Android tests: {expected-passed}'
+print('All five required Android integration tests passed.')
+PY
