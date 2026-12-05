@@ -435,6 +435,33 @@ class AudioTagsTest {
         assertEquals(hash(source),hash(output))
     }
 
+    @Test fun m4bHasAudiobookKindAndRetainsAacAndTags() {
+        org.junit.Assume.assumeTrue(runCatching {
+            command("ffmpeg","-version"); command("ffprobe","-version"); true
+        }.getOrDefault(false))
+        val source = File(temp.newFolder(),"01.m4a")
+        command("ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=440:duration=1",
+            "-c:a","aac",source.absolutePath)
+        val tagged = File(temp.newFolder(),"01.m4a")
+        val artwork = jpeg()
+        val book = fields.copy(artwork=artwork,audiobookContainer=true,track=1,count=1)
+        assertTrue(AudioTags.write(source,tagged,book) {})
+        val output = AudioOutput.asM4b(tagged)
+        val actual = JSONObject(command("ffprobe","-v","error","-show_entries","format_tags",
+            "-of","json",output.absolutePath)).getJSONObject("format").getJSONObject("tags")
+        assertEquals(book.title,actual.getString("title"))
+        assertEquals(book.artist,actual.getString("artist"))
+        assertEquals(book.album,actual.getString("album"))
+        assertEquals("1/1",actual.getString("track"))
+        val raw = output.readBytes()
+        // Verify the exact iTunes stik/data atom: integer type 21, kind 2.
+        val expected = atom("stik",atom("data",ByteBuffer.allocate(9).putInt(21).putInt(0).put(2.toByte()).array()))
+        assertTrue(raw.toList().windowed(expected.size).any { it == expected.toList() })
+        assertArtwork(output,artwork)
+        fun hash(file:File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0","-f","hash","-hash","sha256","-")
+        assertEquals(hash(source),hash(output))
+    }
+
     /** Generate short genuine audio on CI; compare decoded samples and reader tags. */
     @Test fun realMp3AndM4aRoundTrip() {
         org.junit.Assume.assumeTrue(runCatching {

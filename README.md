@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.11.9 AIMP-compatible mdat header
+## Status: 1.0.0-alpha.12 optional M4B audiobook output
+
+Choose source chapters (default), one M4A or one M4B in the download dialog. M4B uses the existing verified lossless AAC/MP4 merge, embedded book metadata and artwork, iTunes audiobook media kind, and a .m4b filename. If lossless merge is unsupported, the existing separate-chapter fallback is explicitly reported. Room migration 7 to 8 retains prior jobs and persists the new selection across retries. Storage and exact output deletion support M4B. Internal chapter markers and actual AAC-to-MP3 transcoding are not implemented in this stage. Physical-device M4B validation pending.
 
 A device A/B test isolated the extended-size mdat header as a cause of missing text tags in AIMP, independently of the MP4 major brand. For ordinary M4A, replace eligible 16-byte mdat headers with an 8-byte free box and an 8-byte standard mdat header. Preserve payload offsets, sample tables, audio bytes and the original brand. Larger media boxes that cannot use a 32-bit size retain their extended header; fragmented M4A remains unchanged. Full merged-file acceptance pending.
 

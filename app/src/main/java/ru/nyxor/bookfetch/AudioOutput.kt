@@ -31,6 +31,17 @@ internal object AudioOutput {
         return index.toString().padStart(maxOf(2, count.toString().length), '0') + "." + extension
     }
 
+    private val chapterFile = Regex("[0-9]{2,3}\\.(mp3|m4a)")
+    fun isAudioName(name: String): Boolean = name == "01.m4b" || chapterFile.matches(name)
+
+    /** Only for a successfully merged, validated private staging file. */
+    fun asM4b(source: File): File {
+        require(source.isFile && source.name == "01.m4a")
+        val target = File(source.parentFile,"01.m4b")
+        if (target.exists() || !source.renameTo(target)) throw EpubFailure("audio_metadata")
+        return target
+    }
+
     private fun validSizes(files: List<AudioOutputFile>): Boolean {
         if (files.any { it.bytes !in 1..AudioExport.MAX_SOURCE_BYTES }) return false
         val large = files.filter { it.bytes > AudioExport.MAX_CHAPTER_BYTES }

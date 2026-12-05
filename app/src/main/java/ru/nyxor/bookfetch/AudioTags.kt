@@ -37,7 +37,8 @@ internal object AudioTags {
         .trim().take(max).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
     internal data class Fields(val title: String, val album: String, val artist: String, val narrator: String,
         val series: String, val seriesIndex: String, val date: String, val description: String,
-        val source: String, val track: Int, val count: Int, val artwork: ByteArray? = null) {
+        val source: String, val track: Int, val count: Int, val artwork: ByteArray? = null,
+        val audiobookContainer: Boolean = false) {
         val comment: String get() = listOf(
             narrator.takeIf { it.isNotBlank() }?.let { "Narrator: $it" },
             series.takeIf { it.isNotBlank() }?.let { "Series: $it" },
@@ -227,6 +228,9 @@ internal object AudioTags {
             "©gen" to "Audiobook", "©cmt" to f.comment, "desc" to f.description)
         val new = values.filterValues { it.isNotBlank() }.mapValues { (k,v) -> textAtom(k,v) }.toMutableMap()
         new["trkn"] = atom("trkn", atom("data", int(0), int(0), short(0), short(f.track), short(f.count), short(0)))
+        // iTunes media kind 2 denotes an audiobook. Keep the existing AAC/MP4
+        // container, not a new codec or an unverified brand rewrite.
+        if (f.audiobookContainer) new["stik"] = atom("stik",atom("data",int(21),int(0),byteArrayOf(2)))
         f.artwork?.let { jpeg -> new["covr"] = atom("covr", atom("data", int(13), int(0), jpeg)) }
         val updatedIlst = atom("ilst", bytes(*(ilst.filter { it.kind !in new.keys }.map { it.raw } +
             new.values).toTypedArray()))

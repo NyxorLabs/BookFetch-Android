@@ -318,6 +318,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
                 val mergeDir = File(taggedDir.parentFile,"merged")
                 try {
+                    val outputMode = AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
                     var mergeFailed = false
                     var merged = false
                     var mergeProof: AudioMerge.Proof? = null
@@ -343,6 +344,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size,
                             chaptersTotal = chapters.size, currentChapter = i+1))
                         val fields = AudioTags.fields(tagData,if (merged) tagData.optString("book_title").ifBlank { job.title } else chapters[i].title,i+1,sources.size)
+                            .copy(audiobookContainer = merged && outputMode == AudioSaveMode.M4B)
                         fun record(reason: String) {
                             val old = skipped[reason]
                             skipped[reason] = ((old?.first ?: 0) + 1) to (old?.second ?: i+1)
@@ -401,7 +403,12 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     ctx.ensureActive()
                     progress(EpubProgress("save", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                     val warning = if (skipped.isEmpty()) null else AudioTagDiagnostics.encode(sources.size,skipped)
-                    storage.saveAudioFolder(folder, path, outputs, cover, tags, merged = merged) { ctx.ensureActive() }
+                    // Rename only the verified ordinary MP4 output, within its
+                    // private staging directory. Never rename an original chapter
+                    // or label a separate-chapter fallback as an M4B.
+                    val published = if (merged && outputMode == AudioSaveMode.M4B)
+                        listOf(AudioOutput.asM4b(outputs.single())) else outputs
+                    storage.saveAudioFolder(folder, path, published, cover, tags, merged = merged) { ctx.ensureActive() }
                         .copy(warning = if (mergeFailed) "audio_merge_skipped|" + warning.orEmpty() else warning)
                 } finally { taggedDir.deleteRecursively(); mergeDir.deleteRecursively() }
             } catch (e: CancellationException) { throw e }

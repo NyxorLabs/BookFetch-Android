@@ -50,6 +50,12 @@ class QueueStatesTest {
         assertFalse(QueueStates.canResume(QueueStates.COMPLETED))
     }
 
+    @Test fun retryRetainsM4bOutputChoice() {
+        val original = job(QueueStates.FAILED).copy(bookId="AudioBook:book",mergeAudio=true,audioContainer="m4b")
+        val reset = QueueStates.reset(original)
+        assertEquals(AudioSaveMode.M4B,AudioSaveMode.fromStored(reset.mergeAudio,reset.audioContainer))
+    }
+
     @Test fun retryClearsTransferDataButKeepsIdentity() {
         val old = job(QueueStates.FAILED)
         val reset = QueueStates.reset(old)

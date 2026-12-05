@@ -236,4 +236,7 @@
     <string name="download_notification_percent_line">%1$s (%2$d%%)</string>
     <string name="audio_tags_merged_text_unreadable">Android could not confirm embedded title, album or artist; tagged file retained</string>
     <string name="audio_tags_merged_author_missing">Source did not provide the author</string>
+    <string name="audio_merge_m4b">Merge into one M4B</string>
+    <string name="audio_m4b_note">AAC audiobook container with embedded metadata and cover. Internal chapter markers are not yet supported.</string>
+    <string name="audio_m4b_saved">Audiobook saved as one M4B file.</string>
 </resources>

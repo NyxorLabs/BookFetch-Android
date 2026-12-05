@@ -240,6 +240,7 @@ private fun mergeProgressText(job: DownloadJobEntity, fraction: Float?): String 
 @Composable
 internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false) {
     val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
+    val outputMode = AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
     val mergeFailed = job.errorCode?.startsWith("audio_merge_skipped|") == true
     val tagWarning = if (mergeFailed) job.errorCode?.substringAfter('|') else job.errorCode
     val status = stringResource(when(job.state) {
@@ -264,7 +265,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         QueueStates.PAUSING -> R.string.queue_pausing
         QueueStates.PAUSED -> R.string.queue_paused
         QueueStates.COMPLETED -> if (job.bookId.startsWith("AudioBook:")) {
-            if (job.mergeAudio && !mergeFailed) R.string.audio_merged_saved else R.string.audio_saved
+            if (job.mergeAudio && !mergeFailed) {
+                if (outputMode == AudioSaveMode.M4B) R.string.audio_m4b_saved else R.string.audio_merged_saved
+            } else R.string.audio_saved
         } else R.string.epub_saved
         QueueStates.FAILED -> R.string.queue_failed
         QueueStates.CANCELED -> R.string.epub_canceled
@@ -276,7 +279,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (job.bookId.startsWith("AudioBook:")) {
         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
-        if (job.mergeAudio) Text(stringResource(R.string.audio_merge_option), style = MaterialTheme.typography.bodySmall)
+        if (job.mergeAudio) Text(stringResource(audioSaveModeLabel(outputMode)), style = MaterialTheme.typography.bodySmall)
     }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }

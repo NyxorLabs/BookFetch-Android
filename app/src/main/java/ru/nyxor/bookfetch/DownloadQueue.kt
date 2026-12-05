@@ -126,8 +126,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null): Boolean {
         require(exportAuthorized)
+        require(audioContainer == null || (audioContainer == "m4b" && mergeAudio && book.kind == "AudioBook"))
         require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook") && book.id.startsWith(book.kind + ":"))
         initialized.await()
         val inserted = mutex.withLock {
@@ -137,7 +138,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
                 coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") quality.stored else null,
-                mergeAudio = book.kind == "AudioBook" && mergeAudio))
+                mergeAudio = book.kind == "AudioBook" && mergeAudio,
+                audioContainer = audioContainer))
             true
         }
         return inserted

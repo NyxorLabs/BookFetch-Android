@@ -299,9 +299,9 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
                 files.size !in 1..AudioExport.MAX_CHAPTERS ||
-                (merged && (files.size != 1 || files.single().name != "01.m4a")) ||
-                files.any { !it.isFile || it.extension !in setOf("mp3","m4a") ||
-                    !it.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")) ||
+                (merged && (files.size != 1 || files.single().name !in setOf("01.m4a","01.m4b"))) ||
+                files.any { !it.isFile || !AudioOutput.isAudioName(it.name) ||
+                    (!merged && it.extension == "m4b") ||
                     it.length() !in 1..(if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES) } ||
                 files.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("folder")
             if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioCover.MAX_BYTES))
@@ -374,7 +374,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 val file = File(uri.path ?: throw EpubFailure("delete_file"))
                 val canonical = file.canonicalFile
                 if (canonical != file.absoluteFile || !canonical.path.startsWith(root.path + File.separator) ||
-                    !(file.name in setOf("cover.jpg","metadata.json") || file.name.matches(Regex("[0-9]{2,3}\\.(mp3|m4a)")))) throw EpubFailure("delete_file")
+                    !(file.name in setOf("cover.jpg","metadata.json") || AudioOutput.isAudioName(file.name))) throw EpubFailure("delete_file")
                 if (file.exists() && (!file.isFile || file.length() != entry.bytes || !file.delete()))
                     throw EpubFailure("delete_file")
             }

@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.0-alpha.11.9 (development; AIMP mdat compatibility)
+## 1.0.0-alpha.12 (development; lossless M4B output)
+- Add source chapters, merged M4A and merged M4B selection. Persist M4B choice with Room migration 7 to 8, preserving existing records and retry behavior.
+- Use existing validated AAC/MP4 merge and tag writer, add iTunes audiobook media kind and rename the private verified output to 01.m4b before publication. Keep the AIMP-compatible mdat normalization, all sidecars and explicit separate-chapter fallback. Support exact M4B deletion, storage validation and audio/mp4 MIME.
+- Add regression tests for selection, retry, filename allowlist, staging rename, tags, artwork and decoded audio integrity. No internal chapter markers, MP3 transcoding or signing changes. M4B device acceptance pending.
+
+## 1.0.0-alpha.11.9 (CI passed; user confirmed AIMP fix)
 - Normalize ordinary M4A extended-size mdat headers whenever their reduced size fits unsigned 32 bits. Use an eight-byte free box followed by the regular mdat header, preserving the original extent and every sample offset. Keep larger and fragmented media boxes unchanged. Device A/B tests showed standard headers readable and extended headers unreadable by AIMP with either major brand.
 - Add synthetic header/offset/idempotence tests and real AAC/FFprobe tests for the normalized header, readable text and artwork, and decoded audio integrity. No changes to merging, quality or signing. Full-size device acceptance pending.
 

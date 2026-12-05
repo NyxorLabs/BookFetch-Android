@@ -35,7 +35,8 @@ data class DownloadJobEntity(
     val chapterTotalBytes: Long? = null,
     val currentChapter: Int? = null,
     val audioQuality: String? = null,
-    @ColumnInfo(defaultValue = "0") val mergeAudio: Boolean = false
+    @ColumnInfo(defaultValue = "0") val mergeAudio: Boolean = false,
+    val audioContainer: String? = null
 )
 
 @Dao
@@ -61,12 +62,17 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 7, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 8, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN audioContainer TEXT")
+            }
+        }
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN mergeAudio INTEGER NOT NULL DEFAULT 0")
