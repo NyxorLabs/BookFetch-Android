@@ -49,6 +49,30 @@ class DownloadPresentationTest {
         assertEquals(1000L,Mp3Progress(1,null,123).unitsDone)
     }
 
+    @Test fun etaUpdatesAtIntervalsSmoothsAndSurvivesChapterTransitions() {
+        val job=DownloadJobEntity("id","yandex","AudioBook:book","Title",createdAt=1,
+            state=QueueStates.RUNNING,stage="audio_transcode",chaptersDone=13,chaptersTotal=13,
+            currentChapter=1,chapterBytes=100,chapterTotalBytes=13000,
+            transcodeChapterPermille=100,transcodeStartedAtMs=1000,transcodeReusedChapters=0)
+        val estimator=TranscodeEtaEstimator()
+        assertNull(estimator.update(job,2000))
+        val first=requireNotNull(estimator.update(job,6000))
+        assertTrue(first>0)
+        assertEquals(first,estimator.update(job.copy(chapterBytes=400),7000))
+        val faster=requireNotNull(estimator.update(job.copy(chapterBytes=900),11000))
+        assertTrue(faster<=first)
+        assertTrue(first-faster<=120_000)
+        val boundary=job.copy(currentChapter=2,chapterBytes=1000,transcodeChapterPermille=null)
+        assertEquals(faster,estimator.update(boundary,16000))
+        assertNull(estimator.update(boundary,36000))
+        val resumed=job.copy(currentChapter=6,chapterBytes=5000,transcodeReusedChapters=5)
+        val fresh=TranscodeEtaEstimator()
+        assertNull(fresh.update(resumed,6000))
+        assertTrue(requireNotNull(fresh.update(resumed.copy(chapterBytes=5100),11000))>0)
+        assertEquals(0L,fresh.update(resumed.copy(chapterBytes=13000),12000))
+        assertNull(TranscodeEtaEstimator().update(job.copy(transcodeReusedChapters=null),6000))
+    }
+
     @Test fun packetTimelineUsesActualPacketsAndRejectsBrokenTimestamps() {
         val timeline=Mp3PacketTimeline()
         for (i in 0..399) assertTrue(timeline.add(200_000L+i*25_000L))

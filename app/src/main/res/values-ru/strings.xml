@@ -252,6 +252,7 @@
     <string name="audio_transcode_audio_time">Обработано аудио в главе: %1$s</string>
     <string name="audio_transcode_overall">Общий прогресс (по главам): %1$d%%</string>
     <string name="audio_transcode_elapsed">Прошло: %1$s</string>
+    <string name="audio_transcode_eta_calculating">Примерно осталось: рассчитывается…</string>
     <string name="audio_transcode_eta">Примерно осталось: %1$s</string>
     <string name="audio_transcode_downloaded">Скачано: %1$d из %2$d глав</string>
     <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>

@@ -37,7 +37,9 @@ internal object DownloadPresentation {
         val count = job.chaptersTotal?.takeIf { it > 0 } ?: return null
         val reused = (job.transcodeReusedChapters ?: 0).coerceIn(0,count).toFloat()/count
         val newlyProcessed = fraction-reused
-        if (transcodeChapterFraction(job) == null || elapsedMs < 10_000 || newlyProcessed < 0.02f) return null
+        // A few permille units of a chapter suffice for an initial rough
+        // estimate; do not require a fixed percentage of the entire book.
+        if (transcodeChapterFraction(job) == null || elapsedMs < 5_000 || newlyProcessed*count*1000 < 5) return null
         return (elapsedMs.toDouble() * (1-fraction) / newlyProcessed).toLong().coerceAtLeast(0)
     }
 
@@ -56,5 +58,56 @@ internal object DownloadPresentation {
             if (size != null) (job.chapterBytes ?: 0L).coerceIn(0L,size).toDouble() / size else 0.0
         }
         return ((done + part) / total).toFloat().coerceIn(0f,1f)
+    }
+}
+
+/** UI-independent ETA smoothing. Input is actual processing progress, not the
+ * wall-clock animation. Recreate for each conversion attempt/cache baseline. */
+internal class TranscodeEtaEstimator {
+    private var lastProgress: Long? = null
+    private var lastProgressAt = 0L
+    private var lastEstimateAt: Long? = null
+    private var estimateMs: Double? = null
+    private var displayedMs: Long? = null
+
+    fun update(job: DownloadJobEntity, nowMs: Long): Long? {
+        val elapsed = DownloadPresentation.transcodeElapsedMs(job,nowMs) ?: return null
+        val total = job.chapterTotalBytes?.takeIf { it > 0 } ?: return null
+        val done = (job.chapterBytes ?: 0L).coerceIn(0,total)
+        // The initial checkpoint scan does not yet know the restored baseline.
+        if (job.transcodeReusedChapters == null) return null
+        if (done == total) return 0L
+        if (lastProgress == null || done != lastProgress) {
+            lastProgress = done
+            lastProgressAt = nowMs
+        }
+        // Never keep counting down a stale prediction while no work advances.
+        if (nowMs-lastProgressAt >= 20_000L) {
+            displayedMs = null
+            estimateMs = null
+            lastEstimateAt = null
+            return null
+        }
+        val previousAt = lastEstimateAt
+        if (previousAt != null && nowMs-previousAt < 5_000L) return displayedMs
+        val raw = DownloadPresentation.transcodeEtaMs(job,elapsed) ?: return displayedMs
+        val previous = estimateMs
+        val next = if (previous == null || previousAt == null) raw.toDouble() else {
+            // Advance the previous estimate by elapsed time, then gently
+            // correct it toward the cumulative measured processing rate.
+            val predicted = (previous-(nowMs-previousAt)).coerceAtLeast(1_000.0)
+            val bound = maxOf(5_000.0,predicted*0.10)
+            predicted + ((raw-predicted)*0.20).coerceIn(-bound,bound)
+        }
+        estimateMs = next.coerceAtLeast(1_000.0)
+        lastEstimateAt = nowMs
+        val ms = requireNotNull(estimateMs)
+        val quantum = when {
+            ms < 120_000 -> 10_000L
+            ms < 600_000 -> 30_000L
+            else -> 60_000L
+        }
+        displayedMs = (kotlin.math.ceil(ms/quantum).toLong()*quantum).coerceAtLeast(quantum)
+        return displayedMs
     }
 }

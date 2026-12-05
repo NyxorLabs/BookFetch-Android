@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-alpha.12.16.1
+- Stabilize approximate MP3 remaining time with a persistent calculating row, earlier initial estimate, five-second recalculation interval, damped corrections, rounded output and stale-progress handling. Exclude restored chapters from speed calculations. Add deterministic estimator tests; no conversion, database, background scheduling or signing changes.
+
 ## 1.0.0-alpha.12.16 (AUDIO-002)
 - Keep finalized, media-validated MP3 checkpoints separately from transient tagged/merged output. Bind them to original bytes and immutable settings; verify SHA-256 and size on resume, reuse valid chapters, and discard incomplete/corrupt checkpoints. Maintain aggregate limits and existing job cleanup semantics.
 - Enable pause during separate-chapter MP3 conversion; show restored chapters and adjust ETA. Continuous single-file conversion reuses only a finalized complete output. Add a nullable Room migration and checkpoint recovery tests. Background scheduling, signature and existing tests unchanged.

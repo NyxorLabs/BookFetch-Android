@@ -252,6 +252,7 @@
     <string name="audio_transcode_audio_time">Audio processed in this chapter: %1$s</string>
     <string name="audio_transcode_overall">Overall (chapter-weighted): %1$d%%</string>
     <string name="audio_transcode_elapsed">Elapsed: %1$s</string>
+    <string name="audio_transcode_eta_calculating">Estimated remaining: calculating…</string>
     <string name="audio_transcode_eta">Estimated remaining: %1$s</string>
     <string name="audio_transcode_downloaded">Downloaded: %1$d / %2$d chapters</string>
     <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>

@@ -245,12 +245,19 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
     val count = job.chaptersTotal
     val part = DownloadPresentation.transcodeChapterFraction(job)
     val overall = DownloadPresentation.mergeFraction(job)
-    val now by produceState(android.os.SystemClock.elapsedRealtime(),job.id,job.transcodeStartedAtMs) {
+    val latestJob by rememberUpdatedState(job)
+    val timing by produceState(
+        android.os.SystemClock.elapsedRealtime() to (null as Long?),
+        job.id,job.transcodeStartedAtMs,job.transcodeReusedChapters
+    ) {
+        val estimator = TranscodeEtaEstimator()
         while (true) {
-            value = android.os.SystemClock.elapsedRealtime()
+            val now = android.os.SystemClock.elapsedRealtime()
+            value = now to estimator.update(latestJob,now)
             delay(1000)
         }
     }
+    val (now,eta) = timing
     val reused = job.transcodeReusedChapters
     if (reused != null && reused > 0 && count != null) {
         Text(stringResource(R.string.audio_transcode_reused,reused,count),style = MaterialTheme.typography.bodyMedium)
@@ -276,10 +283,9 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
     }
     DownloadPresentation.transcodeElapsedMs(job,now)?.let { elapsed ->
         Text(stringResource(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(elapsed)), style = MaterialTheme.typography.bodySmall)
-        DownloadPresentation.transcodeEtaMs(job,elapsed)?.let { eta ->
-            Text(stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta)), style = MaterialTheme.typography.bodySmall)
-        }
     }
+    Text(if (eta != null && eta > 0) stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta))
+        else stringResource(R.string.audio_transcode_eta_calculating),style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

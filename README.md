@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.16 resumable MP3 processing
+## Status: 1.0.0-alpha.12.16.1 smoother MP3 ETA
+
+Always show the ETA row, including a calculating state while the cache baseline or initial speed is unknown. Use cumulative newly processed work (excluding restored chapters), refresh predictions at five-second intervals, damp corrections and round display values to 10/30/60-second steps. Retain the last estimate across brief chapter boundaries; clear stale estimates after 20 seconds without measurable progress instead of counting down to a false zero. Initial estimates may appear after five seconds with sufficient new progress. ETA remains chapter-weighted and excludes subsequent metadata and save work. Unit tests cover initial estimate, smoothing, throttling, chapter boundaries, stall and resumed cache. No changes to conversion, cache, database, signing or background scheduling.
+
+### Previous milestone: 1.0.0-alpha.12.16 resumable MP3 processing
 
 AUDIO-002: verified, finalized MP3 outputs are kept in a dedicated per-job private cache, keyed to actual source bytes, fresh source identities, account, job, ordering and encoder settings. Resume reuses valid checkpoints even with holes, rejects corrupt or incomplete files, and restarts only unfinished independent chapters. The combined MP3 mode reuses a complete verified book after tagging/save interruption; an interrupted continuous encode must restart because encoder state is not persisted. Pause is enabled during separate-chapter MP3 conversion. Progress includes restored chapter count and ETA excludes restored work. Explicit cancel, retry from the beginning, removal and successful completion clear checkpoints with the original cache. Android can evict cache files; access is rechecked on resume, which still requires explicit user action after process death. No new automatic boot scheduling or signing changes. Room 10-to-11 migration preserves jobs. Unit and Android fixture tests cover checkpoint integrity and reopening; physical interruption acceptance pending.
 
