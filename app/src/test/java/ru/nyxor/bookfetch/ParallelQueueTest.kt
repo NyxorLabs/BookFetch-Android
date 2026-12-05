@@ -63,6 +63,67 @@ class ParallelQueueTest {
         }
     }
 
+    @Test fun pausingAndResumingMp3ConversionRetainsCheckpointAndJobSettings() = runBlocking {
+        withTimeout(15000) {
+            val root = java.nio.file.Files.createTempDirectory("queue-mp3-resume").toFile()
+            try {
+                val dao = FakeDao()
+                val cache = AudioChapterCache(root)
+                val id = java.util.UUID.randomUUID().toString()
+                val owner = cache.prepare(id,"fixture","fixture-token",2)
+                val inputKey = "a".repeat(64)
+                val input = cache.temporary(id).apply { writeBytes(byteArrayOf(1,2,3)) }
+                val source = cache.commit(id,"01.m4a",inputKey,input) {}
+                val key = cache.transcodeIdentity(id,owner,AudioSaveMode.MP3_CHAPTERS,
+                    Mp3Encoding.VBR4,2,0,listOf(source),listOf(inputKey)) {}
+                val initial = DownloadJobEntity(id,"yandex","AudioBook:fixture","Fixture",createdAt=1,
+                    state=QueueStates.QUEUED,exportAuthorized=true,audioQuality="min",
+                    audioContainer="mp3",audioEncoding="vbr4")
+                dao.upsert(initial)
+                val entered = CompletableDeferred<Unit>()
+                var attempts = 0
+                var restored = false
+                val queue = DownloadQueue(dao,mapOf("yandex" to DownloadHandler { job, progress ->
+                    assertEquals("min",job.audioQuality)
+                    assertEquals("mp3",job.audioContainer)
+                    assertEquals("vbr4",job.audioEncoding)
+                    attempts++
+                    if (attempts == 1) {
+                        val temp=cache.transcodeTemporary(id,"01.mp3").apply { writeBytes(byteArrayOf(4,5,6)) }
+                        cache.commitTranscoded(id,"01.mp3",key,temp,100) {}
+                        progress(EpubProgress("audio_transcode",3,chaptersDone=2,chaptersTotal=2,
+                            currentChapter=2,chapterBytes=1200,chapterTotalBytes=2000,
+                            transcodeChapterPermille=200,transcodeReusedChapters=0))
+                        entered.complete(Unit)
+                        awaitCancellation()
+                    } else {
+                        restored=cache.loadTranscoded(id,"01.mp3",key,100) {} != null
+                        progress(EpubProgress("audio_transcode",3,chaptersDone=2,chaptersTotal=2,
+                            currentChapter=2,chapterBytes=1000,chapterTotalBytes=2000,
+                            transcodeReusedChapters=1))
+                        SavedEpub("content://fixture/output",6)
+                    }
+                }),deleteOutput={ _,_ -> },clearPartial={ cache.clear(it) },
+                    readPartial={ 0L to null },readAudioCache={ cache.snapshot(it) })
+                val first = launch { queue.runUntilIdle() }
+                entered.await()
+                assertTrue(QueueStates.canPause(requireNotNull(dao.find(id))))
+                queue.pause(id)
+                first.join()
+                assertEquals(QueueStates.PAUSED,dao.find(id)?.state)
+                assertNotNull(cache.loadTranscoded(id,"01.mp3",key,100) {})
+                queue.resume(id)
+                queue.runUntilIdle()
+                assertEquals(2,attempts)
+                assertTrue(restored)
+                assertEquals(QueueStates.COMPLETED,dao.find(id)?.state)
+                assertEquals("min",dao.find(id)?.audioQuality)
+                assertEquals("vbr4",dao.find(id)?.audioEncoding)
+                assertFalse(root.resolve(id).exists())
+            } finally { root.deleteRecursively() }
+        }
+    }
+
     @Test fun deletingOneJobDoesNotBlockOtherJobControls() = runBlocking {
         withTimeout(10000) {
             val dao = FakeDao()

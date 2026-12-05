@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.18 independent source quality and processing profiles
+## Status: 1.0.0-alpha.12.19 acceptance candidate
+
+Feature freeze for the alpha.12 processing milestone. Add a queue-level pause/resume/checkpoint cleanup regression test using synthetic cache bytes and a fake transfer handler; existing Android instrumentation separately verifies real MP3 encoding and cache reopening. See the [physical-device acceptance checklist](docs/ACCEPTANCE-ALPHA12.md). No runtime feature, signing, migration or provider changes in this candidate. Physical-device acceptance and release readiness remain pending; successful CI is necessary but not sufficient.
+
+### Previous milestone: 1.0.0-alpha.12.18 independent source quality and processing profiles
 
 PROFILE-002: choose maximum or minimum source quality independently in the audiobook download confirmation, defaulting to maximum for each new request. The chosen processing profile exposes only its name, while output mode and MP3 encoder settings remain in profile settings. Profiles no longer contain source quality. Legacy profile JSON is read without losing IDs, names, modes, encoder settings or default profile selection; its obsolete quality field is ignored and omitted when profiles are next saved. Existing queued and completed jobs retain their immutable source quality and processing settings. EPUB behavior, database schema, background execution, signing and automatic test APK publication are unchanged. Add regression coverage for legacy profile decoding and job snapshot retention. Physical-device acceptance pending.
 

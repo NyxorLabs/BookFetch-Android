@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-alpha.12.19 (acceptance candidate)
+- Freeze alpha.12 features for device acceptance. Add queue-level pause/resume regression exercising checkpoint retention, immutable job settings and cleanup on completion. Document device acceptance criteria, known limitations and release gates. No runtime changes.
+
 ## 1.0.0-alpha.12.18 (PROFILE-002)
 - Select maximum/minimum source quality independently in the audiobook confirmation; default to maximum for each new job. Show only the selected profile name in confirmation. Remove source quality from processing profiles and profile settings.
 - Read legacy profiles without losing names, IDs, default selection, output mode or encoder parameters; ignore and omit obsolete quality on the next profile save. Existing job quality and processing snapshots remain unchanged. Add migration-compatibility tests; no Room schema, converter, scheduling or signing changes.
