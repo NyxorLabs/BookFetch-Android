@@ -2,7 +2,9 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.12.6 bounded Android emulator startup
+## Status: 1.0.0-alpha.12.7 KVM group membership fix
+
+Alpha.12.6 passed native builds, unit tests, APK checks and KVM_CREATE_VM, but the SDK's own ProbeKVM rejected the runner because the kvm group had no members. Add the unprivileged runner to kvm and re-execute the integration script with refreshed group credentials via sg. Verify both active credentials and explicit membership; retain actual KVM VM creation, SDK acceleration check, bounded emulator startup and mandatory instrumentation. No application behavior or signing changes.
 
 Alpha.12.5 passed compilation and APK checks, but the live job displayed repeated ADB device-not-found messages before any instrumentation. Replace opaque emulator-runner polling with direct accelerated SDK emulator launch. Diagnose CPU virtualization, try loading the applicable KVM kernel module if no device is present, grant only the hosted runner user device access if needed, and require a successful real KVM_CREATE_VM call. No unverified software-emulation fallback. Preserve emulator stdout/stderr, fail immediately if the process exits, bound boot to eight minutes, and archive startup diagnostics. The same Android tests remain mandatory. If hosted virtualization is unavailable, the integration gate fails explicitly rather than reporting a false pass. Native APK publication remains disabled.
 

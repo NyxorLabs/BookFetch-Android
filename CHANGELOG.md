@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.0.0-alpha.12.6 (internal development; bounded emulator startup)
+## 1.0.0-alpha.12.7 (internal development; SDK KVM group permissions)
+- Add the runner to the kvm group and refresh active credentials via sg, with a guarded one-time re-execution. Check both group database and active membership. Preserve restricted device access and both KVM and SDK preflight checks.
+- Alpha.12.6 proved KVM_CREATE_VM succeeded, but Android Emulator ProbeKVM rejected missing group membership. No tests skipped, runtime or signing changes.
+
+## 1.0.0-alpha.12.6 (APK and KVM_CREATE_VM passed; SDK group-membership check failed)
 - Replace emulator-runner's repeated ADB polling with direct SDK emulator launch and KVM_CREATE_VM preflight, bounded SDK install and boot, process-exit detection, diagnostic artifacts and cleanup. Keep hardware acceleration mandatory; no unsupported software fallback. Cancel superseded runs of this workflow on the same ref.
 - Keep all Android instrumentation tests and native APK distribution gate. No application behavior or signing changes.
 

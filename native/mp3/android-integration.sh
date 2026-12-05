@@ -2,6 +2,23 @@
 set -euo pipefail
 
 : "${ANDROID_HOME:?Android SDK required}" "${RUNNER_TEMP:?Runner temp required}"
+# The SDK's ProbeKVM checks group membership in addition to kernel access.
+# Changing /etc/group alone does not update the current process credentials.
+# Re-execute once as the same unprivileged user with a fresh kvm group.
+if ! getent group kvm >/dev/null; then
+    sudo groupadd --system kvm
+fi
+if ! id -nG | tr ' ' '\n' | grep -Fxq kvm || ! getent group kvm | cut -d: -f4 | tr ',' '\n' | grep -Fxq "$(id -un)"; then
+    if [[ "${BOOKFETCH_KVM_GROUP_REFRESHED:-0}" == 1 ]]; then
+        echo "::error::Failed to refresh KVM group membership."
+        exit 1
+    fi
+    sudo gpasswd -a "$(id -un)" kvm
+    export BOOKFETCH_KVM_GROUP_REFRESHED=1
+    exec sg kvm -c 'exec bash native/mp3/android-integration.sh'
+fi
+echo "KVM group membership confirmed: $(id -nG)"
+getent group kvm
 OUT="$RUNNER_TEMP/bookfetch-emulator"
 mkdir -p "$OUT"
 exec > >(tee -a "$OUT/startup.log") 2>&1
@@ -57,9 +74,9 @@ if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
         sudo setfacl -m "u:$(id -un):rw" /dev/kvm || true
     fi
     if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-        # Ephemeral GitHub-hosted runner: owner-only access, not world writable.
-        sudo chown "$(id -u):$(id -g)" /dev/kvm
-        sudo chmod u+rw /dev/kvm
+        # Ephemeral GitHub-hosted runner: restrict access to root and kvm.
+        sudo chgrp kvm /dev/kvm
+        sudo chmod 0660 /dev/kvm
     fi
 fi
 ls -l /dev/kvm
@@ -77,6 +94,7 @@ PY
 
 timeout 480 sdkmanager --install 'emulator' "$IMAGE"
 "$EMULATOR" -version
+echo "Checking SDK acceleration as $(id -un), groups: $(id -nG)"
 "$EMULATOR" -accel-check
 printf 'no\n' | avdmanager create avd --force --name "$AVD" --package "$IMAGE"
 timeout 20 "$ADB" start-server
