@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -98,6 +99,25 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openD
         }
     }
     val page = Page.valueOf(selected)
+    // Keep search results and operations outside the disposable tab content.
+    val searchState=remember { YandexSearchState() }
+    val searchScope=rememberCoroutineScope()
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var catalogOpened by rememberSaveable { mutableStateOf(false) }
+    val searchScroll=rememberScrollState()
+    val catalogsScroll=rememberScrollState()
+    val accountScroll=rememberScrollState()
+    val downloadsScroll=rememberScrollState()
+    val libraryScroll=rememberScrollState()
+    val settingsScroll=rememberScrollState()
+    val scroll=when(page) {
+        Page.SEARCH -> searchScroll
+        Page.CATALOGS -> if(catalogOpened) accountScroll else catalogsScroll
+        Page.DOWNLOADS -> downloadsScroll
+        Page.LIBRARY -> libraryScroll
+        Page.SETTINGS -> settingsScroll
+    }
+    val routeState=rememberSaveableStateHolder()
     val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
     val queue = remember(app) { app.downloadQueue }
     Scaffold(
@@ -112,19 +132,19 @@ private fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openD
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
-            if (page == Page.SEARCH) {
-                YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue, settings) { selected = Page.DOWNLOADS.name }
+        routeState.SaveableStateProvider(page.name) {
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
+                when(page) {
+                    Page.SEARCH -> YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue, settings,
+                        searchState,searchScope,searchScroll,searchQuery,{searchQuery=it}) { selected=Page.DOWNLOADS.name }
+                    Page.SETTINGS -> SettingsScreen(app.settings,app.downloadStorage,settings)
+                    Page.CATALOGS -> CatalogsScreen(app,catalogCount,catalogOpened,{catalogOpened=it},onYandexLogin)
+                    Page.DOWNLOADS -> DownloadsScreen(queue,app.coverLoader)
+                    Page.LIBRARY -> Text(stringResource(page.message))
+                }
             }
-            if (page == Page.SETTINGS) {
-                SettingsScreen(app.settings, app.downloadStorage, settings)
-            } else if (page == Page.CATALOGS) {
-                CatalogsScreen(app, catalogCount, onYandexLogin)
-            } else if (page == Page.DOWNLOADS) {
-                DownloadsScreen(queue, app.coverLoader)
-            } else if (page != Page.SEARCH) Text(stringResource(page.message))
         }
     }
 }

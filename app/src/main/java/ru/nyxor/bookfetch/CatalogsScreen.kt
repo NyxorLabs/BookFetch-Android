@@ -7,7 +7,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,13 +19,13 @@ import ru.nyxor.bookfetch.provider.BookProvider
 import ru.nyxor.bookfetch.provider.CatalogFailure
 
 @Composable
-fun CatalogsScreen(app: BookFetchApplication, catalogCount: Int, onYandexLogin: () -> Unit) {
-    var opened by rememberSaveable { mutableStateOf(false) }
+fun CatalogsScreen(app: BookFetchApplication, catalogCount: Int, opened: Boolean,
+    onOpenedChange: (Boolean)->Unit, onYandexLogin: () -> Unit) {
     val state by app.yandexId.state.collectAsStateWithLifecycle()
-    BackHandler(enabled = opened) { opened = false }
+    BackHandler(enabled = opened) { onOpenedChange(false) }
 
     if (opened) {
-        OutlinedButton(onClick = { opened = false }) {
+        OutlinedButton(onClick = { onOpenedChange(false) }) {
             Text(stringResource(R.string.catalog_back))
         }
         Text(stringResource(R.string.yandex_search_title), style = MaterialTheme.typography.headlineSmall)
@@ -35,7 +34,7 @@ fun CatalogsScreen(app: BookFetchApplication, catalogCount: Int, onYandexLogin: 
         CatalogDiagnostics(requireNotNull(app.providers.get("yandex")))
     } else {
         Text(stringResource(R.string.catalog_builtin), style = MaterialTheme.typography.titleMedium)
-        OutlinedCard(onClick = { opened = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedCard(onClick = { onOpenedChange(true) }, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(color = Color(0xFFFC3F1D), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(44.dp)) {

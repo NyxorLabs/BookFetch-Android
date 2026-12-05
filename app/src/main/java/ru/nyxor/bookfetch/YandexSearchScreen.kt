@@ -9,7 +9,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -23,22 +31,23 @@ import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
 @Composable
-fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings, onOpenDownloads: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var query by rememberSaveable { mutableStateOf("") }
-    var activeQuery by remember { mutableStateOf("") }
-    var books by remember { mutableStateOf(emptyList<BookReference>()) }
-    var cursor by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var attempted by remember { mutableStateOf(false) }
-    var job by remember { mutableStateOf<Job?>(null) }
+internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
+    searchState: YandexSearchState, searchScope: CoroutineScope, scroll: ScrollState,
+    query: String, onQueryChange: (String)->Unit, onOpenDownloads: () -> Unit) {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val focus=LocalFocusManager.current
+    val results=searchState.results
+    val books=results.books
+    val cursor=results.cursor
+    val busy=results.status==SearchStatus.LOADING
+    val changed=results.activeQuery.isNotBlank() && results.activeQuery!=query.trim()
+    val error=results.error
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
-    var enqueueBusy by remember { mutableStateOf<String?>(null) }
+    var enqueueBusy by searchState.enqueueBusy
     var serialBook by remember { mutableStateOf<BookReference?>(null) }
     var serialContents by remember { mutableStateOf<SerialContents?>(null) }
     var serialError by remember { mutableStateOf<String?>(null) }
@@ -51,19 +60,20 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     var seriesBusy by remember { mutableStateOf(false) }
     var seriesJob by remember { mutableStateOf<Job?>(null) }
     var seriesSelected by remember { mutableStateOf(setOf<String>()) }
-    var batchBusy by remember { mutableStateOf(false) }
+    var batchBusy by searchState.batchBusy
     var batchResult by remember { mutableStateOf<Pair<Int,Int>?>(null) }
-    val seriesResults = remember { mutableStateMapOf<String,Pair<Int,Int>>() }
-    val enqueueMessages = remember { mutableStateMapOf<String, Int>() }
+    val seriesResults=searchState.seriesResults
+    val enqueueMessages=searchState.enqueueMessages
+    var sourceOpenError by remember { mutableStateOf(false) }
     val jobs by queue.jobs.collectAsStateWithLifecycle(initialValue = emptyList())
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
     fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality) {
-        if (enqueueBusy != null) return
+        if (enqueueBusy != null || batchBusy) return
         enqueueBusy = book.id
         enqueueMessages.remove(book.id)
-        scope.launch {
+        searchScope.launch {
             try {
                 val added = queue.enqueue(book, exportAuthorized = true, quality = quality, mergeAudio = selected.mode.merge,
                     audioContainer = selected.mode.container,
@@ -128,7 +138,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
         batchResult=null
         var added=0
         val failedIds=mutableSetOf<String>()
-        scope.launch {
+        searchScope.launch {
             try {
                 for (book in items) {
                     try {
@@ -155,24 +165,25 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
     }
 
     fun search(more: Boolean) {
-        if (busy) return
-        val term = if (more) activeQuery else query.trim()
-        if (term.isBlank()) return
-        val next = if (more) cursor ?: return else null
-        if (!more) { books = emptyList(); cursor = null; activeQuery = term }
-        busy = true; error = null; attempted = true
-        job = scope.launch {
+        val current=searchState.results
+        val started=current.begin(query,more) ?: return
+        val next=if(more) current.cursor else null
+        searchState.results=started
+        focus.clearFocus()
+        sourceOpenError=false
+        searchState.job=searchScope.launch(start=CoroutineStart.UNDISPATCHED) {
             try {
-                val page = provider.search(term, next)
-                books = (if (more) books + page.books else page.books).distinctBy { it.id }.take(500)
-                cursor = page.nextCursor?.takeIf { it != next && books.size < 500 }
+                if(!more) scroll.scrollTo(0)
+                val page=provider.search(started.activeQuery,next)
                 try { queue.rememberCovers(page.books) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { /* search results remain usable */ }
-            } catch (e: CancellationException) { throw e }
-            catch (e: CatalogFailure) { error = e.code }
-            catch (_: Exception) { error = "invalid" }
-            finally { busy = false }
+                catch(e: CancellationException) { throw e }
+                catch(_: Exception) { /* optional cover backfill */ }
+                searchState.results=started.complete(page)
+            } catch(e: CancellationException) {
+                searchState.results=started.cancel()
+                throw e
+            } catch(e: CatalogFailure) { searchState.results=started.fail(e.code) }
+            catch(_: Exception) { searchState.results=started.fail("invalid") }
         }
     }
 
@@ -317,16 +328,35 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
     }
-    OutlinedTextField(value = query, onValueChange = { query = it.take(200) },
-        label = { Text(stringResource(R.string.search_hint)) }, modifier = Modifier.fillMaxWidth(),
-        singleLine = true, enabled = !busy)
+    OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
+        label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth(),
+        singleLine=true,enabled=!busy,
+        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+        keyboardActions=KeyboardActions(onSearch={search(false)}),
+        trailingIcon={
+            if(query.isNotEmpty() || results.activeQuery.isNotEmpty()) IconButton(enabled=!busy,onClick={
+                if(searchState.results.status!=SearchStatus.LOADING) {
+                    onQueryChange("")
+                    searchState.results=SearchResults()
+                    sourceOpenError=false
+                    focus.clearFocus()
+                    searchScope.launch { scroll.scrollTo(0) }
+                }
+            }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
+        })
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { search(false) }, enabled = !busy && query.isNotBlank()) {
             Text(stringResource(R.string.search))
         }
-        if (busy) OutlinedButton(onClick = { job?.cancel() }) { Text(stringResource(R.string.yandex_cancel)) }
+        if (busy) OutlinedButton(onClick = { searchState.job?.cancel() }) { Text(stringResource(R.string.yandex_cancel)) }
+    }
+    if(results.activeQuery.isNotBlank()) {
+        Text(stringResource(R.string.search_results_for,results.activeQuery),style=MaterialTheme.typography.titleSmall)
+        if(changed) Text(stringResource(R.string.search_query_changed),style=MaterialTheme.typography.bodySmall)
     }
     if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    if(results.status==SearchStatus.CANCELLED) Text(stringResource(R.string.search_cancelled),style=MaterialTheme.typography.bodySmall)
+    if(sourceOpenError) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
     error?.let {
         Text(stringResource(when(it) {
             "network" -> R.string.search_network
@@ -334,7 +364,10 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
             else -> R.string.search_failed
         }), color = MaterialTheme.colorScheme.error)
     }
-    if (attempted && !busy && error == null && books.isEmpty()) Text(stringResource(R.string.search_no_results))
+    if (results.isEmptySuccess) {
+        Text(stringResource(R.string.search_no_results))
+        Text(stringResource(R.string.search_empty_hint),style=MaterialTheme.typography.bodySmall)
+    }
     books.forEach { book ->
         key(book.id) {
             Card(Modifier.fillMaxWidth()) {
@@ -380,7 +413,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)
                             } else {
-                                Button(enabled = enqueueBusy == null, onClick = {
+                                Button(enabled = enqueueBusy == null && !batchBusy, onClick = {
                                     selectedQuality = AudioQuality.MAX
                                     selectedProfile = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
                                     pending = book
@@ -399,7 +432,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
                         book.sourceUrl?.let { url ->
                             TextButton(onClick = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                                catch (_: Exception) { error = "invalid" }
+                                catch (_: Exception) { sourceOpenError=true }
                             }) { Text(stringResource(R.string.open_source)) }
                         }
                     }
@@ -407,7 +440,7 @@ fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: 
             }
         }
     }
-    if (cursor != null) OutlinedButton(enabled = !busy, onClick = { search(true) }) {
+    if (cursor != null) OutlinedButton(enabled = !busy && !changed, onClick = { search(true) }) {
         Text(stringResource(R.string.search_more))
     }
 }

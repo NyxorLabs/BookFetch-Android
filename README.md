@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.13.3 combined serial EPUB candidate
+## Status: 1.0.0-alpha.14.1 search and navigation usability
+
+UI-002/003/008/014/015: retain search input, submitted query, bounded result list, pagination, status and enqueue feedback across tab switches, including a running search. Separate scroll states for the five tabs and the nested account route. Show the submitted query, label edited input, disable pagination while the input differs, distinguish cancellation from empty success, and submit via IME Search or the button. Explicit Clear resets the search; a new request scrolls to the top. Result state is in-memory for the activity session (not a durable cache); process death or activity recreation may require a new search. No changes to provider export, Room or APK signing. State regression tests added; device UI acceptance pending.
+
+### Previous milestone: 1.0.0-alpha.13.3 combined serial EPUB candidate
 
 SERIAL-002: add an entire text serial like an ordinary EPUB download, including from a series selection. One job, ordered episode progress, complete verified unencrypted EPUB 2 episodes, conditional reuse of finalized cached episodes after a fresh access check, and one merged EPUB with namespaced resources and nested NCX navigation. Existing episode cover declarations are retained when a valid embedded raster cover is available; no additional remote cover fetching. Interrupted episodes restart; validated cached episodes require an ETag and 304 revalidation to skip content transfer. Max 200 episodes and 100 MiB combined source/output, 300 MiB expanded. Unsupported EPUB structures fail closed. No Room or signing changes. CI and real-device validation pending.
 

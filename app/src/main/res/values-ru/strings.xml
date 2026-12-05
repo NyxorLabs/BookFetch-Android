@@ -5,6 +5,11 @@
     <string name="downloads">Загрузки</string>
     <string name="library">Мои книги</string>
     <string name="settings">Настройки</string>
+    <string name="search_results_for">Результаты для: %1$s</string>
+    <string name="search_query_changed">Изменённый запрос ещё не отправлен. Показаны результаты предыдущего поиска.</string>
+    <string name="search_cancelled">Поиск отменён. Можно повторить запрос.</string>
+    <string name="search_clear">Очистить поиск</string>
+    <string name="search_empty_hint">Попробуйте другое название или имя автора.</string>
     <string name="search_hint">Название книги или автор</string>
     <string name="search_empty">В этой сборке источники книг ещё не подключены.</string>
     <string name="catalogs_empty">Каталоги OPDS появятся в следующем этапе разработки.</string>

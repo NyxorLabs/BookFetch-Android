@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.14.1 (UI-002/003/008/014/015)
+- Retain the search session and running requests across tabs; give each route independent scroll, including account settings. Preserve batch enqueue feedback and operations when returning from Downloads.
+- Label submitted queries, disable stale-query pagination, distinguish cancellation and errors from empty success, add IME Search and explicit Clear. New search starts at the top. In-memory result state only, no durable cache.
+- Add search-state regression tests. No provider, download engine, database or signing changes.
+
 ## 1.0.0-alpha.13.3 (SERIAL-002)
 - Download a text serial as one confirmed EPUB job, checking parent/episode access before content requests. Retain validated episode checkpoints with conditional server revalidation; merge ordered EPUB 2 resources and nested NCX, preserve rights and compatible embedded cover, publish only the validated combined output.
 - Display episode progress in Downloads and notifications; preserve existing EPUB/audio workflows, signing and Room schema. Interrupted episode content restarts from zero; completed validated episodes may be reused.
