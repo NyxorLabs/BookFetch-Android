@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.1 (owner acceptance candidate)
+- Freeze alpha.14.5.3 runtime for consolidated physical-device acceptance; versionCode 93, unchanged application ID, Room schema and signing.
+- Add a consolidated RC acceptance matrix and explicitly record unresolved stable-release gates, including the original OPDS roadmap target and the undeclared root application license.
+- Signed phone-test package only under the existing owner-approved CI gate. No stable tag or public release. CI and acceptance pending.
+
 ## 1.0.0-alpha.14.5.3
 - Anchor settings dropdowns at the trailing value instead of the left edge.
 - On short wide windows, replace the oversized navigation rail with a compact accessible scrollable rail and reclaim the redundant app bar. Test all five destinations in a 280 dp-high viewport.

@@ -2,7 +2,15 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.5.3 landscape and popup alignment
+## Status: 1.0.0-rc.1 — release candidate for owner acceptance
+
+Feature freeze: this is a signed phone-test candidate, not an approved stable release or public distribution. It carries the same application ID, permanent signing certificate, Room schema and runtime code as alpha.14.5.3 (CI #97 succeeded). The candidate CI must pass independently. Run the consolidated [RC.1 acceptance plan](docs/ACCEPTANCE-RC1.md) on the physical Android device after successful CI.
+
+Included: experimental Yandex Books catalog, Yandex ID login, explicitly authorized EPUB and text-serial export, series selection, audio downloads and supported processing profiles, persistent background queue, resume/cancel, completed-book view and external reader/player opening, English/Russian UI, adaptive layouts and compact settings. No DRM removal or access-control bypass. OPDS and Litres are not implemented. The original provider roadmap targeted OPDS for 1.0.0; the owner must explicitly resolve that stable-release scope before publication. No new provider is added during RC testing.
+
+Stable publication remains gated on candidate acceptance, resolution of release-blocking defects, owner decision on scope and application licensing, and durable corresponding-source distribution with the exact signed APK. The application root license has not been declared. See native/mp3/DISTRIBUTION.md. No tag or GitHub Release is created by this candidate bump.
+
+### Previous milestone: 1.0.0-alpha.14.5.3 landscape and popup alignment
 
 Address owner screenshots: align compact settings menus to the trailing value and arrow, constrain menu width to the available row, use a compact independently scrollable icon rail on wide windows below 480 dp height, and omit the redundant app bar there. All five destinations retain 48 dp targets, selected state and accessible names. Add a 280 dp-high rail regression. Normal portrait and taller wide layouts retain existing navigation. CI pending; physical verification deferred to RC.1.
 
