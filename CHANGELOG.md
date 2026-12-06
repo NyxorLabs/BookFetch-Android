@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.3.1
+- Fix Android manifest-directory regression discovered by CI #100: check enumerated ZIP file and directory names, not directory aliases returned by getEntry.
+- Verify the synthetic directory fixture and retain all mandatory diagnostics and protection checks. Live SERIAL-003 diagnosis remains pending.
+
 ## 1.0.0-rc.3 (SERIAL-003 manifest diagnosis)
 - Split the previously ambiguous manifest rejection into precise fixed reasons; include item ordinal, coarse media class, direct reference flag and case-match hint without disclosing IDs or paths.
 - Require Android regression of each manifest rejection and no partial output. Preserve protection, path and archive validation. Live root cause still unconfirmed; targeted QA required.

@@ -34,7 +34,10 @@ class SerialEpubIntegrationTest {
             text("OPS/toc.ncx","""<ncx xmlns="$ncx"><navMap><navPoint id="a"><navLabel><text>Section</text></navLabel><content src="text/ch%20one.xhtml#section"/><navPoint id="b"><navLabel><text>Nested</text></navLabel><content src="text/ch%20one.xhtml#section"/></navPoint></navPoint></navMap></ncx>""")
             put("OPS/text/ch one.xhtml",content)
             text("OPS/style.css","p { color: black; }")
-            if(extraEntry!=null) text(extraEntry,"Synthetic resource")
+            if(extraEntry!=null) {
+                if(extraEntry.endsWith("/")) put(extraEntry,byteArrayOf())
+                else text(extraEntry,"Synthetic resource")
+            }
             if(protected) text("META-INF/encryption.xml","<encrypted/>")
         }
         return content
@@ -99,6 +102,13 @@ class SerialEpubIntegrationTest {
             )
             for(case in cases) {
                 fixture(file,1,extraManifest=case.item,extraEntry=case.extraEntry)
+                if(case.extraEntry?.endsWith("/")==true) {
+                    ZipFile(file).use { zip ->
+                        val entries=zip.entries().toList()
+                        assertTrue(entries.any { it.name==case.extraEntry && it.isDirectory })
+                        assertFalse(entries.any { it.name==case.extraEntry.removeSuffix("/") && !it.isDirectory })
+                    }
+                }
                 val trace=mutableListOf<SerialMergeDiagnostic>()
                 assertThrows(case.reason,EpubFailure::class.java) {
                     SerialEpubMerge.merge(listOf("Fixture" to file),target,EpubDetails(),source,

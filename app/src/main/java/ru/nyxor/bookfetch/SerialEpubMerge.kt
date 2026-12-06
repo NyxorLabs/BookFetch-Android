@@ -143,6 +143,18 @@ internal object SerialEpubMerge {
                         stage="manifest"
                         val items=linkedMapOf<String,Item>()
                         val sourceItems=children(oldManifest,OPF,"item")
+                        // Use the enumerated central-directory names. Android ZipFile.getEntry
+                        // may resolve a directory when queried without its trailing slash and
+                        // return the requested name rather than the stored entry name.
+                        val fileNames=mutableSetOf<String>()
+                        val directoryNames=mutableSetOf<String>()
+                        val members=zip.entries()
+                        while(members.hasMoreElements()) {
+                            check()
+                            val member=members.nextElement()
+                            if(member.isDirectory) directoryNames.add(member.name.removeSuffix("/"))
+                            else fileNames.add(member.name)
+                        }
                         // Fixed classifications only; never log an actual ID, media value or path.
                         val referencedIds=children(oldSpine,OPF,"itemref").map { it.getAttribute("idref") }.toMutableSet()
                         referencedIds.add(oldSpine.getAttribute("toc"))
@@ -176,19 +188,12 @@ internal object SerialEpubMerge {
                             if(path==opf) reject("manifest_self_package")
                             if(path=="mimetype") reject("manifest_mimetype")
                             if(path=="META-INF/container.xml") reject("manifest_container")
-                            val member=zip.getEntry(path)
-                            if(member?.isDirectory==true || member==null && zip.getEntry(path+"/")?.isDirectory==true)
-                                reject("manifest_directory")
-                            if(member==null) {
+                            if(path in directoryNames) reject("manifest_directory")
+                            if(path !in fileNames) {
                                 // A hint, not a repair: never change archive case or guess the intended resource.
-                                val entries=zip.entries()
-                                while(entries.hasMoreElements()) {
+                                itemCaseMatch=fileNames.any { candidate ->
                                     check()
-                                    val candidate=entries.nextElement()
-                                    if(!candidate.isDirectory && candidate.name.equals(path,ignoreCase=true)) {
-                                        itemCaseMatch=true
-                                        break
-                                    }
+                                    candidate.equals(path,ignoreCase=true)
                                 }
                                 reject("manifest_resource_missing")
                             }

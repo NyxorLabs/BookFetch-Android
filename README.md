@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.3 — SERIAL-003 manifest diagnosis
+## Status: 1.0.0-rc.3.1 — exact ZIP member lookup
+
+CI #100 compiled and signed RC.3 but failed Android instrumentation: the manifest_directory fixture did not trigger rejection. Use exact central-directory enumeration for files and directories rather than platform-dependent ZipFile.getEntry alias resolution. The fixture now uses an empty directory and verifies its actual archived name. All diagnostic tests remain mandatory. No relaxation of validation or change to download/cache/schema/signing. This addresses the CI defect; the live SERIAL-003 root cause remains unknown. CI pending.
+
+### Previous milestone: 1.0.0-rc.3 — SERIAL-003 manifest diagnosis
 
 RC.2 CI #99 passed; physical QA again failed after 9/9 episodes, episode=1 stage=manifest reason=manifest_entry (private report a1f2f334b518aa70e203f1921dce8f66365dae71). RC.3 distinguishes blank or duplicate ID, blank media type, package/mimetype/container references, directories, missing resources and unsafe href. Adds only fixed item ordinal, media class, direct package-reference flag and case-insensitive existence hint; no actual source paths, metadata or content in diagnostic. The reference flag does not establish that an item is safe to remove. Mandatory Android regression verifies every diagnostic branch and no partial output. No validation relaxed, no automatic repair or change to download/cache/schema/signing. CI and targeted physical retry pending. Stable remains NO-GO.
 
