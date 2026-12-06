@@ -22,8 +22,8 @@ android {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 94
-        versionName = "1.0.0-rc.2"
+        versionCode = 95
+        versionName = "1.0.0-rc.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"

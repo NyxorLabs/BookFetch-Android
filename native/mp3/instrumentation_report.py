@@ -18,6 +18,7 @@ EXPECTED = {
 EXPECTED |= {("ru.nyxor.bookfetch.SerialEpubIntegrationTest", name) for name in (
     "nineEpisodesMergeAndPrepareOnAndroid",
     "unsupportedAndProtectedEpisodesReportPositionWithoutOutput",
+    "manifestRejectionsIdentifyExactConditionWithoutPublishingOutput",
 )}
 
 

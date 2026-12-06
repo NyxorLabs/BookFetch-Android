@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.2 — SERIAL-003 diagnostic candidate
+## Status: 1.0.0-rc.3 — SERIAL-003 manifest diagnosis
+
+RC.2 CI #99 passed; physical QA again failed after 9/9 episodes, episode=1 stage=manifest reason=manifest_entry (private report a1f2f334b518aa70e203f1921dce8f66365dae71). RC.3 distinguishes blank or duplicate ID, blank media type, package/mimetype/container references, directories, missing resources and unsafe href. Adds only fixed item ordinal, media class, direct package-reference flag and case-insensitive existence hint; no actual source paths, metadata or content in diagnostic. The reference flag does not establish that an item is safe to remove. Mandatory Android regression verifies every diagnostic branch and no partial output. No validation relaxed, no automatic repair or change to download/cache/schema/signing. CI and targeted physical retry pending. Stable remains NO-GO.
+
+### Previous milestone: 1.0.0-rc.2 — SERIAL-003 diagnostic candidate
 
 RC.1 physical QA attempt-03: 64 PASS, 1 FAIL, 8 BLOCKED, 32 NOT TESTED (private report 0f001e1603956e3532a2bcbfac65215bf59dadbe). RC05 fails reproducibly after all 9 episodes download; exact rejection branch is not yet known. RC.2 adds fixed, privacy-preserving BookFetchSerial merge failure diagnostics (episode number, stage, reason) and mandatory Android instrumentation covering 9 synthetic EPUB2 episodes through merge and metadata preparation, and rejection of unsupported/protected inputs. It does not relax validation or change provider permissions, source formats, cache policy, database or signing. This is a diagnostic candidate, not a confirmed fix. Retest the authorized failing serial and capture only the fixed diagnostic line; retain NO-GO until the cause is resolved and physical acceptance completed. CI pending.
 

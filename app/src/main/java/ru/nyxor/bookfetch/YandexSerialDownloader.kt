@@ -116,7 +116,7 @@ internal class YandexSerialDownloader(private val account: YandexIdAccount,
                 val details=EpubMetadata.fromYandex(root).let { it.copy(title=it.title.ifBlank { job.title }) }
                 val source="https://books.yandex.ru/serials/"+uid
                 SerialEpubMerge.merge(files,target,details,source,diagnostic={ trace ->
-                    android.util.Log.w("BookFetchSerial","merge_failed episode=${trace.episode} stage=${trace.stage} reason=${trace.reason}")
+                    android.util.Log.w("BookFetchSerial","merge_failed episode=${trace.episode} stage=${trace.stage} reason=${trace.reason} item=${trace.item} kind=${trace.kind} referenced=${trace.referenced} caseMatch=${trace.caseMatch}")
                 }) { ctx.ensureActive() }
                 val result=try {
                     EpubMetadata.prepare(target,details,source,job.title) { ctx.ensureActive() }

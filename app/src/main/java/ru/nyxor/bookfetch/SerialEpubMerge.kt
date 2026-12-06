@@ -16,7 +16,8 @@ import kotlinx.coroutines.CancellationException
 
 /** Fixed diagnostic fields only. Never include input text, paths, URLs,
  * credentials, identifiers or exception messages. Episode 0 is output/setup. */
-internal data class SerialMergeDiagnostic(val episode: Int,val stage: String,val reason: String)
+internal data class SerialMergeDiagnostic(val episode: Int,val stage: String,val reason: String,
+    val item: Int=0,val kind: String="none",val referenced: Boolean=false,val caseMatch: Boolean=false)
 
 internal object SerialEpubMerge {
     private const val OPF="http://www.idpf.org/2007/opf"
@@ -53,12 +54,17 @@ internal object SerialEpubMerge {
         var episodeNumber=0
         var stage="setup"
         var rejection: String?=null
+        var itemNumber=0
+        var itemKind="none"
+        var itemReferenced=false
+        var itemCaseMatch=false
         fun reject(reason: String): Nothing {
             rejection=reason
             fail()
         }
         fun report(reason: String) {
-            diagnostic(SerialMergeDiagnostic(episodeNumber,stage,rejection ?: reason))
+            diagnostic(SerialMergeDiagnostic(episodeNumber,stage,rejection ?: reason,
+                itemNumber,itemKind,itemReferenced,itemCaseMatch))
         }
         var success=false
         try {
@@ -136,14 +142,62 @@ internal object SerialEpubMerge {
                         }
                         stage="manifest"
                         val items=linkedMapOf<String,Item>()
-                        children(oldManifest,OPF,"item").forEachIndexed { i,item ->
+                        val sourceItems=children(oldManifest,OPF,"item")
+                        // Fixed classifications only; never log an actual ID, media value or path.
+                        val referencedIds=children(oldSpine,OPF,"itemref").map { it.getAttribute("idref") }.toMutableSet()
+                        referencedIds.add(oldSpine.getAttribute("toc"))
+                        referencedIds.addAll(children(oldMd,OPF,"meta").filter { it.getAttribute("name")=="cover" }
+                            .map { it.getAttribute("content") })
+                        sourceItems.forEach { node ->
+                            for(attr in listOf("fallback","fallback-style")) {
+                                if(node.hasAttribute(attr)) referencedIds.add(node.getAttribute(attr))
+                            }
+                        }
+                        sourceItems.forEachIndexed { i,item ->
+                            check()
+                            itemNumber=i+1
+                            itemCaseMatch=false
                             val id=item.getAttribute("id")
-                            val path=EpubCover.resource(opf,item.getAttribute("href")) ?: reject("manifest_href")
                             val media=item.getAttribute("media-type")
-                            if(id.isBlank() || id in items || media.isBlank() || zip.getEntry(path)?.isDirectory!=false ||
-                                path==opf || path=="mimetype" || path=="META-INF/container.xml") reject("manifest_entry")
+                            itemKind=when {
+                                media.isBlank() -> "blank"
+                                media in setOf("application/xhtml+xml","text/html") -> "text"
+                                media=="application/x-dtbncx+xml" -> "ncx"
+                                media=="text/css" -> "style"
+                                media.startsWith("image/") -> "image"
+                                media.startsWith("font/") || media in setOf("application/vnd.ms-opentype","application/font-sfnt","application/x-font-ttf","application/font-woff") -> "font"
+                                else -> "other"
+                            }
+                            itemReferenced=id.isNotBlank() && id in referencedIds
+                            val path=EpubCover.resource(opf,item.getAttribute("href")) ?: reject("manifest_href")
+                            if(id.isBlank()) reject("manifest_id_blank")
+                            if(id in items) reject("manifest_id_duplicate")
+                            if(media.isBlank()) reject("manifest_media_blank")
+                            if(path==opf) reject("manifest_self_package")
+                            if(path=="mimetype") reject("manifest_mimetype")
+                            if(path=="META-INF/container.xml") reject("manifest_container")
+                            val member=zip.getEntry(path)
+                            if(member?.isDirectory==true || member==null && zip.getEntry(path+"/")?.isDirectory==true)
+                                reject("manifest_directory")
+                            if(member==null) {
+                                // A hint, not a repair: never change archive case or guess the intended resource.
+                                val entries=zip.entries()
+                                while(entries.hasMoreElements()) {
+                                    check()
+                                    val candidate=entries.nextElement()
+                                    if(!candidate.isDirectory && candidate.name.equals(path,ignoreCase=true)) {
+                                        itemCaseMatch=true
+                                        break
+                                    }
+                                }
+                                reject("manifest_resource_missing")
+                            }
                             items[id]=Item(path,media,"e"+(index+1)+"_"+(i+1),item)
                         }
+                        itemNumber=0
+                        itemKind="none"
+                        itemReferenced=false
+                        itemCaseMatch=false
                         stage="toc_reference"
                         val tocId=oldSpine.getAttribute("toc")
                         val tocItem=items[tocId] ?: reject("ncx_missing")
