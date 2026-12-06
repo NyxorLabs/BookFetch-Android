@@ -5,6 +5,8 @@ WORK="$(realpath "${1:?verified native work directory}")"
 HASH=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 echo "$HASH  $WORK/lame-3.100.tar.gz" | sha256sum --check
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+VERSION="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"$/\1/p' "$ROOT/app/build.gradle.kts")"
+test -n "$VERSION"
 for abi in arm64-v8a armeabi-v7a x86_64 x86; do
     mkdir -p "$WORK/jniLibs/$abi"
     for lib in libmp3lame.so libbookfetch_lame_jni.so; do
@@ -30,7 +32,8 @@ Upstream: https://lame.sourceforge.io/
 Project: https://github.com/NyxorLabs/BookFetch-Android
 Build source commit: $COMMIT
 Upstream archive SHA-256: $HASH
-Corresponding-source CI artifact: LAME-3.100-corresponding-source
+Corresponding source and notices: https://github.com/NyxorLabs/BookFetch-Android/releases/tag/v$VERSION
+Candidate CI artifact: LAME-3.100-corresponding-source
 Build and replacement instructions:
 https://github.com/NyxorLabs/BookFetch-Android/blob/$COMMIT/native/mp3/DISTRIBUTION.md
 EOF
@@ -47,4 +50,5 @@ cp "$ROOT/LICENSE" "$SOURCE/BOOKFETCH-LICENSE.txt"
 cp "$ROOT/NOTICE.md" "$SOURCE/BOOKFETCH-NOTICE.md"
 cp "$ROOT/THIRD_PARTY_LICENSES.md" "$SOURCE/"
 cp "$ROOT/app/src/main/assets/licenses/yandex-book-api.txt" "$SOURCE/"
+python3 "$ROOT/native/mp3/release_notices.py" stage "$WORK" "$VERSION" "$COMMIT"
 (cd "$SOURCE"; sha256sum lame-3.100.tar.gz BookFetch-Android-source.tar.gz > SHA256SUMS)

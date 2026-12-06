@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
+from release_notices import verify_apk
 
 ABIS = frozenset(("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))
 VARIANTS = ABIS | {"universal"}
@@ -81,6 +82,7 @@ def verify(directory, root, tools, version, code):
         archive_check(path, variant, notices)
         repo = Path(__file__).resolve().parents[2]
         with zipfile.ZipFile(path) as apk:
+            verify_apk(apk, (root / "assets/licenses/THIRD_PARTY_NOTICES.txt").read_bytes())
             for name, original in (
                 ("bookfetch-license.txt", repo / "LICENSE"),
                 ("bookfetch-notice.txt", repo / "NOTICE.md"),

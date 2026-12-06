@@ -1,4 +1,4 @@
-# Native MP3 distribution preparation (owner-approved phone testing)
+# Native MP3 distribution and corresponding source
 
 BookFetch's optional MP3 module uses the unmodified upstream LAME 3.100
 archive, pinned SHA-256
@@ -25,8 +25,7 @@ For five standalone ABI/universal release APKs, use the same staged inputs
 with `-PbookfetchAbiApks=true :app:assembleRelease` instead of
 `:app:assembleDebug` (configure your own signing credentials if signing).
 Without the opt-in flag the normal universal build remains available.
-See docs/ABI-APKS.md. The CI phone-test bundle includes all five signed APKs
-and a checksum for each, together with the same exact corresponding source.
+See docs/ABI-APKS.md. Official release assets are available from https://github.com/NyxorLabs/BookFetch-Android/releases. The verified candidate bundle includes all five signed APKs and their checksums with exact corresponding source. Release packages include the complete THIRD_PARTY_NOTICES.txt and dependencies.json.
 The work path must not exist before verify.sh. The source artifact contains
 the exact upstream archive, original notices, checksum, build identity and
 copies of the native build recipe. The exact checked-in application and full build recipe are additionally
@@ -101,3 +100,7 @@ the signed APK, exact sources, checksums, and build/replacement instructions.
 A public repository's Actions artifacts are not private distribution.
 Revoke automatic publication before further distribution if these terms
 can no longer be met.
+
+## Stable 1.0.0 owner decision (2026-12-06)
+
+The owner explicitly approved the PolyForm Noncommercial license for authorized first-party code and requested stable 1.0.0 publication and public source repository after the LICENSE-002 CONDITIONAL GO audit. Fulfil the audit conditions: exact third-party notices in all APKs and alongside the release, unchanged resolved dependency coordinates, exact source archives and replacement instructions, persistent public distribution, and verification of published bytes. The separately granted LGPL interoperability permission in NOTICE.md remains unchanged. Scope is the current Yandex Books implementation; OPDS and LitRes are future features. This approval is not a grant of rights in provider services, content or other third-party material.

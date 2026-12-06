@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0
+
+First stable BookFetch for Android release: standalone Yandex Books catalog and login, authorized EPUB and text serial export, audiobook chapter/merged export and processing profiles, persistent background queue, user-selected storage, Russian and English UI, adaptive launcher icon. Five standalone APKs (universal and four ABIs), versionCode 103, existing signature and database schema. OPDS and LitRes remain planned. RC.8 STORAGE-001D passed and owner accepted the icon; RC.9 CI #108 passed. Incorporates LICENSE-002 notices and exact source distribution gates. No downloader or queue changes from RC.9.
+
 ## 1.0.0-rc.9
 - LICENSE-001: adopt official PolyForm Noncommercial 1.0.0 for authorized first-party material; separate LGPL interoperability permission and third-party notice review.
 - Package and display exact first-party terms and MIT attribution; verify notices in all five signed APKs and record release dependency graph.

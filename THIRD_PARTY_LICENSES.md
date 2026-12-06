@@ -1,15 +1,17 @@
-# Third-party components — distribution review
+# Third-party licenses
 
-Third-party components retain their applicable original licenses. PolyForm Noncommercial does not replace those licenses.
+Third-party material retains its applicable original terms. PolyForm Noncommercial applies only to authorized first-party material, subject to the separate LGPL interoperability permission in [NOTICE](NOTICE.md).
 
-| Component | Evidence / terms |
+[LICENSE-002 notice text](docs/licenses/THIRD_PARTY_NOTICES.txt) and [resolved dependency inventory](docs/licenses/dependencies.json) record the audit of RC.9, commit `b404afb5d397c198fefd9201b7b68c1538aff260`, CI #108: 142 coordinates, 136 exact binary artifacts and six POM-only entries. The final build retains the original license texts and adds its own version and commit to the notice header. CI rejects a changed resolved coordinate set, missing or changed audited original notices or changed OkHttp public suffix data in any signed APK. These checks are not legal certification.
+
+| Component | Terms |
 | --- | --- |
-| stepan163s/yandex-book-api | MIT; exact retained notice at app/src/main/assets/licenses/yandex-book-api.txt |
-| LAME 3.100 | Applicable upstream LGPL and file-level notices; unmodified exact source archive, COPYING, LICENSE, SOURCE.txt and build/replacement recipes supplied with native candidates |
-| AndroidX, Compose, Material3, Room, DataStore | Review exact resolved artifacts and their notices before stable release |
-| Kotlin and related runtime | Review exact resolved artifacts and their notices before stable release |
-| OkHttp 4.12.0, Coil 2.7.0 | Review exact resolved artifacts and their notices before stable release |
-| Yandex ID authsdk 3.1.3 | Review exact artifact and applicable SDK distribution terms before stable release |
-| Other transitive runtime dependencies | Review complete resolved releaseRuntimeClasspath, including nested notices and obligations, before stable release |
+| Yandex Auth SDK 3.1.3 | Apache-2.0, YANDEX LLC attribution |
+| stepan163s/yandex-book-api | MIT, original copyright and permission notice |
+| AndroidX, Kotlin, coroutines, OkHttp, Okio, Coil and other applicable artifacts | Apache-2.0; additional terms for embedded material retained |
+| External Protobuf, ThreeTenBP | BSD-3-Clause |
+| Boost-derived Kotlin JVM math | BSL-1.0 |
+| OkHttp public suffix list | MPL-2.0; pinned corresponding source URL in notices |
+| LAME 3.100 | Applicable upstream LGPL and file-level terms, including LGPL 2.1 or later for gain_analysis.c; original COPYING and full LGPL 2.1 retained |
 
-This is a review register, not a complete license inventory or certification. Build tools and test-only dependencies are not assumed to be bundled in the release APK. CI records the resolved release dependency graph for follow-up review. Obtain exact notices from the applicable versions; preserve required notices in distributed binaries and accompanying material. No provider authorization or third-party rights are inferred from this file.
+Official distributions include THIRD_PARTY_NOTICES.txt inside every APK and alongside the APKs, dependencies.json, exact LAME and BookFetch/JNI source archives, original license/notice and build/replacement instructions. See [release assets](https://github.com/NyxorLabs/BookFetch-Android/releases) and [native distribution](native/mp3/DISTRIBUTION.md). A library license does not grant rights to services or content.
