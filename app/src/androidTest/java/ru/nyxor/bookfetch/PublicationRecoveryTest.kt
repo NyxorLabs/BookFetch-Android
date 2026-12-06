@@ -75,6 +75,103 @@ class PublicationRecoveryTest {
         Unit
     }
 
+    @Test fun transientRoomFailureDoesNotPoisonInitialization() = runBlocking {
+        withTimeout(15000) {
+            val root=File(context.cacheDir,"publication-qa-"+UUID.randomUUID())
+            val db=Room.inMemoryDatabaseBuilder(context,BookFetchDatabase::class.java).build()
+            try {
+                val real=db.downloads()
+                val row=job()
+                val next=job().copy(state=QueueStates.QUEUED,stage=null)
+                real.upsert(row)
+                real.upsert(next)
+                val journal=PublicationJournal(root)
+                val output=SavedEpub("content://media/external/downloads/210",42)
+                journal.record(row.id,output)
+                val failures=java.util.concurrent.atomic.AtomicInteger()
+                val dao=object: DownloadDao by real {
+                    override suspend fun upsert(job: DownloadJobEntity) {
+                        if(job.id==row.id && job.state==QueueStates.COMPLETED &&
+                            failures.getAndIncrement()==0) {
+                            assertEquals(PublicationJournal.State.Published(output),journal.read(row.id))
+                            throw android.database.sqlite.SQLiteException("injected first commit failure")
+                        }
+                        real.upsert(job)
+                    }
+                }
+                var transfers=0
+                val q=queue(dao,journal,DownloadHandler { job,progress ->
+                    assertEquals(next.id,job.id)
+                    transfers++
+                    progress(EpubProgress("save",9))
+                    SavedEpub("content://media/external/downloads/211",9).also { journal.record(job.id,it) }
+                })
+                q.runUntilIdle()
+                assertEquals(2,failures.get())
+                assertEquals(1,transfers)
+                assertFalse(q.engineError.value)
+                assertEquals(output.uri,real.find(row.id)?.outputUri)
+                assertEquals(QueueStates.COMPLETED,real.find(next.id)?.state)
+                assertEquals(PublicationJournal.State.None,journal.read(row.id))
+            } finally { db.close(); root.deleteRecursively() }
+        }
+        Unit
+    }
+
+    @Test fun failedRollbackPreventsDuplicatePublication() = runBlocking {
+        withTimeout(15000) {
+            val root=File(context.cacheDir,"publication-qa-"+UUID.randomUUID()).apply { check(mkdir()) }
+            val db=Room.inMemoryDatabaseBuilder(context,BookFetchDatabase::class.java).build()
+            try {
+                val dao=db.downloads()
+                val uncertain=job().copy(state=QueueStates.QUEUED,stage=null)
+                val retryable=job("AudioBook").copy(state=QueueStates.QUEUED,stage=null)
+                dao.upsert(uncertain)
+                dao.upsert(retryable)
+                val journal=PublicationJournal(File(root,"receipts"))
+                val leftover=File(root,"leftover.epub")
+                val removable=File(root,"removable")
+                val unrelated=File(root,"unrelated").apply { writeText("keep") }
+                var attempted=0
+                val q=queue(dao,journal,DownloadHandler { job,progress ->
+                    progress(EpubProgress("save",3))
+                    if(job.id==uncertain.id) {
+                        attempted++
+                        leftover.writeText("one")
+                        removable.writeText("two")
+                        try { throw EpubFailure("folder") }
+                        finally {
+                            rollbackPublication(listOf(removable,leftover)) {
+                                if(it==leftover) false else it.delete()
+                            }
+                        }
+                    } else {
+                        val temp=File(root,"rolled-back").apply { writeText("temp") }
+                        try { throw EpubFailure("folder") }
+                        finally { rollbackPublication(listOf(temp)) { it.delete() } }
+                    }
+                })
+                q.runUntilIdle()
+                val row=requireNotNull(dao.find(uncertain.id))
+                assertEquals("publication_uncertain",row.errorCode)
+                assertFalse(QueueStates.canRetry(row))
+                assertFalse(QueueStates.canResume(row))
+                assertTrue(leftover.isFile)
+                assertFalse(removable.exists())
+                assertTrue(QueueStates.canRetry(requireNotNull(dao.find(retryable.id))))
+                q.retry(row.id,true)
+                q.resume(row.id)
+                q.runUntilIdle()
+                assertEquals(1,attempted)
+                q.remove(row.id)
+                assertNull(dao.find(row.id))
+                assertEquals("one",leftover.readText())
+                assertEquals("keep",unrelated.readText())
+            } finally { db.close(); root.deleteRecursively() }
+        }
+        Unit
+    }
+
     @Test fun hostCancellationAfterPublicationCommitsExactReceipt() = runBlocking {
         withTimeout(15000) {
             val root=File(context.cacheDir,"publication-qa-"+UUID.randomUUID())

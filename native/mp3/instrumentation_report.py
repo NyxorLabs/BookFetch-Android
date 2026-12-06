@@ -25,6 +25,8 @@ EXPECTED |= {("ru.nyxor.bookfetch.SerialEpubIntegrationTest", name) for name in 
 EXPECTED |= {("ru.nyxor.bookfetch.PublicationRecoveryTest", name) for name in (
     "receiptRecoversRoomAfterRestartAndBlocksAmbiguousSave",
     "hostCancellationAfterPublicationCommitsExactReceipt",
+    "transientRoomFailureDoesNotPoisonInitialization",
+    "failedRollbackPreventsDuplicatePublication",
 )}
 
 

@@ -41,8 +41,8 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
 
     private fun writeDocument(folder: String, name: String, mime: String, keep: Boolean,
         write: (OutputStream) -> Unit): Uri {
-        val uri = DocumentsContract.createDocument(resolver, treeDirectory(folder), mime, name)
-            ?: throw EpubFailure("folder")
+        val parent = treeDirectory(folder)
+        val uri = publicationCreate { DocumentsContract.createDocument(resolver, parent, mime, name) }
         var success = false
         try {
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use(write)
@@ -52,7 +52,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             success = true
             return uri
         } finally {
-            if (!success) runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+            if (!success) rollbackPublication(listOf(uri)) { DocumentsContract.deleteDocument(resolver, it) }
         }
     }
 
@@ -65,8 +65,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw EpubFailure("folder")
+        val uri = publicationCreate { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }
         var success = false
         try {
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use(write)
@@ -77,7 +76,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             success = true
             return uri
         } finally {
-            if (!success) runCatching { resolver.delete(uri, null, null) }
+            if (!success) rollbackPublication(listOf(uri)) { resolver.delete(it, null, null) == 1 }
         }
     }
 
@@ -94,7 +93,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             val suffix = if (index == 0) "" else " ($index)"
             file = File(dir, stem + suffix + if (ext.isEmpty()) "" else ".$ext")
             if (++index > 10000) throw EpubFailure("folder")
-        } while (!file.createNewFile())
+        } while (!publicationCreate { file.createNewFile() })
         var success = false
         try {
             file.outputStream().use(write)
@@ -102,7 +101,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             success = true
             return Uri.fromFile(file)
         } finally {
-            if (!success) file.delete()
+            if (!success) rollbackPublication(listOf(file)) { it.delete() }
         }
     }
 
@@ -116,6 +115,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 else -> writeLegacy(name, keep, content)
             }
         } catch (e: CancellationException) { throw e }
+        catch (e: EpubFailure) { throw e }
         catch (_: Exception) { throw EpubFailure("folder") }
     }
 
@@ -180,8 +180,9 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             throw EpubFailure("folder")
         return if (matches.isNotEmpty())
             DocumentsContract.buildDocumentUriUsingTree(tree, matches.single().first)
-        else (DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
-            ?: throw EpubFailure("folder")).also { created.add(it.toString()) }
+        else publicationCreate {
+            DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
+        }.also { created.add(it.toString()) }
     }
 
     private fun saveSafAudio(folder: String, path: List<String>, files: List<File>,
@@ -194,14 +195,14 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             directories.add(parent.toString())
         }
         // createDocument creates a new document rather than replacing an old one.
-        val book = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, path.last())
-            ?: throw EpubFailure("folder")
+        val book = publicationCreate {
+            DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, path.last())
+        }
         created.add(book.toString())
         directories.add(book.toString())
         for (file in files) {
             check()
-            val uri = DocumentsContract.createDocument(resolver, book, audioMime(file), file.name)
-                ?: throw EpubFailure("folder")
+            val uri = publicationCreate { DocumentsContract.createDocument(resolver, book, audioMime(file), file.name) }
             published.add(AudioOutputFile(uri.toString(), file.length()))
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use { copyFile(file, it, check) }
         }
@@ -253,7 +254,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val uri = resolver.insert(collection, values) ?: throw EpubFailure("folder")
+            val uri = publicationCreate { resolver.insert(collection, values) }
             published.add(AudioOutputFile(uri.toString(), file.length()))
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use { copyFile(file, it, check) }
         }
@@ -294,7 +295,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         for (file in files) {
             check()
             val target = File(book, file.name)
-            if (!target.createNewFile()) throw EpubFailure("folder")
+            if (!publicationCreate { target.createNewFile() }) throw EpubFailure("folder")
             published.add(AudioOutputFile(Uri.fromFile(target).toString(), file.length()))
             target.outputStream().use { copyFile(file, it, check) }
         }
@@ -340,13 +341,15 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             finally {
                 // Roll back only entries created in this attempt; never recursively
                 // remove a user-visible directory or files added by another app.
-                if (!success) for (entry in published.asReversed()) runCatching {
-                    val uri = Uri.parse(entry.reference)
-                    if (uri.scheme == "file") File(requireNotNull(uri.path)).delete()
-                    else if (uri.authority == "media") resolver.delete(uri, null, null)
-                    else DocumentsContract.deleteDocument(resolver, uri)
+                if (!success) {
+                    rollbackPublication(published) { entry ->
+                        val uri = Uri.parse(entry.reference)
+                        if (uri.scheme == "file") File(requireNotNull(uri.path)).delete()
+                        else if (uri.authority == "media") resolver.delete(uri, null, null) == 1
+                        else DocumentsContract.deleteDocument(resolver, uri)
+                    }
+                    pruneDirectories(created)
                 }
-                if (!success) pruneDirectories(created)
             }
         }
     }

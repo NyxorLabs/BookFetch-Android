@@ -2,9 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.6 — STORAGE-001 publication recovery
+## Status: 1.0.0-rc.7 — STORAGE-001B rollback and recovery
 
-Write a private atomic completion receipt at the storage boundary before returning to the queue. Restore the exact output reference and warnings after interruption; commit Room before clearing the receipt or cache. A save interrupted without a valid receipt is ambiguous: disable retry/resume for that record, explain how to inspect the output folder, and permit explicit record-only removal without deleting unknown files. Ordinary non-interrupted save failures retain existing rollback behavior. No storage scanning, schema or signing changes. Mandatory synthetic Room/cancellation tests; CI pending. This is not a distributed transaction with a document provider and cannot recover an unknown URI if death precedes receipt creation.
+Treat an unconfirmed file deletion or lost provider creation response as publication_uncertain; attempt every exact known file reference, preserve unknown files, block retry/resume until explicit inspection and record removal. A transient Room failure no longer permanently poisons queue initialization: retry once and allow future calls to retry if the failure persists. Add mandatory Room fault-injection and failed-rollback regressions plus unit tests. No schema, signing or feature-scope changes. CI and independent targeted recheck pending; stable distribution remains gated.
+
+### Previous milestone: 1.0.0-rc.6 — STORAGE-001 publication recovery
+
+Write a private atomic completion receipt at the storage boundary before returning to the queue. Restore the exact output reference and warnings after interruption; commit Room before clearing the receipt or cache. A save interrupted without a valid receipt is ambiguous: disable retry/resume for that record, explain how to inspect the output folder, and permit explicit record-only removal without deleting unknown files. Ordinary non-interrupted save failures retain existing rollback behavior. No storage scanning, schema or signing changes. Mandatory synthetic Room/cancellation tests passed CI #105. Independent audit found unconfirmed rollback and initialization failure paths, addressed in RC.7. This is not a distributed transaction with a document provider and cannot recover an unknown URI if death precedes receipt creation.
 
 ### Previous milestone: 1.0.0-rc.5 — BUILD-001 ABI APK packaging
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.7
+- STORAGE-001B: propagate unconfirmed rollback or lost create/insert response as publication_uncertain across EPUB, serial and audio storage. Attempt every known file deletion and preserve unknown files.
+- Replace permanently failed initialization Deferred with serialized retryable initialization; retry transient Room errors once, preserve receipts until commit.
+- Add fault-injection unit and mandatory Room tests. No schema or signing changes. Five ABI APKs, versionCode 100. Stable distribution remains gated.
+
 ## 1.0.0-rc.6
 - STORAGE-001: private atomic publication receipts, recover exact completed outputs across process interruption, commit Room before receipt/cache cleanup.
 - Fail closed for interrupted saves with an unknown outcome; disable retry/resume and show explicit file-inspection guidance. No automatic deletion or storage scan.

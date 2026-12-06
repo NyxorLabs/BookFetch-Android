@@ -60,7 +60,29 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val publicationJournal: PublicationJournal? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val initialized = scope.async {
+    private val initializationMutex = Mutex()
+    @Volatile private var initialized = false
+
+    private suspend fun ensureInitialized() = initializationMutex.withLock {
+        if (initialized) return@withLock
+        // Retry a transient database failure once, without caching a failed
+        // Deferred. Further calls can retry after a persistent failure clears.
+        repeat(2) { attempt ->
+            try {
+                initializeQueue()
+                initialized = true
+                _engineError.value = false
+                return@withLock
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                _engineError.value = true
+                if (attempt == 1) throw e
+                delay(100)
+            }
+        }
+    }
+
+    private suspend fun initializeQueue() {
         // Inspect the durable save intent before recoverInterrupted clears stage.
         for (row in dao.observeAll().first()) {
             recoverPublication(row, interrupted = row.state in setOf(QueueStates.RUNNING, QueueStates.PAUSING, QueueStates.CANCELLING))
@@ -91,12 +113,20 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     // overlapping workers even if Android recreates a stopping service.
     private val runner = Mutex()
 
+    init {
+        scope.launch {
+            try { ensureInitialized() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _engineError.value = true }
+        }
+    }
+
     fun reportStartFailure() { _engineError.value = true }
 
     suspend fun runUntilIdle(requeueOnCancellation: () -> Boolean = { false }) = runner.withLock {
         var interruptedByHost = false
         try {
-            initialized.await()
+            ensureInitialized()
             _engineError.value = false
             drain()
         } catch (e: CancellationException) {
@@ -121,7 +151,12 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                             }
                             if (state == QueueStates.CANCELED) clearPartial(row.id)
                             dao.upsert(retained(row, state))
-                        } catch (_: Exception) { _engineError.value = true }
+                        } catch (_: Exception) {
+                            _engineError.value = true
+                            // No active transfers remain after this host exits.
+                            // Recover retained receipts on the next entry.
+                            initialized = false
+                        }
                     }
                 }
             }
@@ -189,7 +224,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
             else audioEncoding == null)
         require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook", "TextSerial") && book.id.startsWith(book.kind + ":"))
-        initialized.await()
+        ensureInitialized()
         val inserted = mutex.withLock {
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
@@ -206,7 +241,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
 
     // Backfill older records from exact IDs in results already retrieved by the user.
     suspend fun rememberCovers(books: List<BookReference>) {
-        initialized.await()
+        ensureInitialized()
         mutex.withLock {
             for (book in books) {
                 val url = DownloadPresentation.cover(book.providerId, book.coverUrl) ?: continue
@@ -218,7 +253,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
 
     suspend fun retry(id: String, exportAuthorized: Boolean) {
         require(exportAuthorized)
-        initialized.await()
+        ensureInitialized()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canRetry(row)) return@withLock
@@ -228,7 +263,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun pause(id: String) {
-        initialized.await()
+        ensureInitialized()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canPause(row)) return@withLock
@@ -243,7 +278,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun resume(id: String) {
-        initialized.await()
+        ensureInitialized()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
@@ -252,7 +287,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun cancel(id: String) {
-        initialized.await()
+        ensureInitialized()
         mutex.withLock {
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canCancel(row)) return@withLock
@@ -279,7 +314,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun remove(id: String, deleteFile: Boolean = false) {
-        initialized.await()
+        ensureInitialized()
         withContext(NonCancellable + Dispatchers.IO) {
             val row = mutex.withLock {
                 val current = dao.find(id) ?: return@withLock null
