@@ -60,11 +60,14 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val publicationJournal: PublicationJournal? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val initializationMutex = Mutex()
-    @Volatile private var initialized = false
+    // One lock for recovery, state changes and final removal.
+    // initialized and active are accessed only while this mutex is held.
+    private var initialized = false
 
-    private suspend fun ensureInitialized() = initializationMutex.withLock {
-        if (initialized) return@withLock
+    private suspend fun ensureInitialized() = mutex.withLock { ensureInitializedLocked() }
+
+    private suspend fun ensureInitializedLocked() {
+        if (initialized) return
         // Retry a transient database failure once, without caching a failed
         // Deferred. Further calls can retry after a persistent failure clears.
         repeat(2) { attempt ->
@@ -72,7 +75,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 initializeQueue()
                 initialized = true
                 _engineError.value = false
-                return@withLock
+                return
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 _engineError.value = true
@@ -85,12 +88,15 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private suspend fun initializeQueue() {
         // Inspect the durable save intent before recoverInterrupted clears stage.
         for (row in dao.observeAll().first()) {
+            // Removal reserves its row before external I/O outside the mutex.
+            if (row.id in _removing.value) continue
             recoverPublication(row, interrupted = row.state in setOf(QueueStates.RUNNING, QueueStates.PAUSING, QueueStates.CANCELLING))
         }
         dao.recoverInterrupted()
         // Repair the display after process death using actual cache inventory.
         for (row in dao.observeAll().first()) {
-            if (!QueueStates.usesChapterCache(row) || row.errorCode == "publication_uncertain") continue
+            if (row.id in _removing.value || !QueueStates.usesChapterCache(row) ||
+                row.errorCode == "publication_uncertain") continue
             if (row.state == QueueStates.CANCELED || row.state == QueueStates.COMPLETED ||
                 (row.state == QueueStates.FAILED && !QueueStates.retainsChapterCache(row,row.errorCode))) {
                 clearPartial(row.id)
@@ -224,8 +230,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
             else audioEncoding == null)
         require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook", "TextSerial") && book.id.startsWith(book.kind + ":"))
-        ensureInitialized()
         val inserted = mutex.withLock {
+            ensureInitializedLocked()
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
                 providerId = book.providerId, bookId = book.id, title = book.title,
@@ -241,8 +247,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
 
     // Backfill older records from exact IDs in results already retrieved by the user.
     suspend fun rememberCovers(books: List<BookReference>) {
-        ensureInitialized()
         mutex.withLock {
+            ensureInitializedLocked()
             for (book in books) {
                 val url = DownloadPresentation.cover(book.providerId, book.coverUrl) ?: continue
                 val row = dao.findBook(book.providerId, book.id) ?: continue
@@ -253,8 +259,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
 
     suspend fun retry(id: String, exportAuthorized: Boolean) {
         require(exportAuthorized)
-        ensureInitialized()
         mutex.withLock {
+            ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canRetry(row)) return@withLock
             clearPartial(row.id)
@@ -263,8 +269,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun pause(id: String) {
-        ensureInitialized()
         mutex.withLock {
+            ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canPause(row)) return@withLock
             if (row.state == QueueStates.QUEUED) {
@@ -278,8 +284,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun resume(id: String) {
-        ensureInitialized()
         mutex.withLock {
+            ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
             dao.upsert(retained(row, QueueStates.QUEUED))
@@ -287,8 +293,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun cancel(id: String) {
-        ensureInitialized()
         mutex.withLock {
+            ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !QueueStates.canCancel(row)) return@withLock
             if (row.state in setOf(QueueStates.QUEUED, QueueStates.PAUSED)) {
@@ -314,9 +320,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     suspend fun remove(id: String, deleteFile: Boolean = false) {
-        ensureInitialized()
         withContext(NonCancellable + Dispatchers.IO) {
             val row = mutex.withLock {
+                ensureInitializedLocked()
                 val current = dao.find(id) ?: return@withLock null
                 if (id in _removing.value || !QueueStates.canRemove(current.state)) return@withLock null
                 _removalErrors.update { it - id }
@@ -336,7 +342,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 _removalErrors.update { it + (id to if (e is EpubFailure && e.code == "delete_file") "delete_file" else "queue") }
                 throw e
             } finally {
-                _removing.update { it - id }
+                mutex.withLock { _removing.update { it - id } }
             }
         }
     }
@@ -362,6 +368,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 // Claim jobs FIFO while capacity is available. Reducing the limit
                 // never cancels work already running.
                 val idle = mutex.withLock {
+                    ensureInitializedLocked()
                     while (active.size < limit.value) {
                         val row = dao.nextQueued() ?: break
                         val running = row.copy(state = QueueStates.RUNNING, stage = "metadata",

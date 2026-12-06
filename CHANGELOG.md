@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.8
+- S001C-01: serialize recovery and state mutation under the queue mutex; respect removal reservations; add mandatory concurrent removal regression.
+- BRAND-ANDROID-001: use the BookFetch catalog mark for adaptive launcher icons, with a monochrome Android 13+ layer.
+- No schema or signing changes. Five ABI APKs, versionCode 101. Stable distribution remains gated.
+
 ## 1.0.0-rc.7
 - STORAGE-001B: propagate unconfirmed rollback or lost create/insert response as publication_uncertain across EPUB, serial and audio storage. Attempt every known file deletion and preserve unknown files.
 - Replace permanently failed initialization Deferred with serialized retryable initialization; retry transient Room errors once, preserve receipts until commit.

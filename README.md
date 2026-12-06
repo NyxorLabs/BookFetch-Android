@@ -2,9 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.7 — STORAGE-001B rollback and recovery
+## Status: 1.0.0-rc.8 — STORAGE-001C recovery serialization and branding
 
-Treat an unconfirmed file deletion or lost provider creation response as publication_uncertain; attempt every exact known file reference, preserve unknown files, block retry/resume until explicit inspection and record removal. A transient Room failure no longer permanently poisons queue initialization: retry once and allow future calls to retry if the failure persists. Add mandatory Room fault-injection and failed-rollback regressions plus unit tests. No schema, signing or feature-scope changes. CI and independent targeted recheck pending; stable distribution remains gated.
+Use the queue mutex for initialization, retryable recovery, and state mutations; skip records reserved for deletion during external I/O. Mandatory regression orchestrates a concurrent removal and recovery after injected Room failures. Adopt the owner-approved BookFetch catalog mark as an adaptive launcher icon with a themed monochrome layer; the notification icon is unchanged. No database or signing changes. CI and targeted recheck pending; stable distribution remains gated.
+
+### Previous milestone: 1.0.0-rc.7 — STORAGE-001B rollback and recovery
+
+Treat an unconfirmed file deletion or lost provider creation response as publication_uncertain; attempt every exact known file reference, preserve unknown files, block retry/resume until explicit inspection and record removal. A transient Room failure no longer permanently poisons queue initialization: retry once and allow future calls to retry if the failure persists. Add mandatory Room fault-injection and failed-rollback regressions plus unit tests. No schema, signing or feature-scope changes. CI #106 passed. Independent audit confirmed both RC.6 defects fixed but found a concurrent removal/recovery race, addressed in RC.8. Stable distribution remains gated.
 
 ### Previous milestone: 1.0.0-rc.6 — STORAGE-001 publication recovery
 

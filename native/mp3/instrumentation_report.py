@@ -27,6 +27,7 @@ EXPECTED |= {("ru.nyxor.bookfetch.PublicationRecoveryTest", name) for name in (
     "hostCancellationAfterPublicationCommitsExactReceipt",
     "transientRoomFailureDoesNotPoisonInitialization",
     "failedRollbackPreventsDuplicatePublication",
+    "recoveryCannotResurrectConcurrentRemoval",
 )}
 
 

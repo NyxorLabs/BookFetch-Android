@@ -118,6 +118,98 @@ class PublicationRecoveryTest {
         Unit
     }
 
+    @Test fun recoveryCannotResurrectConcurrentRemoval() = runBlocking {
+        withTimeout(20000) {
+            val root=File(context.cacheDir,"publication-race-"+UUID.randomUUID())
+            val db=Room.inMemoryDatabaseBuilder(context,BookFetchDatabase::class.java).build()
+            val releaseRemove=CompletableDeferred<Unit>()
+            val releaseSnapshot=CompletableDeferred<Unit>()
+            try {
+                val real=db.downloads()
+                val victim=job("AudioBook").copy(state=QueueStates.PAUSED,stage=null)
+                val transfer=job().copy(state=QueueStates.QUEUED,stage=null)
+                real.upsert(victim)
+                real.upsert(transfer)
+                val journal=PublicationJournal(root)
+                val output=SavedEpub("content://media/external/downloads/301",42)
+                val removalStarted=CompletableDeferred<Unit>()
+                val snapshotTaken=CompletableDeferred<Unit>()
+                val deleteCommitted=CompletableDeferred<Unit>()
+                val failCommits=java.util.concurrent.atomic.AtomicInteger(2)
+                val gateRecovery=java.util.concurrent.atomic.AtomicBoolean(false)
+                val recoveryReads=java.util.concurrent.atomic.AtomicInteger()
+                val dao=object: DownloadDao by real {
+                    override fun observeAll(): kotlinx.coroutines.flow.Flow<List<DownloadJobEntity>> {
+                        if(gateRecovery.get() && recoveryReads.incrementAndGet()==2) {
+                            return kotlinx.coroutines.flow.flow {
+                                val snapshot=real.observeAll().first()
+                                check(snapshot.any { it.id==victim.id })
+                                snapshotTaken.complete(Unit)
+                                releaseSnapshot.await()
+                                emit(snapshot)
+                            }
+                        }
+                        return real.observeAll()
+                    }
+                    override suspend fun upsert(job: DownloadJobEntity) {
+                        if(job.id==transfer.id && job.state==QueueStates.COMPLETED &&
+                            failCommits.getAndDecrement()>0)
+                            throw android.database.sqlite.SQLiteException("injected commit failure")
+                        real.upsert(job)
+                    }
+                    override suspend fun delete(job: DownloadJobEntity) {
+                        real.delete(job)
+                        if(job.id==victim.id) deleteCommitted.complete(Unit)
+                    }
+                }
+                var transfers=0
+                val q=DownloadQueue(dao,mapOf("yandex" to DownloadHandler { job,progress ->
+                    assertEquals(transfer.id,job.id)
+                    transfers++
+                    progress(EpubProgress("save",42))
+                    journal.record(job.id,output)
+                    output
+                }),deleteOutput={_,_->error("Unexpected file deletion")},
+                    clearPartial={id ->
+                        if(id==victim.id) {
+                            removalStarted.complete(Unit)
+                            releaseRemove.await()
+                        }
+                    },readPartial={0L to null},publicationJournal=journal)
+                q.rememberCovers(emptyList())
+                val removing=async { q.remove(victim.id) }
+                removalStarted.await()
+                q.runUntilIdle()
+                assertTrue(q.engineError.value)
+                assertEquals(PublicationJournal.State.Published(output),journal.read(transfer.id))
+                gateRecovery.set(true)
+                val recovering=async { q.runUntilIdle() }
+                snapshotTaken.await()
+                releaseRemove.complete(Unit)
+                // RC.7 could commit deletion while recovery held a stale snapshot.
+                val premature=try {
+                    withTimeoutOrNull(500) { deleteCommitted.await(); true } ?: false
+                } finally { releaseSnapshot.complete(Unit) }
+                recovering.await()
+                removing.await()
+                assertFalse("Removal committed during recovery snapshot",premature)
+                assertNull(real.find(victim.id))
+                assertEquals(QueueStates.COMPLETED,real.find(transfer.id)?.state)
+                assertEquals(output.uri,real.find(transfer.id)?.outputUri)
+                assertEquals(1,transfers)
+                assertEquals(PublicationJournal.State.None,journal.read(transfer.id))
+                q.runUntilIdle()
+                assertNull(real.find(victim.id))
+            } finally {
+                releaseRemove.complete(Unit)
+                releaseSnapshot.complete(Unit)
+                db.close()
+                root.deleteRecursively()
+            }
+        }
+        Unit
+    }
+
     @Test fun failedRollbackPreventsDuplicatePublication() = runBlocking {
         withTimeout(15000) {
             val root=File(context.cacheDir,"publication-qa-"+UUID.randomUUID()).apply { check(mkdir()) }
