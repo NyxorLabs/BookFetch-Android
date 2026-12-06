@@ -93,6 +93,8 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                             if(e.code=="unavailable") throw EpubFailure("cbz_metadata_missing")
                             if(e.code=="invalid") throw EpubFailure("cbz_metadata_invalid")
                             throw e
+                        } catch(_: org.json.JSONException) {
+                            throw EpubFailure("cbz_metadata_invalid")
                         }
                         YandexComicExport.archiveUrl(resource,metadata,uid)
                     }

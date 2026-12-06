@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-alpha.3
+- COMICS-001B: accept source-provided ordinary CBZ/ZIP archive links on public HTTPS media origins using the same address filtering and credential isolation as audiobook downloads. Prefer explicitly allowed export URLs when supplied; otherwise use the existing comic archive metadata.
+- Distinguish missing archive metadata, missing ZIP link, malformed/conflicting metadata, rejected origin, archive HTTP 404 and redirect. Resume identity binds to the exact archive URL without storing the URL or token.
+- Version codes 1060–1064. No EPUB/audio processing, schema, signing or dependency changes. Synthetic tests only; actual source behavior still needs device verification.
+
 ## 1.1.0-alpha.2
 - COMICS-001B: port the existing server CBZ export contract to the native Yandex adapter. Only source-provided, unprotected archives and confirmed export jobs; reuse EPUB range transfer and queue/storage receipts.
 - Validate archive paths, size, CRC, supported raster pages; preserve image payloads and archive order, update ComicInfo.xml, save and open CBZ. Synthetic tests only; provider and physical acceptance remain required.
