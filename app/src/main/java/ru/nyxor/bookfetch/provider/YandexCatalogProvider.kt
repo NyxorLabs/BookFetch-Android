@@ -165,6 +165,12 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         } catch (_: Exception) { null }
 
         private fun clean(s: String) = s.filter { !it.isISOControl() }.trim().take(500)
+        private fun personNames(rows: org.json.JSONArray?): List<String> =
+            (0 until minOf(rows?.length() ?: 0,30)).mapNotNull { i ->
+                (rows?.optJSONObject(i)?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
+            }.distinct()
+        private fun publisherName(resource: JSONObject): String? =
+            (resource.optJSONObject("publisher")?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
         private fun validId(s: String) = s.matches(Regex("[A-Za-z0-9_-]{1,160}"))
 
         internal fun validSeriesPage(first: HttpUrl, next: HttpUrl): Boolean =
@@ -217,7 +223,9 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             }.distinct()
             val cover = resource.optJSONObject("cover")?.optString("url")?.let(::publicCover)
             return BookReference("yandex","$kind:$uid",title,names,cover,kind,
-                "https://books.yandex.ru/${paths.getValue(kind)}/$uid",position)
+                "https://books.yandex.ru/${paths.getValue(kind)}/$uid",position,
+                publisher=publisherName(resource),translators=personNames(resource.optJSONArray("translators")),
+                narrators=personNames(resource.optJSONArray("narrators") ?: row.optJSONArray("narrators")))
         }
 
         fun normalize(root: JSONObject): SearchPage {
@@ -243,7 +251,9 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                     "TextSerial" -> entry.optJSONObject("episodes")?.optInt("total",-1)
                     else -> null
                 }?.takeIf { it >= 0 }
-                books.putIfAbsent(id, BookReference("yandex", id, title, names, cover, kind, "https://books.yandex.ru/$path/$uid",itemCount=itemCount))
+                books.putIfAbsent(id, BookReference("yandex",id,title,names,cover,kind,"https://books.yandex.ru/$path/$uid",
+                    itemCount=itemCount,publisher=publisherName(book),translators=personNames(book.optJSONArray("translators")),
+                    narrators=if(kind=="AudioBook") personNames(entry.optJSONArray("narrators")) else emptyList()))
             }
             val cursor = (result.opt("cursor") as? String)?.takeIf { it.isNotBlank() && it.length <= 4096 }
             return SearchPage(books.values.toList(), cursor)

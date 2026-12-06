@@ -291,7 +291,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                             AudioSourceQualityPicker(selectedQuality) { if(!batchBusy) selectedQuality=it }
                             Text(stringResource(R.string.audio_profile_title))
                             AudioProfilePicker(settings.audioProfiles,profileLabel(selectedProfile.id,settings.audioProfiles),
-                                !batchBusy) { id,value -> selectedProfile=AudioProfileChoice(id,value) }
+                                !batchBusy,selectedId=selectedProfile.id) { id,value -> selectedProfile=AudioProfileChoice(id,value) }
+                            AudioProfileSummary(selectedProfile.selection)
                         }
                         if(selection.isNotEmpty()) Text(stringResource(R.string.series_consent))
                         batchResult?.let { Text(stringResource(R.string.series_result,it.first,it.second)) }
@@ -316,12 +317,14 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                         "TextSerial" -> R.string.kind_serial
                         else -> R.string.kind_text
                     },if(book.kind=="AudioBook") null else "EPUB",book.authors)
+                    BookEditionDetails(book)
                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
                     if (book.kind == "AudioBook") {
                         AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }
                         Text(stringResource(R.string.audio_profile_title), style = MaterialTheme.typography.titleSmall)
                         AudioProfilePicker(settings.audioProfiles, label = profileLabel(selectedProfile.id,settings.audioProfiles),
-                            enabled = true, onSelect = { id, value -> selectedProfile = AudioProfileChoice(id,value) })
+                            enabled = true, selectedId=selectedProfile.id,onSelect = { id, value -> selectedProfile = AudioProfileChoice(id,value) })
+                        AudioProfileSummary(selectedProfile.selection)
                         Text(stringResource(R.string.audio_profile_settings_hint),style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -372,6 +375,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         Text(stringResource(R.string.search_no_results))
         Text(stringResource(R.string.search_empty_hint),style=MaterialTheme.typography.bodySmall)
     }
+    val editionCounts=remember(books) { books.groupingBy { listOf(it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
     books.forEach { book ->
         key(book.id) {
             Card(Modifier.fillMaxWidth()) {
@@ -388,6 +392,9 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                             "TextSerial" -> R.string.kind_serial
                             else -> R.string.kind_series
                         }))
+                        BookEditionDetails(book)
+                        if((editionCounts[listOf(book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
+                            Text(stringResource(R.string.edition_identifier,book.id.substringAfter(':')),style=MaterialTheme.typography.bodySmall)
                         book.itemCount?.let { Text(stringResource(if(book.kind=="TextSerial") R.string.serial_count else R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
                         if (book.kind=="TextSerial") {
                             Button(enabled=!batchBusy,onClick={openSerial(book)}) { Text(stringResource(R.string.serial_open)) }
@@ -447,4 +454,11 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
     if (cursor != null) OutlinedButton(enabled = !busy && !changed, onClick = { search(true) }) {
         Text(stringResource(R.string.search_more))
     }
+}
+
+@Composable
+private fun BookEditionDetails(book: BookReference) {
+    book.publisher?.let { Text(stringResource(R.string.edition_publisher,it),style=MaterialTheme.typography.bodySmall) }
+    if(book.translators.isNotEmpty()) Text(stringResource(R.string.edition_translator,book.translators.joinToString(", ")),style=MaterialTheme.typography.bodySmall)
+    if(book.narrators.isNotEmpty()) Text(stringResource(R.string.edition_narrator,book.narrators.joinToString(", ")),style=MaterialTheme.typography.bodySmall)
 }

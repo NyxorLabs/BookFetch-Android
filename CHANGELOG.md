@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.14.4 (combined UI-007/011/012/013/016/017/019/021)
+- Show source edition metadata when available and distinguish otherwise identical editions without deduplicating different IDs.
+- Share phase-specific progress between cards and notifications, keep previous transfer counters distinct, use indeterminate saving/finalization, show finishing when conversion reaches its measured total, avoid duplicate multi-job notification counts.
+- Improve audio profile creation/editing and selection, display read-only output summary, group settings and add accessible parallelism labels. Simplify user-facing connection and search text while retaining diagnostics and consent.
+- No changes to export mechanisms, Room schema or signing. Device acceptance remains pending.
+
 ## 1.0.0-alpha.14.3 (UI-004/005/006/020)
 - Add explicit cancel-download confirmation with title, loss-of-progress warning and conditional pause alternative; retain existing queue eligibility checks. Separate local account disconnect and legacy credential removal confirmations.
 - Include title, available authors, book type/EPUB format in single download and retry confirmations. Keep original authorization consent. Clarify record-only versus record-and-files deletion and library/partial-cache consequences.

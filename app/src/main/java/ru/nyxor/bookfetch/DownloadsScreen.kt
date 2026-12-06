@@ -365,8 +365,11 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
     DownloadPresentation.transcodeElapsedMs(job,now)?.let { elapsed ->
         Text(stringResource(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(elapsed)), style = MaterialTheme.typography.bodySmall)
     }
-    Text(if (eta != null && eta > 0) stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta))
-        else stringResource(R.string.audio_transcode_eta_calculating),style = MaterialTheme.typography.bodySmall)
+    Text(when {
+        overall!=null && overall>=1f -> stringResource(R.string.download_notification_finishing)
+        eta!=null && eta>0 -> stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta))
+        else -> stringResource(R.string.audio_transcode_eta_calculating)
+    },style=MaterialTheme.typography.bodySmall)
 }
 
 @Composable
@@ -416,7 +419,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
     val merging = DownloadPresentation.isMergeStage(job.stage) && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)
-    val chapterFraction = DownloadPresentation.chapterFraction(job)
+    val phaseFraction=DownloadPresentation.activeFraction(job)
+    val retainedFraction=DownloadPresentation.retainedFraction(job)
+    val transferredLabel=if(QueueStates.usesEpisodeCache(job)) R.string.serial_downloaded_count else R.string.audio_transcode_downloaded
     val mergeFraction = DownloadPresentation.mergeFraction(job)
     if (job.stage == "audio_transcode" && job.state == QueueStates.RUNNING) {
         if (chapters != null) Text(stringResource(R.string.audio_transcode_downloaded,job.chaptersDone ?: 0,chapters),
@@ -427,17 +432,17 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     }
     if (stable) {
         if (QueueStates.usesEpisodeCache(job) && chapters!=null)
-            Text(stringResource(R.string.serial_progress,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.serial_downloaded_count,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodySmall)
         if (job.bookId.startsWith("AudioBook:")) {
-            Text(if (chapters != null) stringResource(R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters)
+            Text(if (chapters != null) stringResource(R.string.audio_transcode_downloaded, job.chaptersDone ?: 0, chapters)
                 else stringResource(R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val fraction = if (merging) mergeFraction else chapterFraction ?: total?.takeIf { it > 0 }?.let { (job.bytesDownloaded.toFloat() / it).coerceIn(0f, 1f) }
-        if (fraction != null || job.state != QueueStates.RUNNING)
-            LinearProgressIndicator(progress = { fraction ?: 0f }, modifier = Modifier.fillMaxWidth())
-        else LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (job.bookId.startsWith("AudioBook:")) {
-            val chapter = if (merging) mergeProgressText(job,mergeFraction) else if (chapters != null && job.chapterBytes != null && job.chapterTotalBytes != null)
+        val fraction=if(job.state==QueueStates.RUNNING) phaseFraction else retainedFraction
+        if(fraction!=null) LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
+        else if(job.state==QueueStates.RUNNING || job.state==QueueStates.CANCELLING || job.state==QueueStates.PAUSING)
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (QueueStates.usesChapterCache(job)) {
+            val chapter = if (merging) mergeProgressText(job,mergeFraction) else if (job.stage in setOf("download","audio_connect","audio_network_retry","audio_verify") && chapters != null && job.chapterBytes != null && job.chapterTotalBytes != null)
                 stringResource(if(QueueStates.usesEpisodeCache(job)) R.string.serial_current_episode else R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
                     downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)) else ""
             Text(chapter, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -447,20 +452,18 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         return
     }
-    if (chapters != null && QueueStates.usesEpisodeCache(job))
-        Text(stringResource(R.string.serial_progress,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodyMedium)
-    else if (chapters != null) Text(stringResource(if ((job.stage == "audio_cache_check" || job.stage == "metadata" || job.state in setOf(QueueStates.PAUSED, QueueStates.FAILED, QueueStates.INTERRUPTED, QueueStates.QUEUED))) R.string.audio_chapters_cached else R.string.audio_chapters_progress, job.chaptersDone ?: 0, chapters),
-        style = MaterialTheme.typography.bodyMedium)
+    if(chapters!=null) Text(stringResource(transferredLabel,job.chaptersDone ?: 0,chapters),
+        style=MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
         if (merging) {
             if (mergeFraction != null) LinearProgressIndicator(progress = { mergeFraction }, modifier = Modifier.fillMaxWidth())
             else LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(mergeProgressText(job,mergeFraction), style = MaterialTheme.typography.bodySmall)
-        } else if (chapterFraction != null) LinearProgressIndicator(progress = { chapterFraction }, modifier = Modifier.fillMaxWidth())
-        else if (total != null && total > 0) LinearProgressIndicator(
-            progress = { (job.bytesDownloaded.toFloat() / total).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth())
-        else if (job.state != QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            val fraction=if(job.state==QueueStates.PAUSED) retainedFraction else phaseFraction
+            if(fraction!=null) LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
+            else if(job.state!=QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
     }
     if (job.stage in setOf("audio_connect", "audio_network_retry", "audio_verify") && job.currentChapter != null && chapters != null) {
         Text(stringResource(R.string.audio_stage_chapter, stringResource(when(job.stage) {

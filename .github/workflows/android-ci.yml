@@ -127,7 +127,7 @@ jobs:
                   assert apk.read(path)==(root/path).read_bytes()
           PY
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
-          sha256sum "$apk" | sed 's@  .*@  BookFetch-1.0.0-alpha.14.3.apk@' > "$root/corresponding-source/candidate-apk.sha256"
+          sha256sum "$apk" | sed 's@  .*@  BookFetch-1.0.0-alpha.14.4.apk@' > "$root/corresponding-source/candidate-apk.sha256"
       - name: Build independently linked replacement library and re-sign test APK
         run: bash native/mp3/verify-replacement.sh "$RUNNER_TEMP/bookfetch-mp3"
       - name: Free disk space for Android instrumentation
@@ -215,14 +215,14 @@ jobs:
           root="$RUNNER_TEMP/bookfetch-mp3"
           dest="$RUNNER_TEMP/bookfetch-phone-test"
           mkdir -p "$dest"
-          cp app/build/outputs/apk/release/app-release.apk "$dest/BookFetch-1.0.0-alpha.14.3.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$dest/BookFetch-1.0.0-alpha.14.4.apk"
           cp -a "$root/corresponding-source/." "$dest/"
           (cd "$dest"; sha256sum --check SHA256SUMS; sha256sum --check candidate-apk.sha256)
       - name: Upload signed phone-test APK with exact corresponding source
         if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.0.0-alpha.14.3-phone-test
+          name: BookFetch-Android-1.0.0-alpha.14.4-phone-test
           path: ${{ runner.temp }}/bookfetch-phone-test/
           if-no-files-found: error
       # Owner approval covers successful main pushes for phone testing only.

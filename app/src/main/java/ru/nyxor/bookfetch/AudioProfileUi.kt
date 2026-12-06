@@ -8,6 +8,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,13 +34,17 @@ internal fun profileLabel(id: String, custom: List<AudioProfile>): String =
 
 @Composable
 private fun <T> AudioChoice(label: String, items: List<T>, labelFor: @Composable (T) -> String,
-    enabled: Boolean = true,onChoose: (T) -> Unit) {
+    enabled: Boolean = true,selected: T?=null,onChoose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { open = true }, enabled = enabled,modifier = Modifier.fillMaxWidth()) { Text(label) }
+        OutlinedButton(onClick={open=true},enabled=enabled,modifier=Modifier.fillMaxWidth()) {
+            Text(label,modifier=Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown,contentDescription=null)
+        }
         DropdownMenu(expanded=open,onDismissRequest={open=false}) {
             items.forEach { item ->
-                DropdownMenuItem(text={Text(labelFor(item))},onClick={open=false;onChoose(item)})
+                DropdownMenuItem(text={Text(labelFor(item))},onClick={open=false;onChoose(item)},
+                    trailingIcon={if(item==selected) Icon(Icons.Default.Check,contentDescription=stringResource(R.string.audio_profile_selected))})
             }
         }
     }
@@ -45,10 +52,10 @@ private fun <T> AudioChoice(label: String, items: List<T>, labelFor: @Composable
 
 @Composable
 internal fun AudioProfilePicker(custom: List<AudioProfile>, label: String, enabled: Boolean,
-    onSelect: (String,AudioSelection) -> Unit) {
+    selectedId: String?=null,onSelect: (String,AudioSelection) -> Unit) {
     val ids = AudioProfiles.builtIn.keys.toList()+custom.map { it.id }
     val available = ids.filter { id -> AudioProfiles.find(id,custom)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes } == true }
-    AudioChoice(label,available,{ id -> profileLabel(id,custom) },enabled) {
+    AudioChoice(label,available,{ id -> profileLabel(id,custom) },enabled,selectedId) {
         AudioProfiles.find(it,custom)?.let { selection -> onSelect(it,selection) }
     }
 }
@@ -74,10 +81,10 @@ internal fun AudioSourceQualityPicker(value: AudioQuality, onChange: (AudioQuali
 internal fun AudioProfileFields(value: AudioSelection, onChange: (AudioSelection)->Unit) {
     Text(stringResource(R.string.audio_output_mode),style=MaterialTheme.typography.titleSmall)
     AudioChoice(stringResource(audioSaveModeLabel(value.mode)),AudioSaveMode.available(BuildConfig.MP3_NATIVE),
-        { stringResource(audioSaveModeLabel(it)) }) { onChange(value.copy(mode=it)) }
+        { stringResource(audioSaveModeLabel(it)) },selected=value.mode) { onChange(value.copy(mode=it)) }
     if (value.mode.transcodes) {
         Text(stringResource(R.string.audio_encoding),style=MaterialTheme.typography.titleSmall)
-        AudioChoice(mp3EncodingLabel(value.encoding),Mp3Encoding.entries.toList(),{mp3EncodingLabel(it)}) {
+        AudioChoice(mp3EncodingLabel(value.encoding),Mp3Encoding.entries.toList(),{mp3EncodingLabel(it)},selected=value.encoding) {
             onChange(value.copy(encoding=it))
         }
         Text(stringResource(R.string.audio_mp3_note),style=MaterialTheme.typography.bodySmall)
@@ -98,7 +105,7 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
     if(!BuildConfig.MP3_NATIVE) Text(stringResource(R.string.audio_profile_native_unavailable),style=MaterialTheme.typography.bodySmall)
     val default = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
     val defaultLabel = profileLabel(default.id,settings.audioProfiles)
-    AudioProfilePicker(settings.audioProfiles,stringResource(R.string.audio_profile_default_value,defaultLabel),enabled) { id,_ -> onDefault(id) }
+    AudioProfilePicker(settings.audioProfiles,stringResource(R.string.audio_profile_default_value,defaultLabel),enabled,selectedId=default.id) { id,_ -> onDefault(id) }
     for(profile in settings.audioProfiles) {
         key(profile.id) {
             Card(Modifier.fillMaxWidth()) {
@@ -129,13 +136,13 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
                 it.id!=profile.id && it.name.equals(name.trim(),true)
             }
             AlertDialog(onDismissRequest={editing=null},
-                title={Text(stringResource(R.string.audio_profile_edit))},
+                title={Text(stringResource(if(settings.audioProfiles.any { it.id==profile.id }) R.string.audio_profile_edit else R.string.audio_profile_add))},
                 text={
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value=name,onValueChange={name=it.take(64)},
                             label={Text(stringResource(R.string.audio_profile_name))},
-                            singleLine=true,isError=name.isNotBlank() && !valid,modifier=Modifier.fillMaxWidth())
-                        if(!valid) Text(stringResource(R.string.audio_profile_invalid_name),style=MaterialTheme.typography.bodySmall)
+                            singleLine=true,isError=name.isNotBlank() && !valid,modifier=Modifier.fillMaxWidth(),
+                            supportingText={if(!valid) Text(stringResource(R.string.audio_profile_invalid_name))})
                         AudioProfileFields(selection){selection=it}
                     }
                 },
@@ -151,4 +158,11 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
             confirmButton={TextButton(onClick={removing=null;onDelete(profile.id)}){Text(stringResource(R.string.audio_profile_delete))}},
             dismissButton={TextButton(onClick={removing=null}){Text(stringResource(R.string.yandex_cancel))}})
     }
+}
+
+@Composable
+internal fun AudioProfileSummary(selection: AudioSelection) {
+    Text(stringResource(R.string.audio_profile_output_summary,stringResource(audioSaveModeLabel(selection.mode))),
+        style=MaterialTheme.typography.bodySmall)
+    if(selection.mode.transcodes) Text(mp3EncodingLabel(selection.encoding),style=MaterialTheme.typography.bodySmall)
 }

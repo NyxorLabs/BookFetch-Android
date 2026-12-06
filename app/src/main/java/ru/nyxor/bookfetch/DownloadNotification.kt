@@ -51,7 +51,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             getString(R.string.audio_merge_verify_progress,percent)
         job.stage == "download" && job.chaptersTotal != null ->
             getString(if(QueueStates.usesEpisodeCache(job)) R.string.serial_notification else R.string.download_notification_audio_transfer,job.chaptersDone ?: 0,job.chaptersTotal,percent ?: 0)
-        !DownloadPresentation.isMergeStage(job.stage) && job.currentChapter != null && job.chaptersTotal != null ->
+        job.stage in setOf("audio_connect","audio_network_retry","audio_verify") && job.currentChapter != null && job.chaptersTotal != null ->
             getString(R.string.audio_stage_chapter,getString(stage),job.currentChapter,job.chaptersTotal)
         else -> getString(stage)
     }
@@ -186,8 +186,10 @@ internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pendi
             active.size > 1 -> getString(R.string.download_notification_multiple, active.size)
             else -> job?.title ?: getString(R.string.download_notification_channel)
         })
-        .setContentText(if (active.size > 1) withPending(getString(R.string.download_notification_multiple,active.size),pending)
-            else withPending(stage,pending))
+        .setContentText(if(active.size>1) {
+            if(pending>0) getString(R.string.download_notification_queued,pending)
+            else getString(R.string.download_notification_details)
+        } else withPending(stage,pending))
         .setContentIntent(open)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
@@ -206,7 +208,7 @@ internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pendi
                 getString(R.string.download_notification_percent_line,stageText,rowPercent) else stageText
             style.addLine(getString(R.string.download_notification_job_line,row.title,detail))
         }
-        style.setSummaryText(withPending(getString(R.string.download_notification_multiple,active.size),pending))
+        if(pending>0) style.setSummaryText(getString(R.string.download_notification_queued,pending))
         builder.setStyle(style)
     } else if (job != null) {
         if (job.state == QueueStates.RUNNING && job.stage == "audio_transcode") {

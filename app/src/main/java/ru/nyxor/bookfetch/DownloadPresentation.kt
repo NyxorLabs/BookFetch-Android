@@ -25,6 +25,27 @@ internal object DownloadPresentation {
         return ((job.chapterBytes ?: 0L).coerceIn(0L,total).toDouble()/total).toFloat()
     }
 
+    /** Current phase only: previously downloaded bytes never measure saving,
+     * metadata preparation or finalization. A null value means indeterminate. */
+    fun activeFraction(job: DownloadJobEntity): Float? {
+        if(job.state!=QueueStates.RUNNING) return null
+        return when(job.stage) {
+            "audio_merge","audio_merge_verify","audio_transcode" -> mergeFraction(job)
+            "download","audio_connect","audio_network_retry","audio_verify" ->
+                chapterFraction(job) ?: if(job.stage=="download") byteFraction(job) else null
+            else -> null
+        }
+    }
+
+    private fun byteFraction(job: DownloadJobEntity): Float? {
+        val total=job.totalBytes?.takeIf { it>0 } ?: return null
+        return (job.bytesDownloaded.coerceIn(0L,total).toDouble()/total).toFloat()
+    }
+
+    fun retainedFraction(job: DownloadJobEntity): Float? =
+        if(job.state in setOf(QueueStates.PAUSED,QueueStates.QUEUED,QueueStates.INTERRUPTED,QueueStates.FAILED))
+            chapterFraction(job) ?: byteFraction(job) else null
+
     fun transcodeChapterFraction(job: DownloadJobEntity): Float? =
         if (job.stage == "audio_transcode") job.transcodeChapterPermille?.coerceIn(0,1000)?.div(1000f) else null
 

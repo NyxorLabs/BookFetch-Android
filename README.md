@@ -2,7 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.3 explicit action confirmations
+## Status: 1.0.0-alpha.14.4 combined UI polish candidate
+
+UI-007/011/012/013/016/017/019/021: surface real source publisher, translator and narrator information, with distinct source edition IDs if otherwise indistinguishable; use phase-specific progress in cards and notifications, indeterminate finalization, explicit downloaded counters and finishing instead of a false ETA; reduce repeated notification counts. Improve profile selection with current selection marker and read-only output summary, distinct create/edit titles, settings grouping, accessibility descriptions for simultaneous download controls, and user-facing account/search language. Source quality remains separate from profiles. No downloader, database or signing changes. CI and device acceptance pending.
+
+Alpha.14.3: CI #92 succeeded; independent QA 59 PASS, 4 BLOCKED, no FAIL. B10/B16/B21/B22 remain outstanding (legacy credentials, private cache cleanup, safe account disconnect and re-login).
+
+### Previous milestone: 1.0.0-alpha.14.3 explicit action confirmations
 
 UI-004/005/006/020: confirm cancelling a live cancellable job with its title and explicit loss-of-progress warning; mention Pause only when currently available. Recheck queue eligibility before showing confirmation and rely on existing mutex-protected queue actions. Distinguish record-only deletion from record-and-files; explain library and retained-progress consequences. Identify the book and format in single export/retry dialogs and retain existing rights consent. Separately confirm local Yandex ID disconnect and legacy credential deletion; no server revocation, other-app logout, book deletion or guaranteed cancellation of work already holding credentials. Add synthetic Compose regression for dismiss/confirm behavior and stale-job eligibility. No downloader, database or signing changes.
 

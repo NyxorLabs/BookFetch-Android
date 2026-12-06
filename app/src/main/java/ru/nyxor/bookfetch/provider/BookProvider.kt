@@ -9,7 +9,10 @@ data class BookReference(
     val kind: String = "unknown",
     val sourceUrl: String? = null,
     val position: String? = null,
-    val itemCount: Int? = null
+    val itemCount: Int? = null,
+    val publisher: String? = null,
+    val translators: List<String> = emptyList(),
+    val narrators: List<String> = emptyList()
 )
 
 data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false)

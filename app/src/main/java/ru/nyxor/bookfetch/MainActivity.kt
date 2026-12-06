@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -175,6 +177,7 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) save { repository.selectFolder(uri) }
     }
+    SettingsGroupHeading(R.string.settings_appearance_group)
     Text(stringResource(R.string.appearance), style = MaterialTheme.typography.titleMedium)
     val themes = listOf(AppTheme.SYSTEM to R.string.system_default, AppTheme.LIGHT to R.string.light, AppTheme.DARK to R.string.dark)
     Column(Modifier.fillMaxWidth().selectableGroup()) {
@@ -201,24 +204,25 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
         }
     }
     HorizontalDivider()
+    SettingsGroupHeading(R.string.settings_download_group)
     Text(stringResource(R.string.parallel_downloads), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(R.string.parallel_downloads_note), style = MaterialTheme.typography.bodySmall)
+    val decrease=stringResource(R.string.parallel_decrease)
+    val increase=stringResource(R.string.parallel_increase)
+    val currentLimit=stringResource(R.string.parallel_current,settings.parallelDownloads,MAX_PARALLEL_DOWNLOADS)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(enabled = !busy && settings.parallelDownloads > 1, onClick = {
+        OutlinedButton(modifier=Modifier.semantics { contentDescription=decrease },
+            enabled = !busy && settings.parallelDownloads > 1, onClick = {
             save { repository.setParallelDownloads(settings.parallelDownloads - 1) }
         }) { Text("−") }
         Text(settings.parallelDownloads.toString(), style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        OutlinedButton(enabled = !busy && settings.parallelDownloads < MAX_PARALLEL_DOWNLOADS, onClick = {
+            modifier = Modifier.weight(1f).semantics { contentDescription=currentLimit }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        OutlinedButton(modifier=Modifier.semantics { contentDescription=increase },
+            enabled = !busy && settings.parallelDownloads < MAX_PARALLEL_DOWNLOADS, onClick = {
             save { repository.setParallelDownloads(settings.parallelDownloads + 1) }
         }) { Text("+") }
     }
-    HorizontalDivider()
-    AudioProfilesSection(settings, enabled = !busy,
-        onSave = { profile -> save { repository.upsertAudioProfile(profile) } },
-        onDelete = { id -> save { repository.deleteAudioProfile(id) } },
-        onDefault = { id -> save { repository.setDefaultAudioProfile(id) } })
     HorizontalDivider()
     Text(stringResource(R.string.download_folder), style = MaterialTheme.typography.titleMedium)
     val folder = settings.folderUri
@@ -264,8 +268,15 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
     }) { Text(stringResource(R.string.storage_probe)) }
     probeStatus?.let { Text(stringResource(it), color = if (it == R.string.storage_probe_ok)
         MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+    HorizontalDivider()
+    SettingsGroupHeading(R.string.settings_audio_group)
+    AudioProfilesSection(settings, enabled = !busy,
+        onSave = { profile -> save { repository.upsertAudioProfile(profile) } },
+        onDelete = { id -> save { repository.deleteAudioProfile(id) } },
+        onDefault = { id -> save { repository.setDefaultAudioProfile(id) } })
     if (error) Text(stringResource(R.string.settings_error), color = MaterialTheme.colorScheme.error)
     HorizontalDivider()
+    SettingsGroupHeading(R.string.settings_about_group)
     Text(stringResource(R.string.settings_empty))
     Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
     if (BuildConfig.MP3_NATIVE) LameNoticeSection()
@@ -299,4 +310,9 @@ internal fun SettingsRadioRow(
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
         )
     }
+}
+
+@Composable
+private fun SettingsGroupHeading(label: Int) {
+    Text(stringResource(label),style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
 }
