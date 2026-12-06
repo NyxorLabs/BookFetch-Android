@@ -2,7 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.5.1 adaptive layout regression and private cache test
+## Status: 1.0.0-alpha.14.5.2 compact settings
+
+Replace always-expanded theme and language radio lists with compact accessible dropdown rows; keep simultaneous-download bounds and +/- controls on one row. Collapse folder actions and custom profile management by default, keeping current values and storage warnings visible. Preserve license notice, source link and full text in the license dialog. Settings spacing is reduced without reducing interactive targets below 48 dp. Add a Compose selection/disclosure regression. No settings schema, downloader or signing changes. CI pending. Physical QA deferred to RC.1.
+
+Alpha.14.5.1 passed CI #95; #94 was cancelled by the newer commit.
+
+### Previous milestone: 1.0.0-alpha.14.5.1 adaptive layout regression and private cache test
 
 Correct the lazy downloads list structure before acceptance, exercise 500 search results at 320 dp / 1.5x font scale, and wait for actual list semantics in UI tests. Add an isolated instrumentation regression for B16 using the same per-job cache cleanup helper as the production queue. It checks active cancellation removes EPUB, audio and serial intermediate files for the selected UUID without touching another UUID. No real accounts, books or network transfers are involved. CI pending. Physical QA remains deferred to RC.1.
 

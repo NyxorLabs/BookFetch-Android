@@ -168,7 +168,8 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                 }
                                 Page.CATALOGS,Page.SETTINGS -> {
                                     val scroll=if(page==Page.SETTINGS) settingsScroll else if(catalogOpened) accountScroll else catalogsScroll
-                                    Column(modifier.verticalScroll(scroll).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                                    Column(modifier.verticalScroll(scroll).padding(horizontal=20.dp,vertical=if(page==Page.SETTINGS) 12.dp else 20.dp),
+                                        verticalArrangement=Arrangement.spacedBy(if(page==Page.SETTINGS) 8.dp else 16.dp)) {
                                         Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
                                         if(page==Page.SETTINGS) SettingsScreen(app.settings,app.downloadStorage,settings)
                                         else CatalogsScreen(app,catalogCount,catalogOpened,{catalogOpened=it},onYandexLogin)
@@ -204,53 +205,37 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
         if (uri != null) save { repository.selectFolder(uri) }
     }
     SettingsGroupHeading(R.string.settings_appearance_group)
-    Text(stringResource(R.string.appearance), style = MaterialTheme.typography.titleMedium)
-    val themes = listOf(AppTheme.SYSTEM to R.string.system_default, AppTheme.LIGHT to R.string.light, AppTheme.DARK to R.string.dark)
-    Column(Modifier.fillMaxWidth().selectableGroup()) {
-        themes.forEach { (theme, label) ->
-            SettingsRadioRow(
-                label = stringResource(label),
-                selected = settings.theme == theme,
-                enabled = !busy,
-                onClick = { save { repository.setTheme(theme) } }
-            )
-        }
-    }
-    HorizontalDivider()
-    Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
-    val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
-    Column(Modifier.fillMaxWidth().selectableGroup()) {
-        listOf("" to R.string.system_default, "ru" to R.string.russian, "en" to R.string.english).forEach { (tag, label) ->
-            SettingsRadioRow(
-                label = stringResource(label),
-                selected = current == tag,
-                enabled = !busy,
-                onClick = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag)) }
-            )
-        }
+    val themes=listOf(AppTheme.SYSTEM to R.string.system_default,AppTheme.LIGHT to R.string.light,AppTheme.DARK to R.string.dark)
+    CompactSettingChoice(stringResource(R.string.appearance),settings.theme,themes,!busy,
+        modifier=Modifier.testTag("settings-theme")) { theme -> save { repository.setTheme(theme) } }
+    val current=AppCompatDelegate.getApplicationLocales().toLanguageTags()
+    val languages=listOf("" to R.string.system_default,"ru" to R.string.russian,"en" to R.string.english)
+    CompactSettingChoice(stringResource(R.string.language),current,languages,!busy,
+        modifier=Modifier.testTag("settings-language")) { tag ->
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
     }
     HorizontalDivider()
     SettingsGroupHeading(R.string.settings_download_group)
-    Text(stringResource(R.string.parallel_downloads), style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.parallel_downloads_note), style = MaterialTheme.typography.bodySmall)
     val decrease=stringResource(R.string.parallel_decrease)
     val increase=stringResource(R.string.parallel_increase)
     val currentLimit=stringResource(R.string.parallel_current,settings.parallelDownloads,MAX_PARALLEL_DOWNLOADS)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(modifier=Modifier.semantics { contentDescription=decrease },
-            enabled = !busy && settings.parallelDownloads > 1, onClick = {
-            save { repository.setParallelDownloads(settings.parallelDownloads - 1) }
-        }) { Text("−") }
-        Text(settings.parallelDownloads.toString(), style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f).semantics { contentDescription=currentLimit }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        OutlinedButton(modifier=Modifier.semantics { contentDescription=increase },
-            enabled = !busy && settings.parallelDownloads < MAX_PARALLEL_DOWNLOADS, onClick = {
-            save { repository.setParallelDownloads(settings.parallelDownloads + 1) }
-        }) { Text("+") }
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.parallel_downloads),modifier=Modifier.weight(1f),
+            style=MaterialTheme.typography.bodyMedium)
+        IconButton(modifier=Modifier.size(48.dp).semantics { contentDescription=decrease },enabled=!busy && settings.parallelDownloads>1,
+            onClick={save { repository.setParallelDownloads(settings.parallelDownloads-1) }}) {
+            Text("−",style=MaterialTheme.typography.titleLarge)
+        }
+        Text(settings.parallelDownloads.toString(),style=MaterialTheme.typography.titleMedium,
+            modifier=Modifier.semantics { contentDescription=currentLimit })
+        IconButton(modifier=Modifier.size(48.dp).semantics { contentDescription=increase },enabled=!busy && settings.parallelDownloads<MAX_PARALLEL_DOWNLOADS,
+            onClick={save { repository.setParallelDownloads(settings.parallelDownloads+1) }}) {
+            Text("+",style=MaterialTheme.typography.titleLarge)
+        }
     }
-    HorizontalDivider()
-    Text(stringResource(R.string.download_folder), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.parallel_downloads_note),style=MaterialTheme.typography.bodySmall,
+        color=MaterialTheme.colorScheme.onSurfaceVariant)
     val folder = settings.folderUri
     var folderLabel by remember(folder) { mutableStateOf(folder.orEmpty()) }
     var probeStatus by remember(folder) { mutableStateOf<Int?>(null) }
@@ -263,8 +248,11 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
     LaunchedEffect(folder) {
         if (folder != null) folderLabel = storage.folderLabel(folder)
     }
-    Text(if (folder == null) stringResource(R.string.storage_default) else folderLabel)
-    if (folder == null) Text(stringResource(R.string.storage_default_note), style = MaterialTheme.typography.bodySmall)
+    var folderExpanded by rememberSaveable { mutableStateOf(false) }
+    CompactSettingDisclosure(stringResource(R.string.download_folder),
+        if(folder==null) stringResource(R.string.storage_default) else folderLabel,
+        expanded=folderExpanded,onToggle={folderExpanded=!folderExpanded},modifier=Modifier.testTag("settings-folder"))
+    if (folderExpanded && folder == null) Text(stringResource(R.string.storage_default_note), style = MaterialTheme.typography.bodySmall)
     if (folder != null && !repository.hasFolderAccess(folder)) {
         Text(stringResource(R.string.folder_lost), color = MaterialTheme.colorScheme.error)
     }
@@ -274,6 +262,7 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
             permission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }) { Text(stringResource(R.string.storage_permission_grant)) }
     }
+    if(folderExpanded) {
     Button(onClick = {
         try { picker.launch(folder?.let { android.net.Uri.parse(it) }) }
         catch (_: Exception) { error = true }
@@ -292,6 +281,7 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
             catch (_: Exception) { probeStatus = R.string.storage_probe_failed }
         }
     }) { Text(stringResource(R.string.storage_probe)) }
+    }
     probeStatus?.let { Text(stringResource(it), color = if (it == R.string.storage_probe_ok)
         MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
     HorizontalDivider()
@@ -303,8 +293,7 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
     if (error) Text(stringResource(R.string.settings_error), color = MaterialTheme.colorScheme.error)
     HorizontalDivider()
     SettingsGroupHeading(R.string.settings_about_group)
-    Text(stringResource(R.string.settings_empty))
-    Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
+    Text(stringResource(R.string.version, BuildConfig.VERSION_NAME),style=MaterialTheme.typography.bodyMedium)
     if (BuildConfig.MP3_NATIVE) LameNoticeSection()
 }
 
@@ -340,5 +329,6 @@ internal fun SettingsRadioRow(
 
 @Composable
 private fun SettingsGroupHeading(label: Int) {
-    Text(stringResource(label),style=MaterialTheme.typography.titleLarge,color=MaterialTheme.colorScheme.primary)
+    Text(stringResource(label),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary,
+        modifier=Modifier.padding(top=6.dp,bottom=2.dp))
 }

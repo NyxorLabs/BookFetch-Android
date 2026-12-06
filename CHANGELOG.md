@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.14.5.2
+- Compact settings: theme and language dropdowns, inline simultaneous-download controls, collapsible storage actions and custom profiles, shorter section headings and spacing. Keep access errors, current values, license information and accessible interaction targets.
+- Add a Compose test for compact selections and disclosures. No changes to settings persistence, download engine or signing.
+
 ## 1.0.0-alpha.14.5.1
 - Correct lazy download list structure, wait for history before accessing scroll actions, and add synthetic 500-result search at narrow width and enlarged font.
 - Share the existing per-job cache cleanup path with an isolated active cancellation instrumentation test (B16); verify the selected UUID is cleared and a different UUID remains. No changes to the cleanup order, download policy, schema or signing. CI pending.

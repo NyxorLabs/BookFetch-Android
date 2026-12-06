@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -100,12 +102,24 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
     onSave: (AudioProfile)->Unit,onDelete: (String)->Unit,onDefault: (String)->Unit) {
     var editing by remember { mutableStateOf<AudioProfile?>(null) }
     var removing by remember { mutableStateOf<AudioProfile?>(null) }
-    Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.audio_profiles_snapshot_note),style=MaterialTheme.typography.bodySmall)
+    var expanded by rememberSaveable { mutableStateOf(false) }
     if(!BuildConfig.MP3_NATIVE) Text(stringResource(R.string.audio_profile_native_unavailable),style=MaterialTheme.typography.bodySmall)
     val default = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
     val defaultLabel = profileLabel(default.id,settings.audioProfiles)
-    AudioProfilePicker(settings.audioProfiles,stringResource(R.string.audio_profile_default_value,defaultLabel),enabled,selectedId=default.id) { id,_ -> onDefault(id) }
+    CompactSettingMenu(stringResource(R.string.audio_profile_default),defaultLabel,enabled,
+        modifier=Modifier.testTag("settings-default-profile")) { close ->
+        val ids=AudioProfiles.builtIn.keys.toList()+settings.audioProfiles.map { it.id }
+        ids.filter { id -> AudioProfiles.find(id,settings.audioProfiles)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes }==true }.forEach { id ->
+            DropdownMenuItem(text={Text(profileLabel(id,settings.audioProfiles))},
+                trailingIcon={if(id==default.id) Icon(Icons.Default.Check,contentDescription=stringResource(R.string.audio_profile_selected))},
+                onClick={close();onDefault(id)})
+        }
+    }
+    CompactSettingDisclosure(stringResource(R.string.settings_manage_profiles),
+        stringResource(R.string.settings_custom_profiles_count,settings.audioProfiles.size),
+        expanded=expanded,onToggle={expanded=!expanded},modifier=Modifier.testTag("settings-manage-profiles"))
+    if(expanded) {
+    Text(stringResource(R.string.audio_profiles_snapshot_note),style=MaterialTheme.typography.bodySmall)
     for(profile in settings.audioProfiles) {
         key(profile.id) {
             Card(Modifier.fillMaxWidth()) {
@@ -128,6 +142,7 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
         Text(stringResource(R.string.audio_profile_add))
     }
     Text(stringResource(R.string.audio_profile_limit),style=MaterialTheme.typography.bodySmall)
+    }
     editing?.let { profile ->
         key(profile.id) {
             var name by remember { mutableStateOf(profile.name) }

@@ -17,9 +17,8 @@ internal fun LameNoticeSection() {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     Text(stringResource(R.string.lame_notice),style=MaterialTheme.typography.bodySmall)
-    OutlinedButton(onClick={open=true},modifier=Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.lame_license))
-    }
+    CompactSettingDisclosure(stringResource(R.string.lame_license),null,
+        expanded=open,onToggle={open=true})
     if(open) {
         val content = remember {
             runCatching {
@@ -30,6 +29,7 @@ internal fun LameNoticeSection() {
         }
         AlertDialog(onDismissRequest={open=false},title={Text(stringResource(R.string.lame_license))},
             text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.lame_notice),style=MaterialTheme.typography.bodySmall)
                 Text(content ?: stringResource(R.string.lame_notice_unavailable),style=MaterialTheme.typography.bodySmall)
             }},
             confirmButton={TextButton(onClick={open=false}){Text("OK")}},
