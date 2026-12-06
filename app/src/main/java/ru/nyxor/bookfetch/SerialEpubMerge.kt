@@ -43,6 +43,66 @@ internal object SerialEpubMerge {
         out.toByteArray().also { if(it.size>1048576) fail() }
     }
     private fun encoded(path: String)=URI(null,null,path,null).rawPath
+    // Exceptional recovery for a static EPUB 2 with a stale raster declaration.
+    // Refuse ambiguous/encoded references rather than guessing or rewriting text.
+    private val staticText=setOf("application/xhtml+xml","text/html","text/css","application/x-dtbncx+xml")
+    private val raster=mapOf("jpg" to "image/jpeg","jpeg" to "image/jpeg","png" to "image/png","gif" to "image/gif")
+    private val ambiguous=Regex("""[&\\\x00]|%[0-9a-f]{2}|<\s*(?:script|svg|object|iframe|embed|applet)\b|\bon[a-z]+\s*=|javascript\s*:|data\s*:|@import\b""",RegexOption.IGNORE_CASE)
+
+    private fun unusedRaster(zip: ZipFile,pkg: Element,item: Element,opf: String,
+        names: Set<String>,check: ()->Unit): Boolean {
+        val filename=item.getAttribute("href")
+        val id=item.getAttribute("id")
+        if(item.attributes.length!=3 ||
+            !filename.matches(Regex("""[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpe?g|png|gif)""",RegexOption.IGNORE_CASE)) ||
+            raster[filename.substringAfterLast('.').lowercase(java.util.Locale.ROOT)]!=item.getAttribute("media-type")) return false
+        val path=EpubCover.resource(opf,filename) ?: return false
+        val members=zip.entries()
+        while(members.hasMoreElements()) {
+            check()
+            if(members.nextElement().name.removeSuffix("/").equals(path,ignoreCase=true)) return false
+        }
+        val nodes=pkg.getElementsByTagName("*")
+        for(i in -1 until nodes.length) {
+            check()
+            val node=if(i==-1) pkg else nodes.item(i) as Element
+            if(node===item) continue
+            val attrs=node.attributes
+            for(j in 0 until attrs.length) {
+                val attr=attrs.item(j)
+                val value=attr.nodeValue.orEmpty()
+                if(value==id || value.contains(filename,ignoreCase=true) ||
+                    (attr.namespaceURI=="http://www.w3.org/XML/1998/namespace" && attr.localName=="base") ||
+                    (attr.localName in setOf("href","src") && ambiguous.containsMatchIn(value))) return false
+            }
+        }
+        val declared=linkedMapOf<String,String>()
+        for(other in children(one(pkg,OPF,"manifest"),OPF,"item")) {
+            check()
+            if(other===item) continue
+            val name=EpubCover.resource(opf,other.getAttribute("href")) ?: return false
+            val media=other.getAttribute("media-type")
+            if(name !in names || name in declared || (media !in staticText && media !in raster.values)) return false
+            declared[name]=media
+        }
+        val ignored=setOf("mimetype","META-INF/container.xml",opf,"meta.json","meta_encrypted.json")
+        if((names-declared.keys-ignored).isNotEmpty()) return false
+        var total=0L
+        for((name,media) in declared) {
+            check()
+            if(media !in staticText) continue
+            val entry=zip.getEntry(name) ?: return false
+            total+=entry.size
+            if(entry.size !in 0L..1048576L || total>16L*1024*1024) return false
+            val bytes=zip.getInputStream(entry).use { it.readBytes() }
+            val content=try {
+                Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+            } catch(_: java.nio.charset.CharacterCodingException) { return false }
+            if(content.contains(filename,ignoreCase=true) || ambiguous.containsMatchIn(content)) return false
+        }
+        return true
+    }
+
     private data class Item(val path: String,val media: String,val id: String,val original: Element)
     fun merge(episodes: List<Pair<String,File>>,target: File,details: EpubDetails,source: String,
         diagnostic: (SerialMergeDiagnostic)->Unit={},
@@ -142,6 +202,7 @@ internal object SerialEpubMerge {
                         }
                         stage="manifest"
                         val items=linkedMapOf<String,Item>()
+                        val seenIds=mutableSetOf<String>()
                         val sourceItems=children(oldManifest,OPF,"item")
                         // Use the enumerated central-directory names. Android ZipFile.getEntry
                         // may resolve a directory when queried without its trailing slash and
@@ -183,7 +244,7 @@ internal object SerialEpubMerge {
                             itemReferenced=id.isNotBlank() && id in referencedIds
                             val path=EpubCover.resource(opf,item.getAttribute("href")) ?: reject("manifest_href")
                             if(id.isBlank()) reject("manifest_id_blank")
-                            if(id in items) reject("manifest_id_duplicate")
+                            if(!seenIds.add(id)) reject("manifest_id_duplicate")
                             if(media.isBlank()) reject("manifest_media_blank")
                             if(path==opf) reject("manifest_self_package")
                             if(path=="mimetype") reject("manifest_mimetype")
@@ -195,6 +256,7 @@ internal object SerialEpubMerge {
                                     check()
                                     candidate.equals(path,ignoreCase=true)
                                 }
+                                if(!itemCaseMatch && !itemReferenced && unusedRaster(zip,old,item,opf,fileNames,check)) return@forEachIndexed
                                 reject("manifest_resource_missing")
                             }
                             items[id]=Item(path,media,"e"+(index+1)+"_"+(i+1),item)
