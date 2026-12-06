@@ -1,265 +1,66 @@
+<div align="center">
+
+<img src="docs/assets/bookfetch-android-icon.svg" width="128" height="128" alt="BookFetch">
+
 # BookFetch for Android
 
-Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
+**Books and audiobooks — directly on your Android device.**
+
+[![Android CI](https://github.com/NyxorLabs/BookFetch-Android/actions/workflows/android-ci.yml/badge.svg)](https://github.com/NyxorLabs/BookFetch-Android/actions/workflows/android-ci.yml)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-7054dc)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3ddc84)](https://www.android.com/)
+
+[Download APK](https://github.com/NyxorLabs/BookFetch-Android/releases) · [Русский](README.ru.md) · [Server edition](https://github.com/NyxorLabs/BookFetch) · [Report a problem](https://github.com/NyxorLabs/BookFetch-Android/issues)
+
+</div>
+
+BookFetch is a standalone native Android application for downloading books and audiobooks from supported sources for offline use, where export is authorized. It runs on your phone or tablet without a server, Docker or Python.
+
+## Features
+
+- Search the Yandex Books catalog, view covers and book details, and sign in with Yandex ID.
+- Export supported, authorized e-books in EPUB format, including combining selected text serial episodes into one EPUB.
+- Save audiobooks as chapter files or a supported merged audio file (M4A, M4B or MP3); use processing profiles for conversion.
+- Manage a persistent background download queue with progress, pause/resume, cancellation and up to four concurrent transfers.
+- Save to Downloads or a user-selected folder. Open completed books in your preferred reader or player.
+- Russian and English interface, light/dark/system themes, adaptive phone and tablet layouts.
+
+The first release focuses on Yandex Books. OPDS and LitRes are planned, not currently available. BookFetch does not provide an internal book reader or audiobook player.
+
+## Installation
+
+Download an APK from [Releases](https://github.com/NyxorLabs/BookFetch-Android/releases). Android 8.0 (API 26) or newer is required.
+
+| APK variant | Device |
+| --- | --- |
+| `arm64-v8a` | Most modern Android phones and tablets |
+| `armeabi-v7a` | Older 32-bit ARM devices |
+| `x86_64` | 64-bit x86 devices and emulators |
+| `x86` | 32-bit x86 devices |
+| `universal` | All supported architectures; choose this if unsure |
+
+Choose one APK, not all five. Android may ask permission to install apps from the browser or file manager. Install updates over the existing official installation to retain your settings and download history. All official variants use the same application ID and signing certificate.
+
+## Getting started
+
+1. Open **Catalogs → Yandex Books** and sign in with your own Yandex ID.
+2. Search for a book or audiobook and select an available export.
+3. For audiobooks, select source quality and a processing profile if needed.
+4. Confirm that you are authorized to export the content, then start the download.
+5. Follow the transfer in **Downloads** and open the completed item from **My books**.
+
+The default destination is the system Downloads folder. A custom directory can be selected in Settings. Authentication is local to your device; no BookFetch server or separate BookFetch account is required.
+
+## Important limitations
+
+BookFetch is an independent project, not affiliated with Yandex or Bookmate. Provider interfaces may change or become unavailable. A subscription, login or visible catalog entry is not itself permission to export or redistribute content. Use only material you are authorized to export; the app does not remove DRM or bypass access controls. Android background restrictions and external storage providers may interrupt transfers. If a final save outcome cannot be established, BookFetch blocks automatic retry until the user checks the destination.
+
+## Build and contribute
+
+Kotlin, Jetpack Compose, Room and Android Gradle Plugin. See [build instructions and corresponding source](native/mp3/DISTRIBUTION.md) for the exact toolchain, native LAME build, local signing and library replacement. See [ABI packaging](docs/ABI-APKS.md) and [changelog](CHANGELOG.md). Report problems in Issues and share reproducible steps without tokens, signed URLs or copyrighted book contents.
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE) for authorized first-party material, consistent with the server project. Source-available, not OSI open source. Preserve [required notices and LGPL interoperability permission](NOTICE.md); [third-party license review](THIRD_PARTY_LICENSES.md) remains separate. License choice does not itself authorize stable distribution.
+The authorized first-party code is licensed under [PolyForm Noncommercial 1.0.0](LICENSE): public source, noncommercial use and modification. Third-party components retain their original terms. See [NOTICE](NOTICE.md), [third-party license register](THIRD_PARTY_LICENSES.md) and [LAME distribution instructions](native/mp3/DISTRIBUTION.md). Official release assets include exact corresponding source and checksums. The separate LGPL interoperability permission in NOTICE is preserved.
 
-## Status: 1.0.0-rc.9 — LICENSE-001 first-party terms and notices
-
-Owner selected PolyForm Noncommercial on 2026-12-06. Official text matches the server project and official 1.0.0 tag. Package exact project terms, notice, MIT notice and existing LAME notices; expose project notices in Settings. CI verifies all five signed APKs and records the resolved release dependency graph. No downloader, queue, database or signing changes. Exact third-party runtime notice review, durable corresponding source, owner scope and stable distribution decisions remain open.
-
-### Previous milestone: 1.0.0-rc.8 — STORAGE-001C recovery serialization and branding
-
-Use the queue mutex for initialization, retryable recovery, and state mutations; skip records reserved for deletion during external I/O. Mandatory regression orchestrates a concurrent removal and recovery after injected Room failures. Adopt the owner-approved BookFetch catalog mark as an adaptive launcher icon with a themed monochrome layer; the notification icon is unchanged. No database or signing changes. CI #107 passed. Owner confirmed the icon; independent STORAGE-001D passed, reproducing the RC.7 race 3/3 and no recurrence in RC.8 3/3. No new physical process-death tests. Stable distribution remains gated.
-
-### Previous milestone: 1.0.0-rc.7 — STORAGE-001B rollback and recovery
-
-Treat an unconfirmed file deletion or lost provider creation response as publication_uncertain; attempt every exact known file reference, preserve unknown files, block retry/resume until explicit inspection and record removal. A transient Room failure no longer permanently poisons queue initialization: retry once and allow future calls to retry if the failure persists. Add mandatory Room fault-injection and failed-rollback regressions plus unit tests. No schema, signing or feature-scope changes. CI #106 passed. Independent audit confirmed both RC.6 defects fixed but found a concurrent removal/recovery race, addressed in RC.8. Stable distribution remains gated.
-
-### Previous milestone: 1.0.0-rc.6 — STORAGE-001 publication recovery
-
-Write a private atomic completion receipt at the storage boundary before returning to the queue. Restore the exact output reference and warnings after interruption; commit Room before clearing the receipt or cache. A save interrupted without a valid receipt is ambiguous: disable retry/resume for that record, explain how to inspect the output folder, and permit explicit record-only removal without deleting unknown files. Ordinary non-interrupted save failures retain existing rollback behavior. No storage scanning, schema or signing changes. Mandatory synthetic Room/cancellation tests passed CI #105. Independent audit found unconfirmed rollback and initialization failure paths, addressed in RC.7. This is not a distributed transaction with a document provider and cannot recover an unknown URI if death precedes receipt creation.
-
-### Previous milestone: 1.0.0-rc.5 — BUILD-001 ABI APK packaging
-
-The signed phone-test package now targets five standalone APKs: universal, arm64-v8a, armeabi-v7a, x86_64 and x86, using Android Gradle Plugin ABI splits. All use application ID ru.nyxor.bookfetch, versionCode 98 and the existing distribution certificate. CI must verify every APK's manifest identity, exact ABI set, LAME libraries and notices, signing certificate, alignment and checksum. Debug and emulator tests still use the original universal build path. No application runtime, database or signing changes. All mandatory CI gates remain. CI #104 succeeded for all five APKs; the owner confirmed the ARM64 upgrade and functional check. Other physical architectures remain untested. Stable distribution remains separately gated; see [ABI packaging](docs/ABI-APKS.md).
-
-### Previous milestone: 1.0.0-rc.4 — SERIAL-003 stale raster declaration fix
-
-The source archive investigation identified an absent raster declared by the first episode's EPUB 2 manifest, without an actual content reference. RC.4 narrowly permits omission of a missing raster declaration only when the static package and its resources can be conservatively checked for references. Ambiguous or referenced resources, missing text, unsafe paths and protected input still reject the entire merge. Original content bytes are preserved. CI #102 passed the fix and synthetic nine-episode Android regressions before this version bump. RC.4 main CI #103 succeeded; the owner confirmed that the nine-episode serial was exported, reads correctly, and has the correct episode order and final episode. Cover display was not separately confirmed. See [RC.4 acceptance](docs/ACCEPTANCE-RC4.md). No signing, schema, provider permissions or stable publication changes.
-
-### Previous milestone: 1.0.0-rc.3.1 — exact ZIP member lookup
-
-CI #100 compiled and signed RC.3 but failed Android instrumentation: the manifest_directory fixture did not trigger rejection. Use exact central-directory enumeration for files and directories rather than platform-dependent ZipFile.getEntry alias resolution. The fixture now uses an empty directory and verifies its actual archived name. All diagnostic tests remain mandatory. No relaxation of validation or change to download/cache/schema/signing. This addressed the CI defect; CI #101 passed. The live SERIAL-003 root cause was identified subsequently for RC.4.
-
-### Previous milestone: 1.0.0-rc.3 — SERIAL-003 manifest diagnosis
-
-RC.2 CI #99 passed; physical QA again failed after 9/9 episodes, episode=1 stage=manifest reason=manifest_entry (private report a1f2f334b518aa70e203f1921dce8f66365dae71). RC.3 distinguishes blank or duplicate ID, blank media type, package/mimetype/container references, directories, missing resources and unsafe href. Adds only fixed item ordinal, media class, direct package-reference flag and case-insensitive existence hint; no actual source paths, metadata or content in diagnostic. The reference flag does not establish that an item is safe to remove. Mandatory Android regression verifies every diagnostic branch and no partial output. No validation relaxed, no automatic repair or change to download/cache/schema/signing. CI and targeted physical retry pending. Stable remains NO-GO.
-
-### Previous milestone: 1.0.0-rc.2 — SERIAL-003 diagnostic candidate
-
-RC.1 physical QA attempt-03: 64 PASS, 1 FAIL, 8 BLOCKED, 32 NOT TESTED (private report 0f001e1603956e3532a2bcbfac65215bf59dadbe). RC05 fails reproducibly after all 9 episodes download; exact rejection branch is not yet known. RC.2 adds fixed, privacy-preserving BookFetchSerial merge failure diagnostics (episode number, stage, reason) and mandatory Android instrumentation covering 9 synthetic EPUB2 episodes through merge and metadata preparation, and rejection of unsupported/protected inputs. It does not relax validation or change provider permissions, source formats, cache policy, database or signing. This is a diagnostic candidate, not a confirmed fix. Retest the authorized failing serial and capture only the fixed diagnostic line; retain NO-GO until the cause is resolved and physical acceptance completed. CI pending.
-
-### Previous milestone: 1.0.0-rc.1 — release candidate for owner acceptance
-
-Feature freeze: this is a signed phone-test candidate, not an approved stable release or public distribution. It carries the same application ID, permanent signing certificate, Room schema and runtime code as alpha.14.5.3 (CI #97 succeeded). The candidate CI must pass independently. Run the consolidated [RC.1 acceptance plan](docs/ACCEPTANCE-RC1.md) on the physical Android device after successful CI.
-
-Included: experimental Yandex Books catalog, Yandex ID login, explicitly authorized EPUB and text-serial export, series selection, audio downloads and supported processing profiles, persistent background queue, resume/cancel, completed-book view and external reader/player opening, English/Russian UI, adaptive layouts and compact settings. No DRM removal or access-control bypass. OPDS and Litres are not implemented. The original provider roadmap targeted OPDS for 1.0.0; the owner must explicitly resolve that stable-release scope before publication. No new provider is added during RC testing.
-
-Stable publication remains gated on candidate acceptance, resolution of release-blocking defects, owner decision on scope and application licensing, and durable corresponding-source distribution with the exact signed APK. The application root license has not been declared. See native/mp3/DISTRIBUTION.md. No tag or GitHub Release is created by this candidate bump.
-
-### Previous milestone: 1.0.0-alpha.14.5.3 landscape and popup alignment
-
-Address owner screenshots: align compact settings menus to the trailing value and arrow, constrain menu width to the available row, use a compact independently scrollable icon rail on wide windows below 480 dp height, and omit the redundant app bar there. All five destinations retain 48 dp targets, selected state and accessible names. Add a 280 dp-high rail regression. Normal portrait and taller wide layouts retain existing navigation. CI pending; physical verification deferred to RC.1.
-
-Alpha.14.5.2 passed CI #96.
-
-### Previous milestone: 1.0.0-alpha.14.5.2 compact settings
-
-Replace always-expanded theme and language radio lists with compact accessible dropdown rows; keep simultaneous-download bounds and +/- controls on one row. Collapse folder actions and custom profile management by default, keeping current values and storage warnings visible. Preserve license notice, source link and full text in the license dialog. Settings spacing is reduced without reducing interactive targets below 48 dp. Add a Compose selection/disclosure regression. No settings schema, downloader or signing changes. CI pending. Physical QA deferred to RC.1.
-
-Alpha.14.5.1 passed CI #95; #94 was cancelled by the newer commit.
-
-### Previous milestone: 1.0.0-alpha.14.5.1 adaptive layout regression and private cache test
-
-Correct the lazy downloads list structure before acceptance, exercise 500 search results at 320 dp / 1.5x font scale, and wait for actual list semantics in UI tests. Add an isolated instrumentation regression for B16 using the same per-job cache cleanup helper as the production queue. It checks active cancellation removes EPUB, audio and serial intermediate files for the selected UUID without touching another UUID. No real accounts, books or network transfers are involved. CI pending. Physical QA remains deferred to RC.1.
-
-### Previous milestone: 1.0.0-alpha.14.5 adaptive layout and bounded list composition
-
-Search, Downloads and My books use LazyColumn with stable keys and independently retained positions. History stays collected at the root; wait for its first snapshot before attaching restored positions. New/cleared searches reset their own list position. Session-only search results are not restored after Activity recreation. Wide layouts (600 dp and above) use a navigation rail and content width capped at 840 dp; narrow or enlarged-font navigation shows the selected label and retains accessible icon descriptions. Long destructive dialog content scrolls. A synthetic 500-record navigation regression tests offscreen composition and retained scroll anchors. No measured physical-device frame-rate claim, no changes to download engines, Room or signing. Physical adaptive-layout/performance and real notification-shade tests remain RC acceptance gates.
-
-Alpha.14.4 passed CI #93; physical acceptance deferred to RC.1 by owner.
-
-### Previous milestone: 1.0.0-alpha.14.4 combined UI polish candidate
-
-UI-007/011/012/013/016/017/019/021: surface real source publisher, translator and narrator information, with distinct source edition IDs if otherwise indistinguishable; use phase-specific progress in cards and notifications, indeterminate finalization, explicit downloaded counters and finishing instead of a false ETA; reduce repeated notification counts. Improve profile selection with current selection marker and read-only output summary, distinct create/edit titles, settings grouping, accessibility descriptions for simultaneous download controls, and user-facing account/search language. Source quality remains separate from profiles. No downloader, database or signing changes. CI and device acceptance pending.
-
-Alpha.14.3: CI #92 succeeded; independent QA 59 PASS, 4 BLOCKED, no FAIL. B10/B16/B21/B22 remain outstanding (legacy credentials, private cache cleanup, safe account disconnect and re-login).
-
-### Previous milestone: 1.0.0-alpha.14.3 explicit action confirmations
-
-UI-004/005/006/020: confirm cancelling a live cancellable job with its title and explicit loss-of-progress warning; mention Pause only when currently available. Recheck queue eligibility before showing confirmation and rely on existing mutex-protected queue actions. Distinguish record-only deletion from record-and-files; explain library and retained-progress consequences. Identify the book and format in single export/retry dialogs and retain existing rights consent. Separately confirm local Yandex ID disconnect and legacy credential deletion; no server revocation, other-app logout, book deletion or guaranteed cancellation of work already holding credentials. Add synthetic Compose regression for dismiss/confirm behavior and stale-job eligibility. No downloader, database or signing changes.
-
-Alpha.14.2 passed CI #91 and 38/38 reported device scenarios (private QA report a3976e2b248664259d039dadbea4dc52215106e9); missing-file and failed-job physical scenarios were not exercised.
-
-### Previous milestone: 1.0.0-alpha.14.2 completed books and download organization
-
-UI-001/009/010/018: My books now lists completed download records, without a separate filesystem scanner or built-in reader. Open EPUB or audio using Android ACTION_VIEW with an explicit read-only content URI grant; multi-file audio presents the saved playable members in their original order. Check actual recorded file names, access and sizes; show errors instead of guessing paths or launching unrelated files. Android 8/9 legacy Downloads paths use a non-exported FileProvider with canonical-path checks. Group Downloads into in-progress, attention and completed sections, use neutral audio labels until actual files are inspected, and replace the OPDS placeholder card with a clearly unavailable feature note. History-only deletion keeps the existing files, but removes the book from this record-backed view. No new download formats, database changes or signing changes. CI and device acceptance pending.
-
-Alpha.14.1.1 passed CI #90 and 25/25 independent physical-device checks (private QA report commit 3382a2c9132bae7936e68abd777267f99fcb2d1d).
-
-### Previous milestone: 1.0.0-alpha.14.1.1 downloads scroll regression fix
-
-Independent physical-device QA for alpha.14.1 recorded 22 PASS, 1 FAIL (T03), 2 BLOCKED (T12/R03). See the private BookFetch-QA report, commit 6d339fd110d4eef2fe2bea82a34d636c7c4c5808. T03: a tab-local cold Room flow emitted an initial empty list, shortening the scrollable history and clamping its offset. Collect jobs once at the root and pass the retained list to both Downloads and Search. Add a Compose instrumentation regression using the actual navigation UI with a delayed synthetic history flow; no real downloads or account changes. CI and physical retest pending. No database or signing changes.
-
-### Previous milestone: 1.0.0-alpha.14.1 search and navigation usability
-
-UI-002/003/008/014/015: retain search input, submitted query, bounded result list, pagination, status and enqueue feedback across tab switches, including a running search. Separate scroll states for the five tabs and the nested account route. Show the submitted query, label edited input, disable pagination while the input differs, distinguish cancellation from empty success, and submit via IME Search or the button. Explicit Clear resets the search; a new request scrolls to the top. Result state is in-memory for the activity session (not a durable cache); process death or activity recreation may require a new search. No changes to provider export, Room or APK signing. State regression tests added; device UI acceptance pending.
-
-### Previous milestone: 1.0.0-alpha.13.3 combined serial EPUB candidate
-
-SERIAL-002: add an entire text serial like an ordinary EPUB download, including from a series selection. One job, ordered episode progress, complete verified unencrypted EPUB 2 episodes, conditional reuse of finalized cached episodes after a fresh access check, and one merged EPUB with namespaced resources and nested NCX navigation. Existing episode cover declarations are retained when a valid embedded raster cover is available; no additional remote cover fetching. Interrupted episodes restart; validated cached episodes require an ETag and 304 revalidation to skip content transfer. Max 200 episodes and 100 MiB combined source/output, 300 MiB expanded. Unsupported EPUB structures fail closed. No Room or signing changes. CI and real-device validation pending.
-
-### Previous milestone: 1.0.0-alpha.13.2 text serial inspection
-
-SERIAL-001: show current episode count and ordered episode metadata for a text serial using the same fixed read-only endpoints as the server. Check parent reading access before listing episodes; strictly validate parent identity, episode IDs, positions, total count and pagination (up to 200 episodes). Display true/false/unknown reading access separately. No content requests, enqueue or combined EPUB export in this milestone. Real-device metadata acceptance pending. Preserve series and existing downloads.
-
-### Previous milestone: 1.0.0-alpha.13.1.1 series selection usability
-
-Make the entire enabled series item row toggle its checkbox with a single accessible checkbox action and a minimum 48 dp touch target. Close the series dialog after the batch is queued without insertion errors; show the result and a Downloads shortcut on the original search card. For partial failure, keep the dialog open with only failed items selected for retry. Already queued and unsupported items remain disabled. No changes to provider access, download processing, database or signing.
-
-### Previous milestone: 1.0.0-alpha.13.1 series discovery and selected book downloads
-
-SERIES-001: authenticated, read-only series parts lookup using the same fixed provider endpoint as the server. Bounded pagination, same-origin and same-path validation, stable deduplication and provider order. Open a series from search, select supported unqueued books, and explicitly confirm export for each selected item. Existing per-book download handlers check access independently; audiobook selections share the chosen source quality and processing profile. Unsupported serial/comic items remain visible but disabled. No serial export yet. No Room schema or signing changes. Synthetic parsing and pagination guard tests added; live series acceptance pending.
-
-### Previous milestone: 1.0.0-alpha.12.19 acceptance candidate
-
-Feature freeze for the alpha.12 processing milestone. Add a queue-level pause/resume/checkpoint cleanup regression test using synthetic cache bytes and a fake transfer handler; existing Android instrumentation separately verifies real MP3 encoding and cache reopening. See the [physical-device acceptance checklist](docs/ACCEPTANCE-ALPHA12.md). No runtime feature, signing, migration or provider changes in this candidate. Physical-device acceptance and release readiness remain pending; successful CI is necessary but not sufficient.
-
-### Previous milestone: 1.0.0-alpha.12.18 independent source quality and processing profiles
-
-PROFILE-002: choose maximum or minimum source quality independently in the audiobook download confirmation, defaulting to maximum for each new request. The chosen processing profile exposes only its name, while output mode and MP3 encoder settings remain in profile settings. Profiles no longer contain source quality. Legacy profile JSON is read without losing IDs, names, modes, encoder settings or default profile selection; its obsolete quality field is ignored and omitted when profiles are next saved. Existing queued and completed jobs retain their immutable source quality and processing settings. EPUB behavior, database schema, background execution, signing and automatic test APK publication are unchanged. Add regression coverage for legacy profile decoding and job snapshot retention. Physical-device acceptance pending.
-
-### Previous milestone: 1.0.0-alpha.12.17 expanded download notifications
-
-NOTIFY-001: compact MP3 notifications show the title, active stage, chapter and overall progress. Expanded system-decorated RemoteViews display separate chapter and overall bars, encoding, elapsed and smoothed ETA. Both transfer hosts use a shared latest-snapshot observer: stage/chapter/state transitions publish immediately, and throttled progress is flushed on the next one-second tick even without another database emission. Notification ETA uses the same estimator algorithm with its own lifetime; predictions are approximate and may differ briefly from an independently opened screen. Hide empty queue counts. A single safely pausable running job exposes an immutable, explicit Pause action to a non-exported receiver, which rechecks queue state; no background starts or automatic resume. Parallel jobs retain per-job stage lines. System skin, available height, font scale, permissions and lock-screen visibility remain OS-controlled. Android fixture tests inflate both layouts and check progress/action state; actual HyperOS appearance and actions require physical-device acceptance. No queue persistence, converter, signing or background scheduling changes.
-
-### Previous milestone: 1.0.0-alpha.12.16.3 live MP3 ETA countdown
-
-Always show the ETA row, including a calculating state while the cache baseline or initial speed is unknown. Use cumulative newly processed work (excluding restored chapters), refresh predictions at five-second intervals, damp corrections and retain HH:MM:SS precision without coarse rounding. Between recalculations, decrement the displayed ETA every second using monotonic elapsed time. If the estimate expires before actual completion, show calculating instead of a false zero. Retain the last estimate across brief chapter boundaries; clear stale estimates after 20 seconds without measurable progress instead of counting down to a false zero. Initial estimates may appear after five seconds with sufficient new progress. ETA remains chapter-weighted and excludes subsequent metadata and save work. Unit tests cover initial estimate, smoothing, throttling, chapter boundaries, stall and resumed cache. No changes to conversion, cache, database, signing or background scheduling.
-
-### Previous milestone: 1.0.0-alpha.12.16 resumable MP3 processing
-
-AUDIO-002: verified, finalized MP3 outputs are kept in a dedicated per-job private cache, keyed to actual source bytes, fresh source identities, account, job, ordering and encoder settings. Resume reuses valid checkpoints even with holes, rejects corrupt or incomplete files, and restarts only unfinished independent chapters. The combined MP3 mode reuses a complete verified book after tagging/save interruption; an interrupted continuous encode must restart because encoder state is not persisted. Pause is enabled during separate-chapter MP3 conversion. Progress includes restored chapter count and ETA excludes restored work. Explicit cancel, retry from the beginning, removal and successful completion clear checkpoints with the original cache. Android can evict cache files; access is rechecked on resume, which still requires explicit user action after process death. No new automatic boot scheduling or signing changes. Room 10-to-11 migration preserves jobs. Unit and Android fixture tests cover checkpoint integrity and reopening; physical interruption acceptance pending.
-
-### Previous milestone: 1.0.0-alpha.12.15.1 MP3 packet timeline progress
-
-AUDIO-001 follow-up: a physical-device report showed the first chapter reaching 99% rapidly. The previous denominator was MediaFormat's declared duration, which can be incomplete for fragmented input. Measure the actual packet timeline before decoding using a separate cancellable extractor, and display indeterminate chapter progress if the timeline cannot be trusted. Log declared and measured duration and both codec EOS events. Never mark the last chapter complete until the output is finalized. Add a synthetic fragmented AAC conversion case and timestamp validation tests. The exact cause on the reported source remains unconfirmed; no background scheduling, signing or resume-cache changes.
-
-### Previous milestone: 1.0.0-alpha.12.15 MP3 processing progress and diagnosis
-
-AUDIO-001: MP3 progress includes the active chapter, separate chapter and overall chapter-weighted progress, decoded audio time, elapsed time and a rough ETA when enough progress is known. Missing track duration no longer suppresses heartbeat callbacks: the chapter remains indeterminate and decoded audio time is reported. Diagnostic logs under BookFetchAudio describe decoder metadata, work, finalization and errors without book names or URLs. A nullable Room 9-to-10 migration preserves existing jobs and settings. Existing Android instrumentation includes an additional 90-second synthetic VBR conversion with intermediate-progress assertions. No network, background scheduling or signing changes. Physical-device screen-off and long-book acceptance are pending; the actual cause of the reported 7% stall is not yet proven.
-
-### Previous CI milestone: automatic phone-test packages
-
-The owner approved automatic distribution of subsequent test builds on main on 2026-12-05. Each successful push to main now uploads the permanently signed phone-test APK with exact corresponding source, checksums and rebuild instructions after all existing checks pass. Manual `publish_test_apk` remains available; pull requests do not publish signed APKs. No stable release is created. See [distribution preparation](native/mp3/DISTRIBUTION.md) for scope and source-retention obligations. No runtime or signing-key change.
-
-### Previous profile-dialog milestone
-
-The audiobook confirmation dialog now displays the selected processing profile by name, preselected from Settings. All source-quality, output-format and encoder parameters are configured in the profile editor, not duplicated in the download dialog. The selected profile's immutable settings snapshot is passed to the existing download queue; a missing or unavailable default falls back to original chapters with a matching visible label. Text-book downloads are unchanged. Alpha.12.13 passed all original and replacement Android tests and signature checks. That iteration retained the same CI and opt-in signed phone-test package.
-
-### Previous signing milestone
-
-Alpha.12.12 passed the ZIP repacker regression tests and built the historically signed release APK. The auxiliary replacement script exited after writing the unsigned APK, without a specific failure message. Avoid reliance on SDK-dependent default debug keystore locations: generate an ephemeral CI key at a known path, configure Gradle's debug signing to use it, and use that same key to re-sign the replacement. Add named phase logs and error line diagnostics. Production signing is unchanged. The owner-approved phone-test workflow remains available after full CI passes.
-
-### Previous replacement milestone
-
-Alpha.12.11 built the release APK with the historical distribution certificate and verified its native libraries, notices and ZIP alignment. Its optional library replacement failed because writing a ZIP entry mutated the original ZipInfo. Copy the metadata before writing, and add independent repacker regression tests. Retain all original and replacement Android tests. At that milestone ordinary CI kept the signed APK internal. An owner-approved manual Android CI run could upload the signed test APK bundled with exact corresponding source, checksums and instructions; see [distribution preparation](native/mp3/DISTRIBUTION.md). No stable release is published.
-
-### Previous integration milestone
-
-Alpha.12.10 passed the complete CI including five mandatory Android API 29 x86_64 instrumentation tests: CBR/VBR, joined MP3 and ID3/cover, cancellation and limit handling, DataStore profiles, Room migration and LAME notices. This iteration retains the proven emulator setup, builds an internal release APK with the historical distribution certificate, and exercises an independently re-linked replacement LAME binary in a locally re-signed debug APK on the same emulator. Both original and replacement must pass every integration test. CI packages the exact LAME source and exact checked-in application source with checksums and reproduction instructions. At that milestone the signed binary was not uploaded pending owner approval of distribution terms and durable corresponding-source hosting. See [distribution preparation](native/mp3/DISTRIBUTION.md). Physical ARM device acceptance is still pending.
-
-
-Alpha.12.9 passed compilation, native and APK checks, KVM and AVD discovery, but the emulator still required 7372.80 MiB of free space with 7293.30 MiB available. Keep the 2 GiB userdata configuration, uninstall the unused pinned NDK after APK assembly, remove build intermediates, reclaim unrelated hosted-runner SDKs earlier and require at least 10 GiB free after emulator/image installation. Run the existing application and test APKs directly through ADB, without recompilation. An independently unit-tested parser requires all five expected Android tests to start and finish successfully, rejects skipped, failed or incomplete runs, and records the raw output and JSON summary. APK publication remains gated; no runtime or signing changes.
-
-Alpha.12.8 passed both KVM checks and AVD discovery, but the stock device tried to allocate 12288 MiB of userdata with only 3869.89 MiB available. Set the test device userdata to 2 GiB explicitly, disable an unnecessary virtual SD card, and require 4 GiB of available host space before boot. Reclaim CI-owned native build intermediates after staging and, if needed, unused preinstalled .NET/GHC SDKs on the ephemeral Ubuntu runner. Preserve APKs, JNI libraries, source package, Gradle and Android SDK. No application behavior or instrumentation changes.
-
-Alpha.12.7 confirmed the KVM group credentials, actual VM creation and SDK acceleration probe. The emulator then exited with Unknown AVD name before boot. Use a single explicit SDK user/emulator/AVD directory and pass the absolute AVD data path to avdmanager. Check config.ini, register a missing pointer only for an existing configuration, and verify emulator -list-avds before boot. Archive AVD discovery diagnostics. All five Android tests remain mandatory, and APK publication remains gated.
-
-Alpha.12.6 passed native builds, unit tests, APK checks and KVM_CREATE_VM, but the SDK's own ProbeKVM rejected the runner because the kvm group had no members. Add the unprivileged runner to kvm and re-execute the integration script with refreshed group credentials via sg. Verify both active credentials and explicit membership; retain actual KVM VM creation, SDK acceleration check, bounded emulator startup and mandatory instrumentation. No application behavior or signing changes.
-
-Alpha.12.5 passed compilation and APK checks, but the live job displayed repeated ADB device-not-found messages before any instrumentation. Replace opaque emulator-runner polling with direct accelerated SDK emulator launch. Diagnose CPU virtualization, try loading the applicable KVM kernel module if no device is present, grant only the hosted runner user device access if needed, and require a successful real KVM_CREATE_VM call. No unverified software-emulation fallback. Preserve emulator stdout/stderr, fail immediately if the process exits, bound boot to eight minutes, and archive startup diagnostics. The same Android tests remain mandatory. If hosted virtualization is unavailable, the integration gate fails explicitly rather than reporting a false pass. Native APK publication remains disabled.
-
-Alpha.12.4 passed native builds, unit tests, lint, APK assembly and exact license-byte checks, but stopped at the KVM device-access preflight before instrumentation. Pin Ubuntu 24.04, wait for the udev event, try a runner-user ACL when necessary, and verify the actual KVM API. If acceleration is unavailable, the same mandatory API 29 x86_64 tests run with software emulation, with a larger boot/job timeout. No application behavior or instrumentation tests changed.
-
-Alpha.12.3 compiled successfully, including the instrumentation APK, but CI stopped before the emulator because the notice comparison incorrectly removed the assets directory from the staged path. Compare the exact packaged bytes against the original staged assets and report missing or mismatched files explicitly. The encoder, profile implementation and instrumentation tests are unchanged.
-
-The alpha.12.2 internal candidate passed the host encoder, four ABI cross-builds, Android lint, unit tests and APK layout checks. This iteration adds Android API 29 x86_64 instrumentation using synthetic AAC fixtures: real MediaCodec-to-LAME CBR/VBR, multi-chapter output, embedded tags, cancellation and limit failures, PCM mismatch rejection, DataStore profiles and a real Room 8-to-9 upgrade. The emulator results are pending until CI completes. This is not a physical ARM device test.
-
-Audio output remains original chapters, merged AAC M4A/M4B, or CBR/VBR MP3 chapters/book. Existing jobs retain their settings; custom profiles may be edited without changing jobs. No resampling, M4B chapter markers or runtime changes to the network layer.
-
-Native APKs now include original upstream license notices, the exact source SHA-256 and build commit information, displayed in Settings. CI stages the unmodified LAME archive and build references as a separate corresponding-source artifact. At that milestone native APK publication was withheld pending review of the distribution terms and tested user-rebuild procedure. See [native/mp3/README.md](native/mp3/README.md) and [distribution preparation](native/mp3/DISTRIBUTION.md).
-
-
-Choose source chapters (default), one M4A or one M4B in the download dialog. M4B uses the existing verified lossless AAC/MP4 merge, embedded book metadata and artwork, iTunes audiobook media kind, and a .m4b filename. If lossless merge is unsupported, the existing separate-chapter fallback is explicitly reported. Room migration 7 to 8 retains prior jobs and persists the new selection across retries. Storage and exact output deletion support M4B. Internal chapter markers and actual AAC-to-MP3 transcoding are not implemented in this stage. Physical-device M4B validation pending.
-
-A device A/B test isolated the extended-size mdat header as a cause of missing text tags in AIMP, independently of the MP4 major brand. For ordinary M4A, replace eligible 16-byte mdat headers with an 8-byte free box and an 8-byte standard mdat header. Preserve payload offsets, sample tables, audio bytes and the original brand. Larger media boxes that cannot use a 32-bit size retain their extended header; fragmented M4A remains unchanged. Full merged-file acceptance pending.
-
-Remove only a recognized movie-level Android muxer metadata block containing exactly com.android.version and com.video.file.type with validated value types. Preserve all other metadata and audio offsets. This tests the hypothesis that competing movie-level metadata prevents AIMP from reading standard book tags; AIMP acceptance pending.
-
-Normalize recognizable headerless moov/meta mdta blocks produced by Android MediaMuxer to ISO FullBox layout. Preserve all keyed values and audio offsets. A real user-provided merged file was readable by FFprobe but not Mutagen until this four-byte header was inserted; AIMP acceptance still requires device testing. No user media is included in the repository.
-
-Use source title/name or the existing search-card title as fallback for book title and album. Check merged title, album and artist via Android MediaMetadataRetriever after audio validation; retain the valid tagged file and report unconfirmed text or missing source author. The specific AIMP failure remains unconfirmed until a real affected output is inspected. A large playable M4A host regression test checks actual FFprobe text, artwork and audio hash.
-
-Stream ordinary M4A movie children, including large audio sample tables, without materializing the full moov atom. Edit only bounded user metadata and preserve audio bytes and absolute sample offsets. The 4 MiB metadata and 1 MiB embedded JPEG limits remain; fragmented M4A keeps its existing bounded path. Host tests exercise large technical tables before and after media, exact byte preservation and oversized metadata rejection. Physical-device validation is pending.
-
-Support strictly validated AAC roll recovery sample groups; reject unknown or malformed group layouts. Real AAC tests use the independent ffprobe packet count, including encoder priming. Failed CI tests now expose detailed reports.
-
-For conventional single-track M4A with supported sample tables, verify every encoded AAC access unit using buffered sequential reads, the original length-prefixed SHA-256, sample count and cumulative timestamps. Native extractor verification remains the fallback for other layouts. Reuse the merge proof to verify metadata-only output with the same buffered method; retain the existing safe fallback. No audio decoding or transcoding. Performance on a physical Android device is pending.
-
-The shared foreground-service and UIDT notification now reports merge chapter counts, indeterminate container finalization and integrity verification percentages. Parallel jobs show per-job stages in expanded notifications; mixed-stage jobs do not display a misleading aggregate percentage. Device notification appearance and lock-screen visibility depend on Android settings.
-
-Show independent merge chapter counts, indeterminate container finalization and sample verification progress in search and Downloads. Pause is unavailable during final audio processing (artwork, tags, merge, finalization and verification); cancel remains available before final publication. System interruption can still requeue from the verified source cache.
-
-Select separate chapters (default) or one M4A per audio download. Room migration 6 to 7 retains old jobs in separate mode. Android MediaExtractor/MediaMuxer copies compatible single-track AAC-LC samples into a conventional M4A, checks payload hash and sample timeline, then applies existing tags and cover. If the merge is unsupported or fails verification, separate chapters are saved with a warning. Source limits remain 512 MiB per chapter and 4 GiB per book; a single merged output can be up to 4 GiB. Gapless transitions and embedded chapter markers are not guaranteed; MP3 merging and M4B are planned. Native muxer acceptance on a device is pending.
-
-Host tests generate synthetic JPEG fixtures using FFmpeg instead of desktop Java imaging APIs unavailable to Android unit-test compilation.
-
-Embed the normalized source JPEG (up to 1 MiB) into MP3 APIC and M4A covr, including supported fragmented M4A. Keep the separate cover.jpg. Replace prior artwork with the source cover when available; otherwise preserve existing embedded artwork. If artwork insertion exceeds a limit or fails validation, retry textual tags without new artwork and show a per-chapter warning. No audio transcoding.
-
-For continuous zero-based indexed audio without an edit list, fill zero initialization movie, track and media duration fields using the complete sidx timeline. Existing nonzero durations and fragment bytes remain unchanged. Player compatibility requires device verification.
-
-Supported single-track fragmented MP4/DASH files with consecutive sidx/moof/mdat and relative sample addressing are tagged by rewriting only the initialization movie and preserving the entire fragment suffix byte-for-byte. Unsupported layouts still retain original audio with diagnostics.
-
-When a chapter cannot be tagged, Downloads shows the affected chapter count, reason category and first affected chapter. Existing warnings from older builds remain generic. Support final size-zero MP4 media boxes by writing their explicit size without changing sample offsets.
-
-CI installs FFmpeg/ffprobe on the build host if missing for audio integrity tests; neither is bundled in the Android app.
-
-Active search cards reserve consistent progress slots across chapter stages. Confirmed deletion shows an indicator on the affected download, continues across navigation, and leaves other job controls available. Failed deletion retains the record and displays a per-book error.
-
-Alpha.1 passed six owner acceptance checks on a physical Android device. Alpha.2 introduces Room tables, DataStore theme and folder settings, per-app language selection (English/Russian/system), persistent Storage Access Framework permissions and an empty provider registry contract. No network downloader yet. Alpha.3 adds manual Yandex OAuth token import with an explicitly authorized Client ID, state validation and local AES-GCM encryption backed by Android Keystore. No embedded client secret or verified authenticated Books API access. Alpha.4 adds experimental anonymous catalog metadata search, cover images, pagination and links to the official website. No token is sent to the catalog. Alpha.5 adds an experimental foreground EPUB export pipeline: requires explicit job export confirmation, checks authenticated metadata and the fixed service archive endpoint, validates archive structure and CRCs, rejects protected archives and saves to the chosen SAF folder. The Android registered client's access has not been verified against the live Books API; ordinary reading access is not an export grant. No background queue yet. Initial icon is temporary. License must be finalized before public distribution.
-
-## Build
-
-JDK 17, Gradle 8.13, Android SDK 36. Run `gradle :app:lintDebug :app:testDebugUnitTest :app:assembleDebug`. CI uploads debug APK and generated Room schema. Gradle wrapper is not yet committed.
-
-## Distribution signing
-
-Configure repository Actions secrets ANDROID_KEYSTORE_BASE64 (base64 PKCS12), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Keep an encrypted offline backup of the keystore and passwords. Never commit signing material. CI on main verifies and uploads a separately signed release APK if all four secrets exist; partial configuration fails. The old alpha.1 debug APK will generally need to be uninstalled once to change signing certificate. Debug APKs are not intended for persistent updates.
-
-## Yandex ID
-
-Official Android LoginSDK 3.1.3 uses the registered public BookFetch Client ID and the distribution signing certificate. No client secret is packaged. Profile information is fetched from https://login.yandex.ru/info using the OAuth header and checked against the registered client ID. The registered client's token is encrypted in Android Keystore and used for explicitly confirmed Yandex Books export jobs only on the fixed service origin. Provider acceptance is not established. Local disconnect does not revoke the provider session. Previous experimental book credentials can be removed separately. Books export permission is not established by this login. Use the permanently signed APK for testing.
-
-## Source settings
-
-Open Catalogs → Yandex Books to manage the Yandex ID account, refresh the profile, disconnect locally, inspect the unused legacy credential and run a public search connectivity test. Public search availability is not a check of book export rights. No authenticated book-export test is implemented without a confirmed authorized interface. Custom OPDS management remains planned.
-
-## Catalog notice
-
-The anonymous search is an experimental, undocumented interface and can stop working. Requests stop on access denial, without retries or alternate credentials. Search document adapted from stepan163s/yandex-book-api (MIT); license included in app assets. Public metadata does not imply download rights.
-
-## EPUB preparation
-
-For standard unprotected EPUBs only, a missing MIME marker or a marker padded with ASCII whitespace can be normalized after validating the archive and checking container.xml, package metadata, manifest and spine. The original is unchanged, and the repaired copy is revalidated. Protected or invalid archives are rejected; the job reports a specific error and its last stage. Metadata preparation now uses the server field model to update package tags, preserve identifiers, rights, existing cover declarations and image/chapter payloads, and derive a safe Author - Title.epub filename. Embedded cover discovery and EPUB 2/3 metadata compatibility are implemented for unambiguous raster images and simple image-only first XHTML pages. Existing conflicting declarations are preserved. No image conversion yet. Book metadata and cover provenance are limited to the downloaded file and its original provider (including cover URLs explicitly supplied by that provider). Never query independent metadata or image services, search engines, or another provider to fill gaps. Preserve existing file metadata and artwork when provider data is absent; leave unknown fields empty and use a neutral UI placeholder when no cover is available. The original temporary archive is not modified.
-
-## Audio export
-
-Experimental: authorized direct MP3/M4A chapters or provider-supplied offline variants, saved without transcoding as numbered MP3/M4A files in author/series/book directories, matching server audio export naming. The source-specific offline-file convention matches server BookFetch, preserving query parameters; ordinary streaming URLs are not converted. Explicit provider denials and protected content are rejected. User must have permission to export the content. MediaExtractor checks readable audio samples and recognized protection. Remote media requests use public IPv4 DNS and no redirects, with credentials restricted to the service origin. Limits: 500 chapters, 512 MiB per chapter, 4 GiB total source. Audio pause/resume reuses fully downloaded, media-validated cached chapters after fresh provider access and playlist checks. Cache records use SHA-256 integrity and book/account/chapter-reference digests; renewed signing fields and the narrowly recognized Bookmate CDN signed-path component are normalized for cache identity only, following the server implementation; media variant, stable resource fields and account identity are retained. The network URL remains untouched. Changed credentials or media identity or missing cache files cause the affected downloads to restart. One incomplete audio chapter per job can resume using strong ETag, a known length and exact Content-Range with Range/If-Range. HTTP 200 replaces the partial and stale ranges allow one clean restart. Missing validators, changed media references or cache eviction require restarting that chapter only. Prior exact-URL cache records can migrate if the old URL still matches; otherwise they must be downloaded again. The UI checks all cached chapters before reporting network progress. Live CDN Range support remains unverified. Network/rate/storage failures can be resumed when cached chapters remain; completion, cancel, remove and explicit restart clear the cache. Live provider acceptance and Android folder publication remain unverified. No ZIP is created. All chapters are staged in the app cache before publication, so sufficient space for both staged and output files is needed. A saved job records the exact output file references and sizes; after exact file deletion, BookFetch attempts to remove the complete empty author/optional series/book chain, deepest first, including reused parents. The selected root is excluded. Nonempty local folders are never removed; SAF checks actual children before deleting, skips unknown results, and provider races or permissions may limit cleanup. Existing ledgers recover bounded parent chains from exact references when possible. Records already removed may need manual cleanup. No broad storage access is requested. Failure rollback is best effort, and abrupt process death can leave partial files or empty directories. Before enqueueing an audiobook, choose maximum (default) or minimum preferred source quality. The job retains its selection through pause/resume and retry, using the other available source tier when needed, just like the server. Direct exports may supply only one variant. This is a preference, not a measured bitrate or transcoding setting. Optional original-source artwork is saved as cover.jpg (512x512 JPEG, white padding, quality 92, up to 8 MiB input, 16 million source pixels). Missing/invalid artwork does not fail the book. Its file reference is included in the output ledger and optional deletion; final size includes the cover. No third-party artwork. Each new audiobook export includes UTF-8 metadata.json using the eight server book_tags fields, up to 64 KiB. Missing source fields remain empty, ambiguous series are omitted, and the source is the canonical public book URL. Raw responses, access tokens and signed media URLs are not exported. The output ledger includes both sidecars. MP3 and standard non-fragmented M4A chapters receive embedded book and chapter tags without re-encoding. ID3v2.3/v2.4 and iTunes-style MP4 metadata are supported; unsupported layouts, output validation failures or size limits retain original chapters and display a warning. Cached source chapters remain untouched; tagging needs additional temporary space up to one more copy of the book. Embedded artwork and format conversion are planned.
-
-## Storage
-
-The default destination is public Download. On Android 10+ use MediaStore.Downloads with IS_PENDING until the complete file is written; no storage permission needed. On Android 8–9 the Settings screen requests legacy WRITE_EXTERNAL_STORAGE (max SDK 28). Custom SAF folders remain supported; reset restores the default. Settings includes a write probe using the same storage implementation, creating a temporary text file and deleting it. Abrupt termination may leave pending entries or partial custom/legacy files; cleanup is best effort. Existing custom destinations are preserved.
-
-## Download queue
-
-The Downloads screen displays localized decimal sizes (1 KB = 1000 bytes), with up to two fractional digits. Completed jobs show one final file size; active jobs show transferred and total size when known. Database byte counters remain exact. Audio jobs also show verified completed/total chapters and the current chapter's transferred/total bytes if the response provides its length; progress by chapters does not imply a known total book size. Download covers use only validated original-provider references retained in Room; existing rows may receive covers from matching search results or source metadata on retry.
-
-Downloads are persisted in Room and executed by an Android 14+ user-initiated data transfer JobScheduler job (UIDT, required internet connectivity), or a user-started dataSync foreground service on Android 8–13 with a configurable limit of 1–4 simultaneous jobs (default 1). Lowering the limit never cancels active transfers, independently of the visible screen. The ongoing notification shows the current title and stage for one job, or the active and queued counts and aggregate progress when all transfer totals are known; tapping opens Downloads. Android 13+ notification permission is optional for execution but required for normal notification-drawer visibility. The legacy service uses a bounded partial wake lock during work; UIDT uses system-managed execution. Both stop when the queue drains. System-stopped UIDT jobs can requeue unfinished safe transfer stages and resume when Android reschedules them; final save interruptions and process death require manual recovery. User pause/cancel is preserved. No new job is scheduled at boot. Queue records survive restart; active interrupted jobs require manual resume or retry. Pending jobs can be started manually after process restart. Cancel is available before the final save stage; deleting a history record keeps the file by default; an explicit unchecked-by-default option allows deleting the exact saved output too. If file deletion fails, the record is kept. Search cards show the live state of their download job. The chosen folder is read at the beginning of each transfer. The legacy service is non-sticky. UIDT jobs are scheduled only from visible user actions and are not persisted across reboot. OS health restrictions and device power/network policy can still stop transfers. Pending jobs and cached chapters remain available. Force stop, Doze, Low Power Standby, OEM battery restrictions and process death can interrupt transfers. Downloads includes a user-controlled system app settings shortcut when battery optimization or Low Power Standby may restrict screen-off transfers; no exemption is requested automatically. Audio reports connection, verification and network-retry stages, with bounded retries after transient chapter transport failures. Existing partial and complete chapter cache remains in use. Diagnostic log tags BookFetchDownloads and BookFetchAudio record service/phase transitions without titles, tokens, or URLs. The reported locked-screen behavior has not been reproduced on a physical device. Pause is supported for queued jobs and metadata/file transfer stages, not final processing/save. Resume uses app-private evictable partial files, a book/account-bound digest, strong ETag and exact Content-Range after rechecking provider access. A full HTTP 200 response restarts the file; stale or missing partials restart safely. Live provider Range support is not established. Cancel, remove, retry-from-start and successful completion discard partials. Abrupt process termination during a SAF write may leave an incomplete document; recovery does not claim that such files are valid. Yandex export requires an authorized token accepted by the provider and an explicit user export confirmation; any provider denial stops the job.
-
-## Next
-
-OPDS 1.x/2.0 with authorized acquisitions, persistent queue execution, permitted downloads, storage writes and provider integrations. Do not copy server-specific authentication or deployment code.
+**NyxorLabs / SNAK84**
