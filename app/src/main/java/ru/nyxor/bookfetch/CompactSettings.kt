@@ -22,11 +22,17 @@ internal fun CompactSettingMenu(title: String,value: String,enabled: Boolean,
     modifier: Modifier=Modifier,options: @Composable ColumnScope.(() -> Unit)->Unit) {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) { if(!enabled) open=false }
-    Box(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val menuWidth=minOf(maxWidth,280.dp)
         CompactSettingRow(title,value,enabled=enabled,expanded=open,inline=true,
             onClick={open=true},modifier=modifier)
-        DropdownMenu(expanded=open && enabled,onDismissRequest={open=false}) {
-            options { open=false }
+        // The entire row remains clickable, but the popup is anchored to its
+        // trailing value/arrow, not to the start of the full-width row.
+        Box(Modifier.align(Alignment.BottomEnd).width(menuWidth).height(1.dp)) {
+            DropdownMenu(expanded=open && enabled,onDismissRequest={open=false},
+                modifier=Modifier.width(menuWidth)) {
+                options { open=false }
+            }
         }
     }
 }

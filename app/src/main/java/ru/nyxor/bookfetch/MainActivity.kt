@@ -127,9 +127,12 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     val jobs=queue.jobs.collectAsStateWithLifecycle(initialValue=null as List<DownloadJobEntity>?)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide=maxWidth>=600.dp
+        val shortWide=wide && maxHeight<480.dp
         val compactLabels=maxWidth<360.dp || LocalDensity.current.fontScale>=1.3f
         Scaffold(
-            topBar={TopAppBar(title={Text(stringResource(R.string.app_name))})},
+            // The route already has a heading. On short landscape windows,
+            // reclaim the redundant app bar and let Scaffold apply safe insets.
+            topBar={if(!shortWide) TopAppBar(title={Text(stringResource(R.string.app_name))})},
             bottomBar={
                 if(!wide) NavigationBar {
                     Page.entries.forEach { item ->
@@ -143,7 +146,8 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
             }
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
-                if(wide) NavigationRail {
+                if(shortWide) CompactLandscapeNavigation(page.name) { selected=it }
+                else if(wide) NavigationRail {
                     Page.entries.forEach { item ->
                         NavigationRailItem(selected=page==item,onClick={selected=item.name},
                             modifier=Modifier.testTag("nav-"+item.name),
@@ -177,6 +181,33 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** All five routes fit a normal phone landscape window; exceptionally
+ * short windows can scroll the rail independently. Keep 48 dp targets and
+ * the localized accessibility labels even without visible text. */
+@Composable
+internal fun CompactLandscapeNavigation(selected: String,onSelect: (String)->Unit) {
+    Surface(color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.width(64.dp).fillMaxHeight()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup().padding(vertical=4.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,
+            verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Page.entries.forEach { item ->
+                val active=selected==item.name
+                val label=stringResource(item.title)
+                Surface(color=if(active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    shape=MaterialTheme.shapes.large,
+                    modifier=Modifier.size(48.dp).testTag("nav-"+item.name)
+                        .selectable(selected=active,role=Role.Tab,onClick={onSelect(item.name)})
+                        .semantics { contentDescription=label }) {
+                    Box(contentAlignment=Alignment.Center) {
+                        Icon(item.icon,contentDescription=null,
+                            tint=if(active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

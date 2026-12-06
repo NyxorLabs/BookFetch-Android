@@ -2,7 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.5.2 compact settings
+## Status: 1.0.0-alpha.14.5.3 landscape and popup alignment
+
+Address owner screenshots: align compact settings menus to the trailing value and arrow, constrain menu width to the available row, use a compact independently scrollable icon rail on wide windows below 480 dp height, and omit the redundant app bar there. All five destinations retain 48 dp targets, selected state and accessible names. Add a 280 dp-high rail regression. Normal portrait and taller wide layouts retain existing navigation. CI pending; physical verification deferred to RC.1.
+
+Alpha.14.5.2 passed CI #96.
+
+### Previous milestone: 1.0.0-alpha.14.5.2 compact settings
 
 Replace always-expanded theme and language radio lists with compact accessible dropdown rows; keep simultaneous-download bounds and +/- controls on one row. Collapse folder actions and custom profile management by default, keeping current values and storage warnings visible. Preserve license notice, source link and full text in the license dialog. Settings spacing is reduced without reducing interactive targets below 48 dp. Add a Compose selection/disclosure regression. No settings schema, downloader or signing changes. CI pending. Physical QA deferred to RC.1.
 

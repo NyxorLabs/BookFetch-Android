@@ -3,6 +3,9 @@ package ru.nyxor.bookfetch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,6 +21,22 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CompactSettingsTest {
     @get:Rule val compose=createComposeRule()
+
+    @Test fun shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection() {
+        compose.setContent {
+            MaterialTheme {
+                var selected by remember { mutableStateOf("SEARCH") }
+                Box(Modifier.height(280.dp)) {
+                    CompactLandscapeNavigation(selected) { selected=it }
+                }
+            }
+        }
+        for(route in listOf("SEARCH","CATALOGS","DOWNLOADS","LIBRARY","SETTINGS")) {
+            val node=compose.onNodeWithTag("nav-"+route)
+            node.assertIsDisplayed().performClick().assertIsSelected()
+        }
+        compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
+    }
 
     @Test fun choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext

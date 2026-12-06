@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.14.5.3
+- Anchor settings dropdowns at the trailing value instead of the left edge.
+- On short wide windows, replace the oversized navigation rail with a compact accessible scrollable rail and reclaim the redundant app bar. Test all five destinations in a 280 dp-high viewport.
+- No changes to data, download engine or signing. CI and physical verification pending.
+
 ## 1.0.0-alpha.14.5.2
 - Compact settings: theme and language dropdowns, inline simultaneous-download controls, collapsible storage actions and custom profiles, shorter section headings and spacing. Keep access errors, current values, license information and accessible interaction targets.
 - Add a Compose test for compact selections and disclosures. No changes to settings persistence, download engine or signing.
