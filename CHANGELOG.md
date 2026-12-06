@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.14.5.1
+- Correct lazy download list structure, wait for history before accessing scroll actions, and add synthetic 500-result search at narrow width and enlarged font.
+- Share the existing per-job cache cleanup path with an isolated active cancellation instrumentation test (B16); verify the selected UUID is cleared and a different UUID remains. No changes to the cleanup order, download policy, schema or signing. CI pending.
+
 ## 1.0.0-alpha.14.5 (UI-022/024)
 - Virtualize search, history and saved-book lists using stable item keys; retain independent positions, avoid empty-history restoration, reset new/cleared search without suspending its network request.
 - Adapt navigation to wide screens and large fonts, limit wide content width, make confirmation text scrollable. Add a 500-record synthetic navigation regression. Physical-device performance, adaptive layouts and notification-shade checks remain pending until RC.1. No download engine, schema or signing changes.

@@ -2,6 +2,18 @@ package ru.nyxor.bookfetch
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import ru.nyxor.bookfetch.provider.*
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,7 +59,8 @@ class DownloadNavigationTest {
         }
         compose.onNodeWithTag("nav-DOWNLOADS").performClick()
         compose.waitUntil(10000) {
-            compose.onAllNodesWithText("QA history 1").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("route-DOWNLOADS").fetchSemanticsNodes()
+                .any { it.config.contains(SemanticsActions.ScrollToIndex) }
         }
         compose.onNodeWithText("QA history 500").assertDoesNotExist()
         compose.onNodeWithTag("nav-LIBRARY").performClick()
@@ -75,5 +88,50 @@ class DownloadNavigationTest {
         }
         compose.onNodeWithTag("nav-LIBRARY").performClick()
         compose.onNodeWithText("QA history 250").assertIsDisplayed()
+    }
+
+    @Test fun fiveHundredSearchCardsRemainLazyOnNarrowLargeFontLayout() {
+        val emptyDao=object: DownloadDao {
+            override fun observeAll(): Flow<List<DownloadJobEntity>> = flowOf(emptyList())
+            override fun observeCount()=flowOf(0)
+            override suspend fun find(id: String): DownloadJobEntity?=null
+            override suspend fun findBook(providerId: String,bookId: String): DownloadJobEntity?=null
+            override suspend fun nextQueued(): DownloadJobEntity?=null
+            override suspend fun recoverInterrupted()=Unit
+            override suspend fun upsert(job: DownloadJobEntity) { error("Unexpected write") }
+            override suspend fun delete(job: DownloadJobEntity) { error("Unexpected delete") }
+        }
+        val queue=DownloadQueue(emptyDao,emptyMap(),deleteOutput={_,_->},clearPartial={},readPartial={0L to null})
+        val provider=object: BookProvider {
+            override val id="yandex"
+            override suspend fun search(query: String,cursor: String?)=error("Unexpected network search")
+            override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected export")
+        }
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,1.5f)) {
+                    Box(Modifier.width(320.dp).fillMaxHeight()) {
+                        val search=remember { YandexSearchState().apply {
+                            results=SearchResults(activeQuery="fixture",status=SearchStatus.SUCCESS,
+                                books=(1..500).map { BookReference("yandex","TextBook:fixture-"+it,
+                                    "QA search "+it,authors=listOf("Long fixture author name"),kind="TextBook") })
+                        } }
+                        val scope=rememberCoroutineScope()
+                        val scroll=remember { LazyListState() }
+                        YandexSearchScreen(provider,app.coverLoader,queue,AppSettings(),search,scope,scroll,
+                            "fixture",{},emptyList(),Modifier.testTag("large-font-search")) {}
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("QA search 500").assertDoesNotExist()
+        val list=compose.onNodeWithTag("large-font-search")
+        list.performScrollToKey("book-TextBook:fixture-250")
+        compose.onNodeWithText("QA search 250").assertIsDisplayed()
+        compose.onNodeWithText("QA search 1").assertDoesNotExist()
+        list.performScrollToKey("book-TextBook:fixture-500")
+        compose.onNodeWithText("QA search 500").assertIsDisplayed()
     }
 }

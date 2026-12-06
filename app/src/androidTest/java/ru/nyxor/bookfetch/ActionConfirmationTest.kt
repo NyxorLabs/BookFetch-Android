@@ -3,6 +3,7 @@ package ru.nyxor.bookfetch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -46,6 +47,10 @@ class ActionConfirmationTest {
             MaterialTheme { BookFetchApp(app,AppSettings(),false,{},queue,{}) }
         }
         compose.onNodeWithTag("nav-DOWNLOADS").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("route-DOWNLOADS").fetchSemanticsNodes()
+                .any { it.config.contains(SemanticsActions.ScrollToIndex) }
+        }
         compose.onNodeWithTag("route-DOWNLOADS").performScrollToKey("job-qa-paused")
         val cancel=compose.onNodeWithTag("cancel-job-qa-paused")
         cancel.assertIsDisplayed().performClick()

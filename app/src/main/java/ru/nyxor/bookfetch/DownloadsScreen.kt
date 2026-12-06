@@ -176,23 +176,23 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
         item(key="downloads-header",contentType="header") {
             Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(R.string.downloads),style=MaterialTheme.typography.headlineSmall)
-    Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
-    Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
-    DownloadBatterySettings()
-    if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
-        Text(stringResource(R.string.download_notifications_note), style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.download_notifications_enable))
-        }
-    }
-    if (jobs.any { it.state == QueueStates.QUEUED }) {
-        Button(onClick = { DownloadForegroundService.requestStart(context, queue) }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.queue_start))
-        }
-    }
-    if (error) Text(stringResource(R.string.queue_error), color = MaterialTheme.colorScheme.error)
-    if (engineError) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error)
-    if (jobs.isEmpty()) Text(stringResource(R.string.queue_empty))
+                Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
+                DownloadBatterySettings()
+                if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
+                    Text(stringResource(R.string.download_notifications_note), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.download_notifications_enable))
+                    }
+                }
+                if (jobs.any { it.state == QueueStates.QUEUED }) {
+                    Button(onClick = { DownloadForegroundService.requestStart(context, queue) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.queue_start))
+                    }
+                }
+                if (error) Text(stringResource(R.string.queue_error), color = MaterialTheme.colorScheme.error)
+                if (engineError) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error)
+                if (jobs.isEmpty()) Text(stringResource(R.string.queue_empty))
             }
         }
         sections.forEach { (heading,rows) ->
@@ -200,52 +200,53 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 Text(stringResource(heading),style=MaterialTheme.typography.titleMedium)
             }
             items(rows,key={"job-"+it.id},contentType={"job"}) { job ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        DownloadCover(job, imageLoader)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(job.title, style = MaterialTheme.typography.titleMedium)
-                            Text(if(job.providerId=="yandex") stringResource(R.string.yandex_search_title)+" · "+
-                                stringResource(savedKindLabel(job)) else job.providerId,style=MaterialTheme.typography.bodySmall)
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            DownloadCover(job, imageLoader)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(job.title, style = MaterialTheme.typography.titleMedium)
+                                Text(if(job.providerId=="yandex") stringResource(R.string.yandex_search_title)+" · "+
+                                    stringResource(savedKindLabel(job)) else job.providerId,style=MaterialTheme.typography.bodySmall)
+                            }
                         }
-                    }
-                    DownloadJobSummary(job)
-                    if(job.state==QueueStates.COMPLETED && job.id !in removing) SavedBookActions(job)
-                    removalErrors[job.id]?.let { code ->
-                        Text(stringResource(if (code == "delete_file") R.string.queue_delete_failed else R.string.queue_error), color = MaterialTheme.colorScheme.error)
-                    }
-                    if (job.id in removing) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Text(stringResource(if (removing[job.id] == true) R.string.queue_deleting_files else R.string.queue_deleting_record))
+                        DownloadJobSummary(job)
+                        if(job.state==QueueStates.COMPLETED && job.id !in removing) SavedBookActions(job)
+                        removalErrors[job.id]?.let { code ->
+                            Text(stringResource(if (code == "delete_file") R.string.queue_delete_failed else R.string.queue_error), color = MaterialTheme.colorScheme.error)
                         }
-                    } else if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
-                        QueueStates.canCancel(job) || QueueStates.canRetry(job.state) || QueueStates.canRemove(job.state)) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (QueueStates.canPause(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
-                                change(job.id) { queue.pause(job.id) }
-                            }) { Text(stringResource(R.string.queue_pause)) }
-                            if (QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
-                                change(job.id) {
-                                    queue.resume(job.id)
-                                    DownloadForegroundService.requestStart(context, queue)
-                                }
-                            }) { Text(stringResource(R.string.queue_resume)) }
-                            if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
-                                pendingCancel=job.id
-                            },modifier=Modifier.testTag("cancel-job-"+job.id)) { Text(stringResource(R.string.queue_cancel_action)) }
-                            if (QueueStates.canRetry(job.state)) Button(enabled = !isBusy(job.id), onClick = {
-                                pendingRetry = job.id
-                            }) { Text(stringResource(R.string.queue_retry)) }
-                            if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {
-                                deleteFiles = false
-                                pendingDelete = job.id
-                            },modifier=Modifier.testTag("delete-job-"+job.id)) { Text(stringResource(R.string.queue_remove)) }
+                        if (job.id in removing) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                Text(stringResource(if (removing[job.id] == true) R.string.queue_deleting_files else R.string.queue_deleting_record))
+                            }
+                        } else if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
+                            QueueStates.canCancel(job) || QueueStates.canRetry(job.state) || QueueStates.canRemove(job.state)) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (QueueStates.canPause(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
+                                    change(job.id) { queue.pause(job.id) }
+                                }) { Text(stringResource(R.string.queue_pause)) }
+                                if (QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
+                                    change(job.id) {
+                                        queue.resume(job.id)
+                                        DownloadForegroundService.requestStart(context, queue)
+                                    }
+                                }) { Text(stringResource(R.string.queue_resume)) }
+                                if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
+                                    pendingCancel=job.id
+                                },modifier=Modifier.testTag("cancel-job-"+job.id)) { Text(stringResource(R.string.queue_cancel_action)) }
+                                if (QueueStates.canRetry(job.state)) Button(enabled = !isBusy(job.id), onClick = {
+                                    pendingRetry = job.id
+                                }) { Text(stringResource(R.string.queue_retry)) }
+                                if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {
+                                    deleteFiles = false
+                                    pendingDelete = job.id
+                                },modifier=Modifier.testTag("delete-job-"+job.id)) { Text(stringResource(R.string.queue_remove)) }
+                            }
                         }
                     }
                 }

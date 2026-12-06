@@ -343,46 +343,46 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                 Text(stringResource(R.string.search),style=MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.yandex_search_title),style=MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.yandex_search_note))
-    OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
-        label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth(),
-        singleLine=true,enabled=!busy,
-        keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
-        keyboardActions=KeyboardActions(onSearch={search(false)}),
-        trailingIcon={
-            if(query.isNotEmpty() || results.activeQuery.isNotEmpty()) IconButton(enabled=!busy,onClick={
-                if(searchState.results.status!=SearchStatus.LOADING) {
-                    onQueryChange("")
-                    searchState.results=SearchResults()
-                    sourceOpenError=false
-                    focus.clearFocus()
-                    scroll.requestScrollToItem(0)
+                OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
+                    label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth(),
+                    singleLine=true,enabled=!busy,
+                    keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+                    keyboardActions=KeyboardActions(onSearch={search(false)}),
+                    trailingIcon={
+                        if(query.isNotEmpty() || results.activeQuery.isNotEmpty()) IconButton(enabled=!busy,onClick={
+                            if(searchState.results.status!=SearchStatus.LOADING) {
+                                onQueryChange("")
+                                searchState.results=SearchResults()
+                                sourceOpenError=false
+                                focus.clearFocus()
+                                scroll.requestScrollToItem(0)
+                            }
+                        }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
+                    })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { search(false) }, enabled = !busy && query.isNotBlank()) {
+                        Text(stringResource(R.string.search))
+                    }
+                    if (busy) OutlinedButton(onClick = { searchState.job?.cancel() }) { Text(stringResource(R.string.yandex_cancel)) }
                 }
-            }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
-        })
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { search(false) }, enabled = !busy && query.isNotBlank()) {
-            Text(stringResource(R.string.search))
-        }
-        if (busy) OutlinedButton(onClick = { searchState.job?.cancel() }) { Text(stringResource(R.string.yandex_cancel)) }
-    }
-    if(results.activeQuery.isNotBlank()) {
-        Text(stringResource(R.string.search_results_for,results.activeQuery),style=MaterialTheme.typography.titleSmall)
-        if(changed) Text(stringResource(R.string.search_query_changed),style=MaterialTheme.typography.bodySmall)
-    }
-    if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-    if(results.status==SearchStatus.CANCELLED) Text(stringResource(R.string.search_cancelled),style=MaterialTheme.typography.bodySmall)
-    if(sourceOpenError) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
-    error?.let {
-        Text(stringResource(when(it) {
-            "network" -> R.string.search_network
-            "rate" -> R.string.search_rate
-            else -> R.string.search_failed
-        }), color = MaterialTheme.colorScheme.error)
-    }
-    if (results.isEmptySuccess) {
-        Text(stringResource(R.string.search_no_results))
-        Text(stringResource(R.string.search_empty_hint),style=MaterialTheme.typography.bodySmall)
-    }
+                if(results.activeQuery.isNotBlank()) {
+                    Text(stringResource(R.string.search_results_for,results.activeQuery),style=MaterialTheme.typography.titleSmall)
+                    if(changed) Text(stringResource(R.string.search_query_changed),style=MaterialTheme.typography.bodySmall)
+                }
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if(results.status==SearchStatus.CANCELLED) Text(stringResource(R.string.search_cancelled),style=MaterialTheme.typography.bodySmall)
+                if(sourceOpenError) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
+                error?.let {
+                    Text(stringResource(when(it) {
+                        "network" -> R.string.search_network
+                        "rate" -> R.string.search_rate
+                        else -> R.string.search_failed
+                    }), color = MaterialTheme.colorScheme.error)
+                }
+                if (results.isEmptySuccess) {
+                    Text(stringResource(R.string.search_no_results))
+                    Text(stringResource(R.string.search_empty_hint),style=MaterialTheme.typography.bodySmall)
+                }
             }
         }
         items(books,key={"book-"+it.id},contentType={"book"}) { book ->

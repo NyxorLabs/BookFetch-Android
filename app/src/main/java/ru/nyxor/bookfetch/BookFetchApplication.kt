@@ -34,7 +34,7 @@ class BookFetchApplication : Application() {
                 epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress)
             }
         }), deleteOutput = downloadStorage::deleteSavedOutput,
-            clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { partials.clear(id); audioCache.clear(id); serialCache.clear(id) } },
+            clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clearDownloadCaches(id,partials,audioCache,serialCache) } },
             readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val part = partials.load(id)
                 if (part != null) part.bytes to part.total else { partials.clear(id); 0L to null }
@@ -46,4 +46,11 @@ class BookFetchApplication : Application() {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")
             .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3, BookFetchDatabase.MIGRATION_3_4, BookFetchDatabase.MIGRATION_4_5, BookFetchDatabase.MIGRATION_5_6, BookFetchDatabase.MIGRATION_6_7, BookFetchDatabase.MIGRATION_7_8, BookFetchDatabase.MIGRATION_8_9, BookFetchDatabase.MIGRATION_9_10, BookFetchDatabase.MIGRATION_10_11).build()
     }
+}
+
+/** Production and isolated regression tests use the same per-job cleanup path. */
+internal fun clearDownloadCaches(id: String,epub: EpubPartialCache,audio: AudioChapterCache,serial: SerialEpisodeCache) {
+    epub.clear(id)
+    audio.clear(id)
+    serial.clear(id)
 }

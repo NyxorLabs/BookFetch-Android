@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.5 adaptive layout and bounded list composition
+## Status: 1.0.0-alpha.14.5.1 adaptive layout regression and private cache test
+
+Correct the lazy downloads list structure before acceptance, exercise 500 search results at 320 dp / 1.5x font scale, and wait for actual list semantics in UI tests. Add an isolated instrumentation regression for B16 using the same per-job cache cleanup helper as the production queue. It checks active cancellation removes EPUB, audio and serial intermediate files for the selected UUID without touching another UUID. No real accounts, books or network transfers are involved. CI pending. Physical QA remains deferred to RC.1.
+
+### Previous milestone: 1.0.0-alpha.14.5 adaptive layout and bounded list composition
 
 Search, Downloads and My books use LazyColumn with stable keys and independently retained positions. History stays collected at the root; wait for its first snapshot before attaching restored positions. New/cleared searches reset their own list position. Session-only search results are not restored after Activity recreation. Wide layouts (600 dp and above) use a navigation rail and content width capped at 840 dp; narrow or enlarged-font navigation shows the selected label and retains accessible icon descriptions. Long destructive dialog content scrolls. A synthetic 500-record navigation regression tests offscreen composition and retained scroll anchors. No measured physical-device frame-rate claim, no changes to download engines, Room or signing. Physical adaptive-layout/performance and real notification-shade tests remain RC acceptance gates.
 
