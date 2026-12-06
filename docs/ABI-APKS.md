@@ -1,4 +1,4 @@
-# BUILD-001 — standalone APK packaging
+# BUILD-001 / BUILD-002 — standalone APK packaging
 
 Android Gradle Plugin ABI splits are opt-in through `-PbookfetchAbiApks=true`.
 The ordinary debug, instrumentation and local universal build path is unchanged.
@@ -11,10 +11,27 @@ The signed main-branch CI assembles and verifies exactly five standalone APKs:
 - BookFetch-1.0.0-x86.apk
 
 Choose the matching ABI, or universal when unsure. Install only one APK.
-All variants deliberately share versionName, versionCode 103, application ID and
-distribution certificate for direct APK distribution, not Google Play
-multiple-APK selection. A subsequent version must increase versionCode for
-all variants. No architecture-dependent versionCode offsets.
+The released 1.0.0 APKs all have versionCode 103. They are unchanged.
+Starting with 1.1.0-alpha.1 the five standalone APKs share the same versionName,
+application ID and distribution certificate but use different version codes:
+
+| Variant | alpha.1 versionCode | Offset |
+| --- | ---: | ---: |
+| universal | 1040 | 0 |
+| armeabi-v7a | 1041 | 1 |
+| arm64-v8a | 1042 | 2 |
+| x86 | 1043 | 3 |
+| x86_64 | 1044 | 4 |
+
+For each new candidate or release, increase the base by at least 10 (next: 1050).
+All codes must exceed all previously distributed codes, including prereleases.
+Use the same base as the universal/debug versionCode. The verifier checks the
+exact mapping independently against both Gradle output metadata and APK
+manifest identity. Universal has the lowest code; F-Droid's compatible APK
+selection should prefer architecture-specific variants. Confirm selection and
+update behavior in the private repository before stable publication.
+An intentional switch to an APK with a lower code is an Android downgrade;
+do not advise uninstalling to switch variants.
 
 CI verifies the Gradle output metadata, actual package/version/minSdk,
 native ABI set and both MP3 native libraries for each included ABI, exact
@@ -23,8 +40,8 @@ Checksums for all five APKs are in candidate-apk.sha256. Keep the source
 archives, notices, build/replacement instructions and checksum files with
 each distributed APK. The release includes all five APKs, source archives, notices and checksum files. Stable publication is owner-authorized subject to successful final CI and bundle verification.
 
-Physical acceptance: on the existing ARM64 phone, after successful CI,
-install the arm64-v8a candidate over RC.4 without uninstalling or clearing
+Physical acceptance for BUILD-002: on the existing ARM64 phone, after successful CI,
+install the arm64-v8a candidate over 1.0.0 without uninstalling or clearing
 data. Check app launch, existing records/settings/account, and one ordinary
 operation including MP3 encoding/playback if practical. Do not mark other
 physical architectures tested based on this check. Universal remains the

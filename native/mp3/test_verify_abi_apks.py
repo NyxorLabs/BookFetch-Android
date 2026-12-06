@@ -4,7 +4,11 @@ import tempfile
 import unittest
 import zipfile
 
-from verify_abi_apks import ABIS, APP_ID, LIBS, VARIANTS, archive_check, outputs
+from verify_abi_apks import ABIS, APP_ID, LIBS, VARIANTS, archive_check, expected_codes, outputs
+
+
+CODES = {"universal": 1040, "armeabi-v7a": 1041, "arm64-v8a": 1042,
+         "x86": 1043, "x86_64": 1044}
 
 
 class AbiVerificationTest(unittest.TestCase):
@@ -18,15 +22,40 @@ class AbiVerificationTest(unittest.TestCase):
             (self.root / filename).touch()
             self.meta["elements"].append({
                 "filters": [] if abi == "universal" else [{"filterType": "ABI", "value": abi}],
-                "versionCode": 98, "versionName": "1.0.0-rc.5", "outputFile": filename,
+                "versionCode": CODES[abi], "versionName": "1.1.0-alpha.1", "outputFile": filename,
             })
 
     def read_outputs(self):
         (self.root / "output-metadata.json").write_text(json.dumps(self.meta))
-        return outputs(self.root, "1.0.0-rc.5", 98)
+        return outputs(self.root, "1.1.0-alpha.1", 1040)
 
     def test_exact_five_outputs(self):
         self.assertEqual(set(self.read_outputs()), VARIANTS)
+
+    def test_version_codes_order_and_next_candidate(self):
+        self.assertEqual(expected_codes(1040), CODES)
+        self.assertGreater(min(CODES.values()), 103)
+        self.assertGreater(min(expected_codes(1050).values()), max(CODES.values()))
+        for invalid in (103, 1030, 1041, 1044, 2_100_000_000, "1040", True):
+            with self.subTest(base=invalid), self.assertRaises(ValueError):
+                expected_codes(invalid)
+
+    def test_reject_shared_or_swapped_version_codes(self):
+        original = json.loads(json.dumps(self.meta))
+        for mode in ("shared", "swapped", "old"):
+            with self.subTest(mode=mode):
+                self.meta = json.loads(json.dumps(original))
+                entries = self.meta["elements"]
+                if mode == "shared":
+                    for entry in entries:
+                        entry["versionCode"] = 1040
+                elif mode == "swapped":
+                    entries[0]["versionCode"], entries[1]["versionCode"] = (
+                        entries[1]["versionCode"], entries[0]["versionCode"])
+                else:
+                    entries[0]["versionCode"] = 103
+                with self.assertRaises(ValueError):
+                    self.read_outputs()
 
     def test_missing_duplicate_wrong_version_or_unlisted(self):
         original = json.loads(json.dumps(self.meta))

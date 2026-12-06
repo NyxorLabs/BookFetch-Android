@@ -1,3 +1,5 @@
+import com.android.build.api.variant.FilterConfiguration.FilterType.ABI
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -37,8 +39,9 @@ android {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 103
-        versionName = "1.0.0"
+        // Reserve ten codes per candidate; use the next decade for every new build.
+        versionCode = 1040
+        versionName = "1.1.0-alpha.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
@@ -70,6 +73,28 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+// BUILD-002: F-Droid must prefer the highest compatible ABI code, with
+// universal as a fallback. The next candidate must start at least 10 higher.
+val abiVersionOffsets = mapOf(
+    "armeabi-v7a" to 1,
+    "arm64-v8a" to 2,
+    "x86" to 3,
+    "x86_64" to 4,
+)
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val base = output.versionCode.get()
+            require(base >= 1040 && base % 10 == 0 && base <= 2_099_999_990) {
+                "Invalid BookFetch versionCode base: $base"
+            }
+            val abi = output.filters.singleOrNull { it.filterType == ABI }?.identifier
+            if (abi != null) {
+                output.versionCode.set(base + abiVersionOffsets.getValue(abi))
+            }
+        }
     }
 }
 kotlin { jvmToolchain(17) }

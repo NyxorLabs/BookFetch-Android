@@ -11,6 +11,8 @@ from release_notices import verify_apk
 
 ABIS = frozenset(("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))
 VARIANTS = ABIS | {"universal"}
+VERSION_OFFSETS = {"universal": 0, "armeabi-v7a": 1, "arm64-v8a": 2,
+                   "x86": 3, "x86_64": 4}
 LIBS = ("libmp3lame.so", "libbookfetch_lame_jni.so")
 APP_ID = "ru.nyxor.bookfetch"
 CERT = "2367aa6a945101b1844203fa9c03c5014ac9f703335c09399e5b4a58bb552840"
@@ -21,7 +23,14 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def expected_codes(base):
+    require(type(base) is int and 1040 <= base <= 2_099_999_990 and base % 10 == 0,
+            "Invalid versionCode base")
+    return {variant: base + offset for variant, offset in VERSION_OFFSETS.items()}
+
+
 def outputs(directory, version, code):
+    codes = expected_codes(code)
     meta = json.loads((directory / "output-metadata.json").read_text())
     require(meta["applicationId"] == APP_ID, "Unexpected metadata application ID")
     found = {}
@@ -36,8 +45,8 @@ def outputs(directory, version, code):
             variant = filters[0]["value"]
             require(variant in ABIS, "Unknown ABI")
         require(variant not in found, "Duplicate variant")
-        require(entry["versionName"] == version and entry["versionCode"] == code,
-                "Unexpected metadata version")
+        require(entry["versionName"] == version and entry["versionCode"] == codes[variant],
+                f"Unexpected metadata version for {variant}")
         filename = entry["outputFile"]
         require(Path(filename).name == filename and filename.endswith(".apk"),
                 "Unexpected APK path")
@@ -74,6 +83,7 @@ def run(tool, *args):
 
 def verify(directory, root, tools, version, code):
     found = outputs(directory, version, code)
+    codes = expected_codes(code)
     notices = sorted((root / "assets/licenses/lame").glob("*"))
     require({"COPYING", "LICENSE", "SOURCE.txt"} <= {p.name for p in notices},
             "Required staged LAME notices missing")
@@ -94,7 +104,7 @@ def verify(directory, root, tools, version, code):
         package = next(line for line in badging.splitlines() if line.startswith("package:"))
         fields = dict(re.findall(r"(\w+)='([^']*)'", package))
         require(fields.get("name") == APP_ID and fields.get("versionName") == version
-                and fields.get("versionCode") == str(code), "Wrong APK identity")
+                and fields.get("versionCode") == str(codes[variant]), f"Wrong APK identity for {variant}")
         require("sdkVersion:'26'" in badging.splitlines(), "Wrong minSdk")
         require("targetSdkVersion:'36'" in badging.splitlines(), "Wrong targetSdk")
         require("split" not in fields, "Not a standalone APK")

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-alpha.1
+- BUILD-002: distinct standalone APK version codes 1040–1044 in F-Droid-compatible order; subsequent candidates reserve a new decade.
+- Independently verify variant codes in Gradle metadata and actual APK identities, with negative regression tests.
+- No runtime, database, dependency or signing changes. Phone-test candidate only; stable 1.0.0 remains unchanged.
+
 ## 1.0.0
 
 First stable BookFetch for Android release: standalone Yandex Books catalog and login, authorized EPUB and text serial export, audiobook chapter/merged export and processing profiles, persistent background queue, user-selected storage, Russian and English UI, adaptive launcher icon. Five standalone APKs (universal and four ABIs), versionCode 103, existing signature and database schema. OPDS and LitRes remain planned. RC.8 STORAGE-001D passed and owner accepted the icon; RC.9 CI #108 passed. Incorporates LICENSE-002 notices and exact source distribution gates. No downloader or queue changes from RC.9.
