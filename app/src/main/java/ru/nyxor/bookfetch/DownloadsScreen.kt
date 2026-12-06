@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +52,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
     val removing by queue.removing.collectAsStateWithLifecycle()
     val removalErrors by queue.removalErrors.collectAsStateWithLifecycle()
     fun isBusy(id: String) = busy[id] == true || id in removing
+    var pendingCancel by remember { mutableStateOf<String?>(null) }
     var pendingRetry by remember { mutableStateOf<String?>(null) }
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteFiles by rememberSaveable { mutableStateOf(false) }
@@ -65,15 +67,43 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
             finally { busy.remove(id) }
         }
     }
-    pendingRetry?.let { id ->
+    val cancelling=jobs.firstOrNull { it.id==pendingCancel && QueueStates.canCancel(it) && it.id !in removing }
+    LaunchedEffect(pendingCancel,cancelling?.id) {
+        if(pendingCancel!=null && cancelling==null) pendingCancel=null
+    }
+    cancelling?.let { row ->
+        DestructiveConfirmation(
+            title=stringResource(R.string.queue_cancel_title),
+            message=stringResource(R.string.queue_cancel_warning,row.title),
+            confirmLabel=stringResource(R.string.queue_cancel_confirm),
+            enabled=!isBusy(row.id),
+            onDismiss={pendingCancel=null},
+            onConfirm={
+                pendingCancel=null
+                change(row.id) { queue.cancel(row.id) }
+            },
+            detail={
+                if(QueueStates.canPause(row)) Text(stringResource(R.string.queue_cancel_pause_hint),
+                    style=MaterialTheme.typography.bodySmall)
+            }
+        )
+    }
+    val retrying=jobs.firstOrNull { it.id==pendingRetry && QueueStates.canRetry(it.state) && it.id !in removing }
+    LaunchedEffect(pendingRetry,retrying?.id) {
+        if(pendingRetry!=null && retrying==null) pendingRetry=null
+    }
+    retrying?.let { row ->
+        val id=row.id
         AlertDialog(onDismissRequest = { pendingRetry = null },
             title = { Text(stringResource(R.string.queue_retry)) },
             text = {
-                val row = jobs.firstOrNull { it.id == id }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(if (row?.bookId?.startsWith("AudioBook:") == true) R.string.audio_confirm else R.string.epub_confirm))
-                    if (row?.bookId?.startsWith("AudioBook:") == true) {
+                    DownloadConfirmationIdentity(row.title,savedKindLabel(row),if(row.bookId.startsWith("AudioBook:")) null else "EPUB")
+                    Text(stringResource(R.string.queue_retry_warning))
+                    Text(stringResource(if (row.bookId.startsWith("AudioBook:")) R.string.audio_confirm else R.string.epub_confirm))
+                    if (row.bookId.startsWith("AudioBook:")) {
                         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
+                        Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(row.mergeAudio,row.audioContainer))))
                     }
                 }
             },
@@ -88,7 +118,13 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
                 Text(stringResource(R.string.yandex_cancel))
             } })
     }
-    val deleting = jobs.firstOrNull { it.id == pendingDelete }
+    val deleting = jobs.firstOrNull { it.id == pendingDelete && QueueStates.canRemove(it.state) && it.id !in removing }
+    LaunchedEffect(pendingDelete,deleting?.id) {
+        if(pendingDelete!=null && deleting==null) {
+            pendingDelete=null
+            deleteFiles=false
+        }
+    }
     deleting?.let { row ->
         val canDeleteFile = QueueStates.canDeleteFile(row)
         AlertDialog(onDismissRequest = { pendingDelete = null; deleteFiles = false },
@@ -96,6 +132,10 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.queue_delete_confirm, row.title))
+                    if(row.state!=QueueStates.COMPLETED) Text(stringResource(R.string.queue_delete_partial_warning),
+                        style=MaterialTheme.typography.bodySmall)
+                    if(row.state==QueueStates.COMPLETED) Text(stringResource(R.string.queue_delete_library_note),
+                        style=MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .toggleable(value = deleteFiles && canDeleteFile, enabled = canDeleteFile,
                             role = Role.Checkbox, onValueChange = { deleteFiles = it }),
@@ -114,7 +154,10 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
                 pendingDelete = null
                 deleteFiles = false
                 queue.requestRemove(row.id, removeFile)
-            }) { Text(stringResource(R.string.queue_remove), color = MaterialTheme.colorScheme.error) } },
+            },modifier=Modifier.testTag("delete-confirm")) {
+                Text(stringResource(if(canDeleteFile && deleteFiles) R.string.queue_remove_record_files else R.string.queue_remove_record),
+                    color=MaterialTheme.colorScheme.error)
+            } },
             dismissButton = { TextButton(onClick = { pendingDelete = null; deleteFiles = false }) {
                 Text(stringResource(R.string.yandex_cancel))
             } })
@@ -180,15 +223,15 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
                                 }
                             }) { Text(stringResource(R.string.queue_resume)) }
                             if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
-                                change(job.id) { queue.cancel(job.id) }
-                            }) { Text(stringResource(R.string.yandex_cancel)) }
+                                pendingCancel=job.id
+                            },modifier=Modifier.testTag("cancel-job-"+job.id)) { Text(stringResource(R.string.queue_cancel_action)) }
                             if (QueueStates.canRetry(job.state)) Button(enabled = !isBusy(job.id), onClick = {
                                 pendingRetry = job.id
                             }) { Text(stringResource(R.string.queue_retry)) }
                             if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {
                                 deleteFiles = false
                                 pendingDelete = job.id
-                            }) { Text(stringResource(R.string.queue_remove)) }
+                            },modifier=Modifier.testTag("delete-job-"+job.id)) { Text(stringResource(R.string.queue_remove)) }
                         }
                     }
                 }

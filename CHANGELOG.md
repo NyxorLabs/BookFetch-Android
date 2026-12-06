@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.14.3 (UI-004/005/006/020)
+- Add explicit cancel-download confirmation with title, loss-of-progress warning and conditional pause alternative; retain existing queue eligibility checks. Separate local account disconnect and legacy credential removal confirmations.
+- Include title, available authors, book type/EPUB format in single download and retry confirmations. Keep original authorization consent. Clarify record-only versus record-and-files deletion and library/partial-cache consequences.
+- Add synthetic Compose confirmation regression; no real books or account changes in tests. No download engine, schema or signing changes.
+
 ## 1.0.0-alpha.14.2 (UI-001/009/010/018)
 - Populate My books from completed downloads and open recorded EPUB/audio files via Android with read-only URI grants. List actual audio members for multi-file books; handle missing, changed, inaccessible and unsupported outputs without deleting records. Legacy Downloads files use canonical-path validation and a non-exported FileProvider.
 - Group Downloads by state, replace hardcoded MP3/M4A and misleading success labels with neutral audio labels, and make deferred OPDS explicitly unavailable. Preserve existing job actions, progress, storage, database and signing.

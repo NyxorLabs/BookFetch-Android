@@ -23,10 +23,47 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
     var legacyStatus by remember { mutableStateOf("loading") }
     var legacyBusy by remember { mutableStateOf(false) }
     var legacyError by remember { mutableStateOf(false) }
+    var confirmDisconnect by remember { mutableStateOf(false) }
+    var confirmLegacy by remember { mutableStateOf(false) }
     LaunchedEffect(legacyVault) {
         legacyStatus = withContext(Dispatchers.IO) { legacyVault.status() }
     }
     val busy = state.status == "loading"
+    if(confirmDisconnect && state.status!="empty") {
+        DestructiveConfirmation(
+            title=stringResource(R.string.yandex_disconnect_title),
+            message=stringResource(R.string.yandex_disconnect_warning),
+            confirmLabel=stringResource(R.string.yandex_disconnect_action),
+            enabled=!busy,
+            onDismiss={confirmDisconnect=false},
+            onConfirm={
+                confirmDisconnect=false
+                account.disconnect()
+            }
+        )
+    }
+    if(confirmLegacy && legacyStatus!="empty" && legacyStatus!="loading") {
+        DestructiveConfirmation(
+            title=stringResource(R.string.yandex_legacy_title),
+            message=stringResource(R.string.yandex_legacy_warning),
+            confirmLabel=stringResource(R.string.yandex_legacy_action),
+            enabled=!legacyBusy,
+            onDismiss={confirmLegacy=false},
+            onConfirm={
+                confirmLegacy=false
+                legacyBusy=true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { legacyVault.clear() }
+                        legacyStatus="empty"
+                        legacyError=false
+                    } catch(e: CancellationException) { throw e }
+                    catch(_: Exception) { legacyError=true }
+                    finally { legacyBusy=false }
+                }
+            }
+        )
+    }
     Text(stringResource(R.string.yandex_account), style = MaterialTheme.typography.titleMedium)
     state.profile?.let { profile ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -51,7 +88,7 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
         OutlinedButton(onClick = { account.refresh() }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.yandex_profile_refresh))
         }
-        OutlinedButton(onClick = { account.disconnect() }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { confirmDisconnect=true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.yandex_local_logout))
         }
     }
@@ -67,22 +104,9 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
         else -> R.string.catalog_export_token_empty
     }))
     if (legacyStatus != "empty" && legacyStatus != "loading") {
-        OutlinedButton(enabled = !legacyBusy, onClick = {
-            legacyBusy = true
-            scope.launch {
-                try {
-                    withContext(Dispatchers.IO) { legacyVault.clear() }
-                    legacyStatus = "empty"
-                    legacyError = false
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    legacyError = true
-                } finally {
-                    legacyBusy = false
-                }
-            }
-        }) { Text(stringResource(R.string.yandex_legacy_clear)) }
+        OutlinedButton(enabled = !legacyBusy, onClick = { confirmLegacy=true }) {
+            Text(stringResource(R.string.yandex_legacy_clear))
+        }
     }
     if (legacyError) Text(stringResource(R.string.yandex_vault_error), color = MaterialTheme.colorScheme.error)
 }

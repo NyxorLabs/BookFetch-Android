@@ -311,6 +311,11 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
             title = { Text(stringResource(R.string.queue_add)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DownloadConfirmationIdentity(book.title,when(book.kind) {
+                        "AudioBook" -> R.string.kind_audio
+                        "TextSerial" -> R.string.kind_serial
+                        else -> R.string.kind_text
+                    },if(book.kind=="AudioBook") null else "EPUB",book.authors)
                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
                     if (book.kind == "AudioBook") {
                         AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }

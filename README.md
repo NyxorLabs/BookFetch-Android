@@ -2,7 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.2 completed books and download organization
+## Status: 1.0.0-alpha.14.3 explicit action confirmations
+
+UI-004/005/006/020: confirm cancelling a live cancellable job with its title and explicit loss-of-progress warning; mention Pause only when currently available. Recheck queue eligibility before showing confirmation and rely on existing mutex-protected queue actions. Distinguish record-only deletion from record-and-files; explain library and retained-progress consequences. Identify the book and format in single export/retry dialogs and retain existing rights consent. Separately confirm local Yandex ID disconnect and legacy credential deletion; no server revocation, other-app logout, book deletion or guaranteed cancellation of work already holding credentials. Add synthetic Compose regression for dismiss/confirm behavior and stale-job eligibility. No downloader, database or signing changes.
+
+Alpha.14.2 passed CI #91 and 38/38 reported device scenarios (private QA report a3976e2b248664259d039dadbea4dc52215106e9); missing-file and failed-job physical scenarios were not exercised.
+
+### Previous milestone: 1.0.0-alpha.14.2 completed books and download organization
 
 UI-001/009/010/018: My books now lists completed download records, without a separate filesystem scanner or built-in reader. Open EPUB or audio using Android ACTION_VIEW with an explicit read-only content URI grant; multi-file audio presents the saved playable members in their original order. Check actual recorded file names, access and sizes; show errors instead of guessing paths or launching unrelated files. Android 8/9 legacy Downloads paths use a non-exported FileProvider with canonical-path checks. Group Downloads into in-progress, attention and completed sections, use neutral audio labels until actual files are inspected, and replace the OPDS placeholder card with a clearly unavailable feature note. History-only deletion keeps the existing files, but removes the book from this record-backed view. No new download formats, database changes or signing changes. CI and device acceptance pending.
 
