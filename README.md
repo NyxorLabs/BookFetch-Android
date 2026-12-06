@@ -2,9 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.3.1 — exact ZIP member lookup
+## Status: 1.0.0-rc.4 — SERIAL-003 stale raster declaration fix
 
-CI #100 compiled and signed RC.3 but failed Android instrumentation: the manifest_directory fixture did not trigger rejection. Use exact central-directory enumeration for files and directories rather than platform-dependent ZipFile.getEntry alias resolution. The fixture now uses an empty directory and verifies its actual archived name. All diagnostic tests remain mandatory. No relaxation of validation or change to download/cache/schema/signing. This addresses the CI defect; the live SERIAL-003 root cause remains unknown. CI pending.
+The source archive investigation identified an absent raster declared by the first episode's EPUB 2 manifest, without an actual content reference. RC.4 narrowly permits omission of a missing raster declaration only when the static package and its resources can be conservatively checked for references. Ambiguous or referenced resources, missing text, unsafe paths and protected input still reject the entire merge. Original content bytes are preserved. CI #102 passed the fix and synthetic nine-episode Android regressions before this version bump. RC.4 main CI and targeted physical-device verification remain required. See [RC.4 acceptance](docs/ACCEPTANCE-RC4.md). No signing, schema, provider permissions or stable publication changes.
+
+### Previous milestone: 1.0.0-rc.3.1 — exact ZIP member lookup
+
+CI #100 compiled and signed RC.3 but failed Android instrumentation: the manifest_directory fixture did not trigger rejection. Use exact central-directory enumeration for files and directories rather than platform-dependent ZipFile.getEntry alias resolution. The fixture now uses an empty directory and verifies its actual archived name. All diagnostic tests remain mandatory. No relaxation of validation or change to download/cache/schema/signing. This addressed the CI defect; CI #101 passed. The live SERIAL-003 root cause was identified subsequently for RC.4.
 
 ### Previous milestone: 1.0.0-rc.3 — SERIAL-003 manifest diagnosis
 

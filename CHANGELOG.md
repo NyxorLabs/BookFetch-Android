@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.4
+- SERIAL-003: omit only a demonstrably unused missing raster declaration in a simple static EPUB 2 package, preserving text bytes and retaining fail-closed checks for ambiguous or referenced resources.
+- Add synthetic nine-episode, thirteen-spine-document merge/prepare tests and negative cases; fix CI #102 passed. No original books are included.
+- Signed phone-test candidate, versionCode 97; main CI and physical acceptance required. No stable release.
+
 ## 1.0.0-rc.3.1
 - Fix Android manifest-directory regression discovered by CI #100: check enumerated ZIP file and directory names, not directory aliases returned by getEntry.
 - Verify the synthetic directory fixture and retain all mandatory diagnostics and protection checks. Live SERIAL-003 diagnosis remains pending.
