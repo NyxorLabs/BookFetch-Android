@@ -1,6 +1,11 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
@@ -41,7 +46,8 @@ import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<DownloadJobEntity>) {
+fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<DownloadJobEntity>,
+    scroll: LazyListState,modifier: Modifier) {
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -97,7 +103,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
         AlertDialog(onDismissRequest = { pendingRetry = null },
             title = { Text(stringResource(R.string.queue_retry)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DownloadConfirmationIdentity(row.title,savedKindLabel(row),if(row.bookId.startsWith("AudioBook:")) null else "EPUB")
                     Text(stringResource(R.string.queue_retry_warning))
                     Text(stringResource(if (row.bookId.startsWith("AudioBook:")) R.string.audio_confirm else R.string.epub_confirm))
@@ -130,7 +136,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
         AlertDialog(onDismissRequest = { pendingDelete = null; deleteFiles = false },
             title = { Text(stringResource(R.string.queue_delete_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.queue_delete_confirm, row.title))
                     if(row.state!=QueueStates.COMPLETED) Text(stringResource(R.string.queue_delete_partial_warning),
                         style=MaterialTheme.typography.bodySmall)
@@ -164,6 +170,12 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
     }
     val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
     val queuedCount = jobs.count { it.state == QueueStates.QUEUED }
+    val sections=remember(jobs) { downloadSections(jobs) }
+    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
+        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        item(key="downloads-header",contentType="header") {
+            Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(R.string.downloads),style=MaterialTheme.typography.headlineSmall)
     Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
     Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
     DownloadBatterySettings()
@@ -181,11 +193,13 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
     if (error) Text(stringResource(R.string.queue_error), color = MaterialTheme.colorScheme.error)
     if (engineError) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error)
     if (jobs.isEmpty()) Text(stringResource(R.string.queue_empty))
-    val sections=downloadSections(jobs)
-    sections.forEach { (heading,rows) ->
-        if(rows.isNotEmpty()) Text(stringResource(heading),style=MaterialTheme.typography.titleMedium)
-        rows.forEach { job ->
-        key(job.id) {
+            }
+        }
+        sections.forEach { (heading,rows) ->
+            if(rows.isNotEmpty()) item(key="section-"+heading,contentType="heading") {
+                Text(stringResource(heading),style=MaterialTheme.typography.titleMedium)
+            }
+            items(rows,key={"job-"+it.id},contentType={"job"}) { job ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -238,7 +252,6 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader, jobs: List<D
             }
         }
     }
-    }
 }
 
 internal fun downloadSections(jobs: List<DownloadJobEntity>): List<Pair<Int,List<DownloadJobEntity>>> {
@@ -251,12 +264,19 @@ internal fun downloadSections(jobs: List<DownloadJobEntity>): List<Pair<Int,List
 }
 
 @Composable
-internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,onDownloads: ()->Unit) {
-    val completed=jobs.filter { it.state==QueueStates.COMPLETED }
-    Text(stringResource(R.string.library_history_note),style=MaterialTheme.typography.bodySmall)
-    if(completed.isEmpty()) Text(stringResource(R.string.library_empty))
-    completed.forEach { job ->
-        key(job.id) {
+internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
+    scroll: LazyListState,modifier: Modifier,onDownloads: ()->Unit) {
+    val completed=remember(jobs) { jobs.filter { it.state==QueueStates.COMPLETED } }
+    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
+        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        item(key="library-header",contentType="header") {
+            Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(R.string.library),style=MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.library_history_note),style=MaterialTheme.typography.bodySmall)
+                if(completed.isEmpty()) Text(stringResource(R.string.library_empty))
+            }
+        }
+        items(completed,key={"saved-"+it.id},contentType={"saved"}) { job ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -271,8 +291,10 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
                 }
             }
         }
+        item(key="library-footer",contentType="footer") {
+            OutlinedButton(onClick=onDownloads,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.queue_open)) }
+        }
     }
-    OutlinedButton(onClick=onDownloads,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.queue_open)) }
 }
 
 @Composable

@@ -9,7 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -32,8 +34,8 @@ import ru.nyxor.bookfetch.provider.*
 
 @Composable
 internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
-    searchState: YandexSearchState, searchScope: CoroutineScope, scroll: ScrollState,
-    query: String, onQueryChange: (String)->Unit, jobs: List<DownloadJobEntity>, onOpenDownloads: () -> Unit) {
+    searchState: YandexSearchState, searchScope: CoroutineScope, scroll: LazyListState,
+    query: String, onQueryChange: (String)->Unit, jobs: List<DownloadJobEntity>, modifier: Modifier, onOpenDownloads: () -> Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val focus=LocalFocusManager.current
@@ -167,12 +169,12 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         val current=searchState.results
         val started=current.begin(query,more) ?: return
         val next=if(more) current.cursor else null
+        if(!more) scroll.requestScrollToItem(0)
         searchState.results=started
         focus.clearFocus()
         sourceOpenError=false
         searchState.job=searchScope.launch(start=CoroutineStart.UNDISPATCHED) {
             try {
-                if(!more) scroll.scrollTo(0)
                 val page=provider.search(started.activeQuery,next)
                 try { queue.rememberCovers(page.books) }
                 catch(e: CancellationException) { throw e }
@@ -186,8 +188,6 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         }
     }
 
-    Text(stringResource(R.string.yandex_search_title), style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.yandex_search_note))
     serialBook?.let { serial ->
         AlertDialog(onDismissRequest={closeSerial()},title={Text(serial.title)},
             text={
@@ -335,6 +335,14 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
     }
+    val editionCounts=remember(books) { books.groupingBy { listOf(it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
+    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
+        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        item(key="search-header",contentType="header") {
+            Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(R.string.search),style=MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.yandex_search_title),style=MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.yandex_search_note))
     OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
         label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth(),
         singleLine=true,enabled=!busy,
@@ -347,7 +355,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                     searchState.results=SearchResults()
                     sourceOpenError=false
                     focus.clearFocus()
-                    searchScope.launch { scroll.scrollTo(0) }
+                    scroll.requestScrollToItem(0)
                 }
             }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
         })
@@ -375,9 +383,9 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         Text(stringResource(R.string.search_no_results))
         Text(stringResource(R.string.search_empty_hint),style=MaterialTheme.typography.bodySmall)
     }
-    val editionCounts=remember(books) { books.groupingBy { listOf(it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
-    books.forEach { book ->
-        key(book.id) {
+            }
+        }
+        items(books,key={"book-"+it.id},contentType={"book"}) { book ->
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (book.coverUrl != null) AsyncImage(model = book.coverUrl, imageLoader = imageLoader,
@@ -450,9 +458,11 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                 }
             }
         }
-    }
-    if (cursor != null) OutlinedButton(enabled = !busy && !changed, onClick = { search(true) }) {
-        Text(stringResource(R.string.search_more))
+        if(cursor!=null) item(key="search-more",contentType="footer") {
+            OutlinedButton(enabled=!busy && !changed,onClick={search(true)}) {
+                Text(stringResource(R.string.search_more))
+            }
+        }
     }
 }
 

@@ -19,7 +19,7 @@ class DownloadNavigationTest {
     @get:Rule val compose=createComposeRule()
 
     @Test fun returningToDownloadsRetainsScrollAndDoesNotRestartHistoryQuery() {
-        val rows=MutableStateFlow((1..12).map { index ->
+        val rows=MutableStateFlow((1..500).map { index ->
             DownloadJobEntity("qa-"+index,"yandex","TextBook:qa-"+index,
                 "QA history "+index,state=QueueStates.COMPLETED,createdAt=index.toLong(),
                 bytesDownloaded=1000,totalBytes=1000,exportAuthorized=true)
@@ -47,25 +47,33 @@ class DownloadNavigationTest {
         }
         compose.onNodeWithTag("nav-DOWNLOADS").performClick()
         compose.waitUntil(10000) {
-            compose.onAllNodesWithText("QA history 12").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("QA history 1").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithText("QA history 500").assertDoesNotExist()
         compose.onNodeWithTag("nav-LIBRARY").performClick()
-        compose.onNodeWithText("QA history 1").assertIsDisplayed()
+        compose.onNodeWithTag("route-LIBRARY").performScrollToKey("saved-qa-250")
+        compose.onNodeWithText("QA history 250").assertIsDisplayed()
+        compose.onNodeWithText("QA history 1").assertDoesNotExist()
         compose.onNodeWithTag("nav-DOWNLOADS").performClick()
-        val anchor=compose.onNodeWithText("QA history 10")
-        anchor.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("route-DOWNLOADS").performScrollToKey("job-qa-250")
+        val anchor=compose.onNodeWithText("QA history 250")
+        anchor.assertIsDisplayed()
         fun offset(): Float=compose.onNodeWithTag("route-DOWNLOADS")
             .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
         val previous=offset()
         assertTrue("Expected a nonzero history offset",previous>0f)
         val count=subscriptions.get()
+        val top=anchor.fetchSemanticsNode().boundsInRoot.top
         repeat(2) {
             compose.onNodeWithTag("nav-SEARCH").performClick()
             compose.onNodeWithTag("nav-DOWNLOADS").performClick()
             compose.waitForIdle()
             anchor.assertIsDisplayed()
-            assertEquals(previous,offset(),1f)
+            assertEquals(previous,offset(),0.01f)
+            assertEquals(top,anchor.fetchSemanticsNode().boundsInRoot.top,1f)
             assertEquals("History must not be recollected on tab changes",count,subscriptions.get())
         }
+        compose.onNodeWithTag("nav-LIBRARY").performClick()
+        compose.onNodeWithText("QA history 250").assertIsDisplayed()
     }
 }

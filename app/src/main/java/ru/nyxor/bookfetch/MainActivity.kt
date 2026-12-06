@@ -19,6 +19,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -108,49 +111,72 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     val searchScope=rememberCoroutineScope()
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var catalogOpened by rememberSaveable { mutableStateOf(false) }
-    val searchScroll=rememberScrollState()
+    // Search results are session-local; never restore an index into a lost result set.
+    val searchScroll=remember { LazyListState() }
     val catalogsScroll=rememberScrollState()
     val accountScroll=rememberScrollState()
-    val downloadsScroll=rememberScrollState()
-    val libraryScroll=rememberScrollState()
+    val downloadsScroll=rememberLazyListState()
+    val libraryScroll=rememberLazyListState()
     val settingsScroll=rememberScrollState()
-    val scroll=when(page) {
-        Page.SEARCH -> searchScroll
-        Page.CATALOGS -> if(catalogOpened) accountScroll else catalogsScroll
-        Page.DOWNLOADS -> downloadsScroll
-        Page.LIBRARY -> libraryScroll
-        Page.SETTINGS -> settingsScroll
-    }
     val routeState=rememberSaveableStateHolder()
     val catalogCount by remember(app) { app.database.catalogs().observeCount() }.collectAsStateWithLifecycle(0)
     // Collect once above the route content. A cold Room flow initially emits
     // no history until its query completes. Recollecting inside DownloadsScreen
     // would temporarily shorten the Column and clamp its saved scroll to zero.
-    val jobs=queue.jobs.collectAsStateWithLifecycle(initialValue=emptyList())
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
-        bottomBar = {
-            NavigationBar {
-                Page.entries.forEach { item ->
-                    NavigationBarItem(selected = page == item, onClick = { selected = item.name },
-                        modifier = Modifier.testTag("nav-"+item.name),
-                        icon = { Icon(item.icon, contentDescription = null) },
-                        label = { Text(stringResource(item.title), maxLines = 1) })
+    // Do not attach a restored history/list position to an initial empty snapshot.
+    val jobs=queue.jobs.collectAsStateWithLifecycle(initialValue=null as List<DownloadJobEntity>?)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide=maxWidth>=600.dp
+        val compactLabels=maxWidth<360.dp || LocalDensity.current.fontScale>=1.3f
+        Scaffold(
+            topBar={TopAppBar(title={Text(stringResource(R.string.app_name))})},
+            bottomBar={
+                if(!wide) NavigationBar {
+                    Page.entries.forEach { item ->
+                        val label=stringResource(item.title)
+                        NavigationBarItem(selected=page==item,onClick={selected=item.name},
+                            modifier=Modifier.testTag("nav-"+item.name),
+                            icon={Icon(item.icon,contentDescription=if(compactLabels && page!=item) label else null)},
+                            label={Text(label,maxLines=2)},alwaysShowLabel=!compactLabels)
+                    }
                 }
             }
-        }
-    ) { padding ->
-        routeState.SaveableStateProvider(page.name) {
-            Column(Modifier.fillMaxSize().padding(padding).testTag("route-"+page.name).verticalScroll(scroll).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
-                when(page) {
-                    Page.SEARCH -> YandexSearchScreen(requireNotNull(app.providers.get("yandex")), app.coverLoader, queue, settings,
-                        searchState,searchScope,searchScroll,searchQuery,{searchQuery=it},jobs.value) { selected=Page.DOWNLOADS.name }
-                    Page.SETTINGS -> SettingsScreen(app.settings,app.downloadStorage,settings)
-                    Page.CATALOGS -> CatalogsScreen(app,catalogCount,catalogOpened,{catalogOpened=it},onYandexLogin)
-                    Page.DOWNLOADS -> DownloadsScreen(queue,app.coverLoader,jobs.value)
-                    Page.LIBRARY -> SavedBooksScreen(jobs.value,app.coverLoader) { selected=Page.DOWNLOADS.name }
+        ) { padding ->
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                if(wide) NavigationRail {
+                    Page.entries.forEach { item ->
+                        NavigationRailItem(selected=page==item,onClick={selected=item.name},
+                            modifier=Modifier.testTag("nav-"+item.name),
+                            icon={Icon(item.icon,contentDescription=stringResource(item.title))},
+                            label={Text(stringResource(item.title),maxLines=2)},alwaysShowLabel=false)
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max=840.dp).fillMaxWidth().fillMaxHeight()) {
+                        routeState.SaveableStateProvider(page.name) {
+                            val modifier=Modifier.fillMaxSize().testTag("route-"+page.name)
+                            when(page) {
+                                Page.SEARCH -> YandexSearchScreen(requireNotNull(app.providers.get("yandex")),app.coverLoader,queue,settings,
+                                    searchState,searchScope,searchScroll,searchQuery,{searchQuery=it},jobs.value.orEmpty(),modifier) { selected=Page.DOWNLOADS.name }
+                                Page.DOWNLOADS,Page.LIBRARY -> {
+                                    val snapshot=jobs.value
+                                    if(snapshot==null) Column(modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                                        Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
+                                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    } else if(page==Page.DOWNLOADS) DownloadsScreen(queue,app.coverLoader,snapshot,downloadsScroll,modifier)
+                                    else SavedBooksScreen(snapshot,app.coverLoader,libraryScroll,modifier) { selected=Page.DOWNLOADS.name }
+                                }
+                                Page.CATALOGS,Page.SETTINGS -> {
+                                    val scroll=if(page==Page.SETTINGS) settingsScroll else if(catalogOpened) accountScroll else catalogsScroll
+                                    Column(modifier.verticalScroll(scroll).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                                        Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
+                                        if(page==Page.SETTINGS) SettingsScreen(app.settings,app.downloadStorage,settings)
+                                        else CatalogsScreen(app,catalogCount,catalogOpened,{catalogOpened=it},onYandexLogin)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

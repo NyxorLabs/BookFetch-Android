@@ -1,6 +1,8 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,7 +19,7 @@ internal fun DestructiveConfirmation(title: String,message: String,confirmLabel:
         onDismissRequest=onDismiss,
         title={Text(title)},
         text={
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(message)
                 detail()
             }

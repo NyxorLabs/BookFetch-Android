@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-alpha.14.5 (UI-022/024)
+- Virtualize search, history and saved-book lists using stable item keys; retain independent positions, avoid empty-history restoration, reset new/cleared search without suspending its network request.
+- Adapt navigation to wide screens and large fonts, limit wide content width, make confirmation text scrollable. Add a 500-record synthetic navigation regression. Physical-device performance, adaptive layouts and notification-shade checks remain pending until RC.1. No download engine, schema or signing changes.
+
 ## 1.0.0-alpha.14.4 (combined UI-007/011/012/013/016/017/019/021)
 - Show source edition metadata when available and distinguish otherwise identical editions without deduplicating different IDs.
 - Share phase-specific progress between cards and notifications, keep previous transfer counters distinct, use indeterminate saving/finalization, show finishing when conversion reaches its measured total, avoid duplicate multi-job notification counts.

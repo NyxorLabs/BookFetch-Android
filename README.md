@@ -2,7 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-alpha.14.4 combined UI polish candidate
+## Status: 1.0.0-alpha.14.5 adaptive layout and bounded list composition
+
+Search, Downloads and My books use LazyColumn with stable keys and independently retained positions. History stays collected at the root; wait for its first snapshot before attaching restored positions. New/cleared searches reset their own list position. Session-only search results are not restored after Activity recreation. Wide layouts (600 dp and above) use a navigation rail and content width capped at 840 dp; narrow or enlarged-font navigation shows the selected label and retains accessible icon descriptions. Long destructive dialog content scrolls. A synthetic 500-record navigation regression tests offscreen composition and retained scroll anchors. No measured physical-device frame-rate claim, no changes to download engines, Room or signing. Physical adaptive-layout/performance and real notification-shade tests remain RC acceptance gates.
+
+Alpha.14.4 passed CI #93; physical acceptance deferred to RC.1 by owner.
+
+### Previous milestone: 1.0.0-alpha.14.4 combined UI polish candidate
 
 UI-007/011/012/013/016/017/019/021: surface real source publisher, translator and narrator information, with distinct source edition IDs if otherwise indistinguishable; use phase-specific progress in cards and notifications, indeterminate finalization, explicit downloaded counters and finishing instead of a false ETA; reduce repeated notification counts. Improve profile selection with current selection marker and read-only output summary, distinct create/edit titles, settings grouping, accessibility descriptions for simultaneous download controls, and user-facing account/search language. Source quality remains separate from profiles. No downloader, database or signing changes. CI and device acceptance pending.
 

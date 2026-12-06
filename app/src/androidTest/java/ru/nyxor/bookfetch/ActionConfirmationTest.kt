@@ -46,8 +46,9 @@ class ActionConfirmationTest {
             MaterialTheme { BookFetchApp(app,AppSettings(),false,{},queue,{}) }
         }
         compose.onNodeWithTag("nav-DOWNLOADS").performClick()
+        compose.onNodeWithTag("route-DOWNLOADS").performScrollToKey("job-qa-paused")
         val cancel=compose.onNodeWithTag("cancel-job-qa-paused")
-        cancel.performScrollTo().performClick()
+        cancel.assertIsDisplayed().performClick()
         compose.onNodeWithTag("destructive-dismiss").performClick()
         assertEquals(selected,rows.value.first())
         assertTrue(cleared.value.isEmpty())
