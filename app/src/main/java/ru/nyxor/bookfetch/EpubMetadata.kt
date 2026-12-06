@@ -47,7 +47,7 @@ internal object EpubMetadata {
     }
 
     fun fromYandex(root: JSONObject): EpubDetails {
-        val book = root.optJSONObject("book") ?: root
+        val book = root.optJSONObject("book") ?: root.optJSONObject("comicbook") ?: root
         val authors = listOf(root, book).map { obj ->
             (labels(obj.opt("authors_objects")) + labels(obj.opt("authors"), true)).distinct().take(30)
         }.firstOrNull { it.isNotEmpty() }.orEmpty()

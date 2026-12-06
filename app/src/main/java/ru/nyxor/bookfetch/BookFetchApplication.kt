@@ -31,7 +31,7 @@ class BookFetchApplication : Application() {
             if (job.bookId.startsWith("AudioBook:")) audioDownloader.download(job, folder, progress)
             else if (job.bookId.startsWith("TextSerial:")) serialDownloader.download(job,folder,progress)
             else {
-                val book = BookReference(job.providerId, job.bookId, job.title, kind = "TextBook")
+                val book = BookReference(job.providerId, job.bookId, job.title, kind = if(job.bookId.startsWith("ComicBook:")) "ComicBook" else "TextBook")
                 epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress)
             }
         }), deleteOutput = downloadStorage::deleteSavedOutput,

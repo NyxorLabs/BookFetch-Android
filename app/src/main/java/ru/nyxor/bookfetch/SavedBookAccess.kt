@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 internal fun savedKindLabel(job: DownloadJobEntity): Int = when {
     job.bookId.startsWith("AudioBook:") -> R.string.kind_audio
     job.bookId.startsWith("TextSerial:") -> R.string.kind_serial
+    job.bookId.startsWith("ComicBook:") -> R.string.kind_comic
     else -> R.string.kind_text
 }
 
@@ -25,9 +26,10 @@ internal data class SavedBookMember(val uri: Uri,val name: String,val mime: Stri
 internal data class SavedBookMembers(val files: List<SavedBookMember>,val missing: Boolean)
 
 internal object SavedBookAccess {
-    fun mime(name: String,audio: Boolean): String? =
+    fun mime(name: String,audio: Boolean,comic: Boolean=false): String? =
         when(name.substringAfterLast('.',"").lowercase(Locale.ROOT)) {
-            "epub" -> if(!audio) "application/epub+zip" else null
+            "epub" -> if(!audio && !comic) "application/epub+zip" else null
+            "cbz" -> if(!audio && comic) "application/vnd.comicbook+zip" else null
             "mp3" -> if(audio) "audio/mpeg" else null
             "m4a","m4b" -> if(audio) "audio/mp4" else null
             else -> null
@@ -43,7 +45,7 @@ internal object SavedBookAccess {
         } else listOf(AudioOutputFile(ref,job.bytesDownloaded))
     }
 
-    private fun readMember(context: Context,entry: AudioOutputFile,audio: Boolean): SavedBookMember? {
+    private fun readMember(context: Context,entry: AudioOutputFile,audio: Boolean,comic: Boolean): SavedBookMember? {
         val uri=Uri.parse(entry.reference)
         val name: String
         val safeUri: Uri
@@ -80,7 +82,7 @@ internal object SavedBookAccess {
         // Sidecars are not playable and must never be granted to a reader/player.
         if(audio && name in setOf("cover.jpg","metadata.json")) return null
         require(name.isNotBlank() && name.length<=500 && name.none { it.isISOControl() || it=='/' || it=='\\' })
-        val media=mime(name,audio) ?: throw EpubFailure("folder")
+        val media=mime(name,audio,comic) ?: throw EpubFailure("folder")
         return SavedBookMember(safeUri,name,media,entry.bytes)
     }
 
@@ -88,7 +90,7 @@ internal object SavedBookAccess {
         val audio=job.bookId.startsWith("AudioBook:")
         var missing=false
         val files=recordedFiles(job).mapNotNull { entry ->
-            try { readMember(context,entry,audio) }
+            try { readMember(context,entry,audio,job.bookId.startsWith("ComicBook:")) }
             catch(e: CancellationException) { throw e }
             catch(_: Exception) { missing=true;null }
         }
@@ -107,7 +109,7 @@ internal object SavedBookAccess {
 
     fun viewIntent(member: SavedBookMember): Intent {
         require(member.uri.scheme=="content")
-        require(member.mime in setOf("application/epub+zip","audio/mpeg","audio/mp4"))
+        require(member.mime in setOf("application/epub+zip","application/vnd.comicbook+zip","audio/mpeg","audio/mp4"))
         return Intent(Intent.ACTION_VIEW).setDataAndType(member.uri,member.mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .apply { clipData=ClipData.newRawUri("BookFetch",member.uri) }

@@ -229,7 +229,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
         require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
             else audioEncoding == null)
-        require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook", "TextSerial") && book.id.startsWith(book.kind + ":"))
+        require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook", "TextSerial", "ComicBook") && book.id.startsWith(book.kind + ":"))
         val inserted = mutex.withLock {
             ensureInitializedLocked()
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false

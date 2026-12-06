@@ -56,21 +56,60 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
     suspend fun download(jobId: String, book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
-            val uid = book.id.removePrefix("TextBook:")
-            if (book.providerId != "yandex" || book.kind != "TextBook" ||
-                !book.id.startsWith("TextBook:") || !uid.matches(Regex("[A-Za-z0-9_-]{1,160}")))
+            val comic = book.kind == "ComicBook"
+            val uid = book.id.removePrefix(book.kind + ":")
+            if (book.providerId != "yandex" || book.kind !in setOf("TextBook","ComicBook") ||
+                !book.id.startsWith(book.kind + ":") || !uid.matches(Regex("[A-Za-z0-9_-]{1,160}")))
                 throw EpubFailure("unavailable")
             if (!exportAuthorized) throw EpubFailure("consent")
             if (!storage.hasAccess(folder)) throw EpubFailure("folder")
             val token = try { account.bookToken() } catch (e: CancellationException) { throw e }
             catch (_: Exception) { null } ?: throw EpubFailure("auth")
             val temp = partials.file(jobId)
-            val binding = partials.identity(uid, token)
+            val binding = partials.identity(if(comic) "comic:"+uid else uid, token)
             var prepared = temp
             var metadataFile: File? = null
             try {
                 progress(EpubProgress("metadata"))
-                val resource = executeCancellable(client.newCall(request("https://api.bookmate.yandex.net/api/v5/books/$uid", token, false))) { response ->
+                val base = "https://api.bookmate.yandex.net/api/v5/" + (if(comic) "comicbooks/" else "books/") + uid
+                val resource = fetchMetadata(base,token)
+                val archive = if(comic) {
+                    YandexComicExport.requireReadable(resource,uid)
+                    YandexComicExport.archiveUrl(resource,fetchMetadata(base+"/metadata.json",token),uid)
+                } else exportUrl(resource, uid)
+                val details = EpubMetadata.fromYandex(resource)
+                progress(EpubProgress("metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
+                ctx.ensureActive()
+                transfer(jobId, archive, token, binding, progress)
+                progress(EpubProgress("validate", temp.length()))
+                val result = if(comic) {
+                    CbzArchive.validate(temp) { ctx.ensureActive() }
+                    progress(EpubProgress("prepare", temp.length()))
+                    CbzArchive.prepare(temp,details,"https://books.yandex.ru/comicbooks/$uid",book.title) { ctx.ensureActive() }
+                } else {
+                    prepared = EpubArchive.normalize(temp) { ctx.ensureActive() }
+                    progress(EpubProgress("prepare", temp.length()))
+                    EpubMetadata.prepare(prepared, details, "https://books.yandex.ru/books/$uid", book.title) { ctx.ensureActive() }
+                }
+                metadataFile = result.file
+                progress(EpubProgress("save", temp.length()))
+                ctx.ensureActive()
+                if(comic) storage.saveCbz(folder,result.fileStem,result.file,jobId) { ctx.ensureActive() }
+                else storage.saveEpub(folder, result.fileStem, result.file, jobId = jobId) { ctx.ensureActive() }
+            } catch (e: CancellationException) { throw e }
+            catch (e: EpubFailure) { ctx.ensureActive(); throw e }
+            catch (_: SecurityException) { ctx.ensureActive(); throw EpubFailure("folder") }
+            catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
+            catch (_: Exception) { ctx.ensureActive(); throw EpubFailure("invalid") }
+            finally {
+                metadataFile?.delete()
+                if (prepared != temp) prepared.delete()
+            }
+        }
+
+    private suspend fun fetchMetadata(url: String, token: String): JSONObject {
+        val ctx = currentCoroutineContext()
+        return executeCancellable(client.newCall(request(url, token, false))) { response ->
                     status(response)
                     val body = response.body ?: throw EpubFailure("invalid")
                     if (body.contentType()?.subtype != "json") throw EpubFailure("invalid")
@@ -87,29 +126,7 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                     }
                     JSONObject(raw.toString("UTF-8"))
                 }
-                val archive = exportUrl(resource, uid)
-                val details = EpubMetadata.fromYandex(resource)
-                progress(EpubProgress("metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
-                ctx.ensureActive()
-                transfer(jobId, archive, token, binding, progress)
-                progress(EpubProgress("validate", temp.length()))
-                prepared = EpubArchive.normalize(temp) { ctx.ensureActive() }
-                progress(EpubProgress("prepare", temp.length()))
-                val result = EpubMetadata.prepare(prepared, details, "https://books.yandex.ru/books/$uid", book.title) { ctx.ensureActive() }
-                metadataFile = result.file
-                progress(EpubProgress("save", temp.length()))
-                ctx.ensureActive()
-                storage.saveEpub(folder, result.fileStem, result.file, jobId = jobId) { ctx.ensureActive() }
-            } catch (e: CancellationException) { throw e }
-            catch (e: EpubFailure) { ctx.ensureActive(); throw e }
-            catch (_: SecurityException) { ctx.ensureActive(); throw EpubFailure("folder") }
-            catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
-            catch (_: Exception) { ctx.ensureActive(); throw EpubFailure("invalid") }
-            finally {
-                metadataFile?.delete()
-                if (prepared != temp) prepared.delete()
-            }
-        }
+    }
 
     // Cancel OkHttp's blocking read as soon as the owning coroutine is cancelled.
     private suspend fun <T> executeCancellable(call: Call, block: suspend (Response) -> T): T = coroutineScope {
