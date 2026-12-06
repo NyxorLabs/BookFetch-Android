@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.5
+- BUILD-001: optional Gradle ABI splitting produces four standalone architecture APKs plus universal. Keep debug and instrumentation builds universal.
+- Require matching application ID, version, certificate, exact native ABI inventory, LAME notices and 16 KiB alignment for each signed APK; include checksums for all five with the exact source bundle.
+- Phone-test only, versionCode 98. No runtime, schema or signing changes. Stable publication remains gated.
+
 ## 1.0.0-rc.4
 - SERIAL-003: omit only a demonstrably unused missing raster declaration in a simple static EPUB 2 package, preserving text bytes and retaining fail-closed checks for ambiguous or referenced resources.
 - Add synthetic nine-episode, thirteen-spine-document merge/prepare tests and negative cases; fix CI #102 passed. No original books are included.

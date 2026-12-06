@@ -21,6 +21,12 @@ or corresponding-source artifact. From that checkout:
     gradle --no-daemon -PbookfetchMp3NativeDir="$WORK/jniLibs" \
       -PbookfetchMp3NoticeDir="$WORK/assets" :app:assembleDebug
 
+For five standalone ABI/universal release APKs, use the same staged inputs
+with `-PbookfetchAbiApks=true :app:assembleRelease` instead of
+`:app:assembleDebug` (configure your own signing credentials if signing).
+Without the opt-in flag the normal universal build remains available.
+See docs/ABI-APKS.md. The CI phone-test bundle includes all five signed APKs
+and a checksum for each, together with the same exact corresponding source.
 The work path must not exist before verify.sh. The source artifact contains
 the exact upstream archive, original notices, checksum, build identity and
 copies of the native build recipe. The exact checked-in application and full build recipe are additionally

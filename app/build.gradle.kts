@@ -7,6 +7,11 @@ plugins {
 val mp3NativeDir = providers.gradleProperty("bookfetchMp3NativeDir").orNull
 val mp3NoticeDir = providers.gradleProperty("bookfetchMp3NoticeDir").orNull
 val testFixtureDir = providers.gradleProperty("bookfetchTestFixtureDir").orNull
+// Opt in only for distribution assembly; debug/instrumentation stays universal.
+val abiApks = providers.gradleProperty("bookfetchAbiApks").orNull == "true"
+require(!abiApks || mp3NativeDir != null) {
+    "ABI APKs require the complete staged native libraries"
+}
 require(mp3NativeDir == null || mp3NoticeDir != null) {
     "Native MP3 builds require the corresponding LAME notice assets"
 }
@@ -16,14 +21,24 @@ android {
         sourceSets.getByName("main").assets.srcDir(requireNotNull(mp3NoticeDir))
     }
     if (testFixtureDir != null) sourceSets.getByName("androidTest").assets.srcDir(testFixtureDir)
+    if (abiApks) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+                isUniversalApk = true
+            }
+        }
+    }
     namespace = "ru.nyxor.bookfetch"
     compileSdk = 36
     defaultConfig {
         applicationId = "ru.nyxor.bookfetch"
         minSdk = 26
         targetSdk = 36
-        versionCode = 97
-        versionName = "1.0.0-rc.4"
+        versionCode = 98
+        versionName = "1.0.0-rc.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"

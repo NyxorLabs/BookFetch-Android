@@ -2,9 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.4 — SERIAL-003 stale raster declaration fix
+## Status: 1.0.0-rc.5 — BUILD-001 ABI APK packaging
 
-The source archive investigation identified an absent raster declared by the first episode's EPUB 2 manifest, without an actual content reference. RC.4 narrowly permits omission of a missing raster declaration only when the static package and its resources can be conservatively checked for references. Ambiguous or referenced resources, missing text, unsafe paths and protected input still reject the entire merge. Original content bytes are preserved. CI #102 passed the fix and synthetic nine-episode Android regressions before this version bump. RC.4 main CI and targeted physical-device verification remain required. See [RC.4 acceptance](docs/ACCEPTANCE-RC4.md). No signing, schema, provider permissions or stable publication changes.
+The signed phone-test package now targets five standalone APKs: universal, arm64-v8a, armeabi-v7a, x86_64 and x86, using Android Gradle Plugin ABI splits. All use application ID ru.nyxor.bookfetch, versionCode 98 and the existing distribution certificate. CI must verify every APK's manifest identity, exact ABI set, LAME libraries and notices, signing certificate, alignment and checksum. Debug and emulator tests still use the original universal build path. No application runtime, database or signing changes. All mandatory CI gates remain. CI and physical universal-to-ABI update acceptance pending. Stable distribution remains separately gated; see [ABI packaging](docs/ABI-APKS.md).
+
+### Previous milestone: 1.0.0-rc.4 — SERIAL-003 stale raster declaration fix
+
+The source archive investigation identified an absent raster declared by the first episode's EPUB 2 manifest, without an actual content reference. RC.4 narrowly permits omission of a missing raster declaration only when the static package and its resources can be conservatively checked for references. Ambiguous or referenced resources, missing text, unsafe paths and protected input still reject the entire merge. Original content bytes are preserved. CI #102 passed the fix and synthetic nine-episode Android regressions before this version bump. RC.4 main CI #103 succeeded; the owner confirmed that the nine-episode serial was exported, reads correctly, and has the correct episode order and final episode. Cover display was not separately confirmed. See [RC.4 acceptance](docs/ACCEPTANCE-RC4.md). No signing, schema, provider permissions or stable publication changes.
 
 ### Previous milestone: 1.0.0-rc.3.1 — exact ZIP member lookup
 

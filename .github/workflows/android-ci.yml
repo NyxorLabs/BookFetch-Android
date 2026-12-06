@@ -89,7 +89,7 @@ jobs:
                   assert apk.read(path) == staged.read_bytes(), f'Notice differs: {path}'
                   print(f'Verified {path}')
           PY
-      - name: Build signed candidate without publishing
+      - name: Build and verify five signed candidates without publishing
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -109,25 +109,10 @@ jobs:
           unset KEYSTORE_BASE64
           root="$RUNNER_TEMP/bookfetch-mp3"
           gradle --no-daemon -PbookfetchMp3NativeDir="$root/jniLibs" \
-            -PbookfetchMp3NoticeDir="$root/assets" :app:assembleRelease
-          apk=app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" | tee "$root/corresponding-source/candidate-signature.txt"
-          # The already-installed alpha.12 APK uses this certificate.
-          grep -Fxq 'Signer #1 certificate SHA-256 digest: 2367aa6a945101b1844203fa9c03c5014ac9f703335c09399e5b4a58bb552840' "$root/corresponding-source/candidate-signature.txt"
-          python3 - "$apk" "$root" <<'PY'
-          import sys, zipfile
-          from pathlib import Path
-          with zipfile.ZipFile(sys.argv[1]) as apk:
-              root=Path(sys.argv[2])
-              for abi in ('arm64-v8a','armeabi-v7a','x86_64','x86'):
-                  for lib in ('libmp3lame.so','libbookfetch_lame_jni.so'):
-                      assert apk.getinfo(f'lib/{abi}/{lib}').file_size > 0
-              for name in ('COPYING','LICENSE','SOURCE.txt'):
-                  path='assets/licenses/lame/'+name
-                  assert apk.read(path)==(root/path).read_bytes()
-          PY
-          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
-          sha256sum "$apk" | sed 's@  .*@  BookFetch-1.0.0-rc.4.apk@' > "$root/corresponding-source/candidate-apk.sha256"
+            -PbookfetchMp3NoticeDir="$root/assets" -PbookfetchAbiApks=true :app:assembleRelease
+          python3 native/mp3/verify_abi_apks.py \
+            app/build/outputs/apk/release "$root" "$ANDROID_HOME/build-tools/35.0.0" \
+            1.0.0-rc.5 98
       - name: Build independently linked replacement library and re-sign test APK
         run: bash native/mp3/verify-replacement.sh "$RUNNER_TEMP/bookfetch-mp3"
       - name: Free disk space for Android instrumentation
@@ -137,7 +122,7 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           df -h "$RUNNER_TEMP"
-          # Both APKs are complete. No later Gradle or NDK build is necessary.
+          # Debug, instrumentation and signed candidates are complete. No later Gradle or NDK build is necessary.
           for abi in host arm64-v8a armeabi-v7a x86_64 x86; do
             rm -rf -- "$root/build-$abi"
           done
@@ -215,14 +200,14 @@ jobs:
           root="$RUNNER_TEMP/bookfetch-mp3"
           dest="$RUNNER_TEMP/bookfetch-phone-test"
           mkdir -p "$dest"
-          cp app/build/outputs/apk/release/app-release.apk "$dest/BookFetch-1.0.0-rc.4.apk"
+          cp "$root/signed-apks/"*.apk "$dest/"
           cp -a "$root/corresponding-source/." "$dest/"
           (cd "$dest"; sha256sum --check SHA256SUMS; sha256sum --check candidate-apk.sha256)
       - name: Upload signed phone-test APK with exact corresponding source
         if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.0.0-rc.4-phone-test
+          name: BookFetch-Android-1.0.0-rc.5-phone-test
           path: ${{ runner.temp }}/bookfetch-phone-test/
           if-no-files-found: error
       # Owner approval covers successful main pushes for phone testing only.
