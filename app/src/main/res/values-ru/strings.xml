@@ -388,4 +388,10 @@
     <string name="cbz_unavailable">Нет доступного архива комикса для разрешённого экспорта.</string>
     <string name="cbz_invalid">Некорректный, неполный или неподдерживаемый архив комикса.</string>
     <string name="cbz_protected">Защищённые комиксы не поддерживаются.</string>
+    <string name="cbz_no_archive">Источник не вернул ссылку на ZIP-архив (uris.zip).</string>
+    <string name="cbz_origin">Источник вернул недопустимый или неподдерживаемый адрес архива.</string>
+    <string name="cbz_metadata_missing">Метаданные архива комикса не найдены (HTTP 404).</string>
+    <string name="cbz_metadata_invalid">Метаданные архива комикса некорректны или противоречивы.</string>
+    <string name="cbz_file_missing">Архив не найден на сервере источника (HTTP 404).</string>
+    <string name="cbz_redirect">Сервер архива вернул перенаправление. Переход не выполнен.</string>
 </resources>

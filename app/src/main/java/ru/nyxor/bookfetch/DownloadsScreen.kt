@@ -568,6 +568,12 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "unavailable" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_unavailable else R.string.epub_unavailable
         "cbz_invalid" -> R.string.cbz_invalid
         "cbz_unavailable" -> R.string.cbz_unavailable
+        "cbz_no_archive" -> R.string.cbz_no_archive
+        "cbz_origin" -> R.string.cbz_origin
+        "cbz_metadata_missing" -> R.string.cbz_metadata_missing
+        "cbz_metadata_invalid" -> R.string.cbz_metadata_invalid
+        "cbz_file_missing" -> R.string.cbz_file_missing
+        "cbz_redirect" -> R.string.cbz_redirect
         "protected" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_protected else R.string.epub_protected
         "epub_limit" -> R.string.epub_limit
         "epub_unsafe" -> R.string.epub_unsafe

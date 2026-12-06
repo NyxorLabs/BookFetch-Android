@@ -388,4 +388,10 @@
     <string name="cbz_unavailable">No permitted comic archive is available.</string>
     <string name="cbz_invalid">Invalid, incomplete or unsupported comic archive.</string>
     <string name="cbz_protected">Protected comics are not supported.</string>
+    <string name="cbz_no_archive">The source did not return a ZIP archive link (uris.zip).</string>
+    <string name="cbz_origin">The source returned an invalid or unsupported archive address.</string>
+    <string name="cbz_metadata_missing">Comic archive metadata not found (HTTP 404).</string>
+    <string name="cbz_metadata_invalid">Comic archive metadata is invalid or inconsistent.</string>
+    <string name="cbz_file_missing">The source archive was not found (HTTP 404).</string>
+    <string name="cbz_redirect">The archive server returned a redirect. The link was not followed.</string>
 </resources>

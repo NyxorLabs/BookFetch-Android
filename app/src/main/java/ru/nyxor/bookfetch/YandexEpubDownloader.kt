@@ -3,6 +3,10 @@ package ru.nyxor.bookfetch
 import android.content.Context
 import java.io.File
 import java.io.IOException
+import java.net.Proxy
+import java.net.InetAddress
+import java.net.UnknownHostException
+import okhttp3.Dns
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -33,6 +37,16 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
+
+    // Same DNS/public-address and credential rules as the audio media client.
+    // The resolved public addresses are the addresses handed to OkHttp.
+    private val comicClient = client.newBuilder().proxy(Proxy.NO_PROXY)
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                Dns.SYSTEM.lookup(hostname).filter(AudioExport::publicAddress)
+                    .ifEmpty { throw UnknownHostException("Unsupported media origin") }
+        }).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.MINUTES).build()
 
     private fun request(url: String, token: String, content: Boolean): Request =
         Request.Builder().url(url)
@@ -66,7 +80,6 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
             val token = try { account.bookToken() } catch (e: CancellationException) { throw e }
             catch (_: Exception) { null } ?: throw EpubFailure("auth")
             val temp = partials.file(jobId)
-            val binding = partials.identity(if(comic) "comic:"+uid else uid, token)
             var prepared = temp
             var metadataFile: File? = null
             try {
@@ -74,13 +87,23 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 val base = "https://api.bookmate.yandex.net/api/v5/" + (if(comic) "comicbooks/" else "books/") + uid
                 val resource = fetchMetadata(base,token)
                 val archive = if(comic) {
-                    YandexComicExport.requireReadable(resource,uid)
-                    YandexComicExport.archiveUrl(resource,fetchMetadata(base+"/metadata.json",token),uid)
+                    YandexComicExport.directArchive(resource,uid) ?: run {
+                        val metadata=try { fetchMetadata(base+"/metadata.json",token) }
+                        catch(e: EpubFailure) {
+                            if(e.code=="unavailable") throw EpubFailure("cbz_metadata_missing")
+                            if(e.code=="invalid") throw EpubFailure("cbz_metadata_invalid")
+                            throw e
+                        }
+                        YandexComicExport.archiveUrl(resource,metadata,uid)
+                    }
                 } else exportUrl(resource, uid)
+                // Never resume an archive against a different URL/representation.
+                // The cache identity is hashed by EpubPartialCache; no URL/token on disk.
+                val binding = partials.identity(if(comic) "comic:"+uid+":"+archive else uid,token)
                 val details = EpubMetadata.fromYandex(resource)
                 progress(EpubProgress("metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
                 ctx.ensureActive()
-                transfer(jobId, archive, token, binding, progress)
+                transfer(jobId, archive, token, binding, progress, comic)
                 progress(EpubProgress("validate", temp.length()))
                 val result = if(comic) {
                     CbzArchive.validate(temp) { ctx.ensureActive() }
@@ -138,23 +161,27 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
     }
 
     private suspend fun transfer(id: String, url: String, token: String, binding: String,
-        progress: suspend (EpubProgress) -> Unit) {
+        progress: suspend (EpubProgress) -> Unit, comic: Boolean = false) {
         val ctx = currentCoroutineContext()
         var partial = partials.load(id, binding)
         if (partial == null) partials.clear(id)
         // One clean restart is allowed only for a stale/unsupported range response.
         repeat(2) {
             val saved = partial
-            val req = request(url, token, true).newBuilder().apply {
+            val req = (if(comic) YandexComicExport.archiveRequest(url,token) else request(url, token, true)).newBuilder().apply {
                 if (saved != null) {
                     header("Range", "bytes=" + saved.bytes + "-")
                     header("If-Range", saved.etag)
                 }
             }.build()
-            val finished = executeCancellable(client.newCall(req)) { response ->
+            val finished = executeCancellable((if(comic) comicClient else client).newCall(req)) { response ->
                 ctx.ensureActive()
                 if (saved != null && response.code == 416) return@executeCancellable false
                 val append = saved != null && response.code == 206
+                if(comic) when(response.code) {
+                    404 -> throw EpubFailure("cbz_file_missing")
+                    in 300..399 -> throw EpubFailure("cbz_redirect")
+                }
                 status(response, if (append) 206 else 200)
                 val body = response.body ?: throw EpubFailure("invalid")
                 val length = body.contentLength()
