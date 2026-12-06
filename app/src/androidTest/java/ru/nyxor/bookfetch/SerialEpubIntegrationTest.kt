@@ -121,6 +121,118 @@ class SerialEpubIntegrationTest {
         } finally { dir.deleteRecursively() }
     }
 
+    private fun staticEpisode(file: File,index: Int,mode: String="orphan"): Map<String,ByteArray> {
+        val pages=if(index==1) 2 else if(index==9) 4 else 1
+        val content=linkedMapOf<String,ByteArray>()
+        val manifest=StringBuilder()
+        val spine=StringBuilder()
+        for(n in 0 until pages) {
+            val name="page$n.html"
+            val fallback=if(mode=="fallback" && n==0) """ fallback="stale"""" else ""
+            manifest.append("""<item id="p$n" href="$name" media-type="application/xhtml+xml"$fallback/>""")
+            spine.append("""<itemref idref="p$n"/>""")
+            val link=when(mode) {
+                "html" -> """<img src="absent.jpg">"""
+                "encoded" -> """<img src="absent%2ejpg">"""
+                else -> ""
+            }
+            content[name]="""<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body><p>Fixture $index.$n</p>$link</body></html>""".toByteArray()
+        }
+        val coverId=if(mode=="cover") "stale" else "cover"
+        val coverHref=if(mode=="guide") "absent.jpg" else "cover.jpg"
+        val md=if(index==1) """<meta name="cover" content="$coverId"/>""" else ""
+        val guide=if(index==1) """<guide><reference type="cover" title="Fixture" href="$coverHref"/></guide>""" else ""
+        val media=if(mode=="missing_text") "application/xhtml+xml" else "image/jpeg"
+        val extra=if(index==1) """<item id="cover" href="cover.jpg" media-type="image/jpeg"/><item id="stale" href="absent.jpg" media-type="$media"/>""" else ""
+        val duplicate=if(mode=="duplicate") """<item id="stale" href="style.css" media-type="text/css"/>""" else ""
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun put(name: String,bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name));zip.write(bytes);zip.closeEntry()
+            }
+            fun text(name: String,value: String)=put(name,value.toByteArray())
+            text("META-INF/","")
+            text("META-INF/container.xml","""<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""")
+            text("OEBPS/","")
+            text("OEBPS/content.opf","""<package xmlns="$opf" version="2.0"><metadata>$md</metadata><manifest><item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>$extra$manifest$duplicate<item id="css" href="style.css" media-type="text/css"/></manifest><spine toc="toc">$spine</spine>$guide</package>""")
+            text("OEBPS/toc.ncx","""<ncx xmlns="$ncx"><navMap><navPoint id="n"><navLabel><text>Fixture</text></navLabel><content src="page0.html"/></navPoint></navMap></ncx>""")
+            text("OEBPS/style.css",if(mode=="css") "p { background: url(absent.jpg); }" else "p { color: black; }")
+            for((name,data) in content) put("OEBPS/"+name,data)
+            if(index==1) {
+                val bitmap=android.graphics.Bitmap.createBitmap(8,8,android.graphics.Bitmap.Config.ARGB_8888)
+                try {
+                    val bytes=java.io.ByteArrayOutputStream().use { out ->
+                        assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,out))
+                        out.toByteArray()
+                    }
+                    put("OEBPS/cover.jpg",bytes)
+                    if(mode=="case") put("OEBPS/Absent.jpg",bytes)
+                } finally { bitmap.recycle() }
+            }
+            text("meta.json","{}")
+            text("meta_encrypted.json","{}")
+        }
+        return content
+    }
+
+    @Test fun staleUnusedRasterInNineStaticEpisodesIsOmittedWithoutChangingText() {
+        val dir=directory()
+        try {
+            val raw=(1..9).map { File(dir,"raw-$it.epub") }
+            val expected=raw.mapIndexed { i,file -> staticEpisode(file,i+1) }
+            val original=raw.map { it.readBytes() }
+            val episodes=raw.mapIndexed { i,file -> "Episode "+(i+1) to EpubArchive.normalize(file) }
+            val target=File(dir,"merged.epub")
+            val details=EpubDetails(title="Fixture")
+            val trace=mutableListOf<SerialMergeDiagnostic>()
+            SerialEpubMerge.merge(episodes,target,details,source,diagnostic={ trace.add(it) })
+            assertTrue(trace.isEmpty())
+            val prepared=EpubMetadata.prepare(target,details,source,"Fixture")
+            EpubArchive.validate(prepared.file)
+            ZipFile(prepared.file).use { zip ->
+                val first=zip.entries().nextElement()
+                assertEquals("mimetype",first.name)
+                assertEquals(ZipEntry.STORED,first.method)
+                val pkg=EpubArchive.xml(zip,"OEBPS/content.opf")
+                assertEquals(13,EpubArchive.children(EpubArchive.children(pkg,opf,"spine").single(),opf,"itemref").size)
+                val nav=EpubArchive.children(EpubArchive.xml(zip,"OEBPS/toc.ncx"),ncx,"navMap").single()
+                assertEquals(9,EpubArchive.children(nav,ncx,"navPoint").size)
+                for(item in EpubArchive.children(EpubArchive.children(pkg,opf,"manifest").single(),opf,"item")) {
+                    val name=EpubCover.resource("OEBPS/content.opf",item.getAttribute("href"))
+                    assertNotNull(name)
+                    assertFalse(name!!.endsWith("absent.jpg"))
+                    assertNotNull(zip.getEntry(name))
+                }
+                for((i,pages) in expected.withIndex()) {
+                    val prefix="OEBPS/e"+(i+1).toString().padStart(3,'0')+"/OEBPS/"
+                    for((name,data) in pages) {
+                        assertArrayEquals(data,zip.getInputStream(zip.getEntry(prefix+name)).use { it.readBytes() })
+                    }
+                }
+                assertFalse(zip.entries().toList().any { it.name.endsWith("meta.json") || it.name.endsWith("meta_encrypted.json") })
+            }
+            for((i,file) in raw.withIndex()) assertArrayEquals(original[i],file.readBytes())
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun referencedOrAmbiguousMissingRasterStillRejectsEntireSerial() {
+        val dir=directory()
+        try {
+            for(mode in listOf("html","encoded","css","cover","guide","fallback","duplicate","missing_text","case")) {
+                val input=File(dir,"raw-$mode.epub")
+                staticEpisode(input,1,mode)
+                val normalized=EpubArchive.normalize(input)
+                val target=File(dir,"rejected.epub")
+                val trace=mutableListOf<SerialMergeDiagnostic>()
+                assertThrows(mode,EpubFailure::class.java) {
+                    SerialEpubMerge.merge(listOf("Fixture" to normalized),target,EpubDetails(),source,
+                        diagnostic={ trace.add(it) })
+                }
+                assertEquals(mode,"manifest_resource_missing",trace.single().reason)
+                assertFalse(mode,target.exists())
+            }
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun unsupportedAndProtectedEpisodesReportPositionWithoutOutput() {
         val dir=directory()
         try {
