@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.2 (SERIAL-003 diagnostic candidate)
+- Identify the failing episode and merge phase using fixed diagnostic codes, without book contents, paths, source URLs, credentials or exception messages.
+- Require Android instrumentation for a nine-episode synthetic EPUB2 merge and metadata preparation, and unsupported/protected input rejection without publication.
+- RC.1 live serial failure root cause remains unconfirmed. No protection or archive validation relaxed, no provider, schema or signing changes. CI and targeted physical retest pending.
+
 ## 1.0.0-rc.1 (owner acceptance candidate)
 - Freeze alpha.14.5.3 runtime for consolidated physical-device acceptance; versionCode 93, unchanged application ID, Room schema and signing.
 - Add a consolidated RC acceptance matrix and explicitly record unresolved stable-release gates, including the original OPDS roadmap target and the undeclared root application license.

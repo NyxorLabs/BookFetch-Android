@@ -15,6 +15,10 @@ EXPECTED = {
         "exactUpstreamNoticesArePresentInNativeApk",
     )
 }
+EXPECTED |= {("ru.nyxor.bookfetch.SerialEpubIntegrationTest", name) for name in (
+    "nineEpisodesMergeAndPrepareOnAndroid",
+    "unsupportedAndProtectedEpisodesReportPositionWithoutOutput",
+)}
 
 
 def parse(raw):

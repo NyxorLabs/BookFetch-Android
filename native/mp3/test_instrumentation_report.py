@@ -27,7 +27,7 @@ class InstrumentationReportTest(unittest.TestCase):
     def test_passes_only_complete_run(self):
         result = parse(sample())
         self.assertTrue(result["ok"], result)
-        self.assertEqual(len(result["passed"]), 5)
+        self.assertEqual(len(result["passed"]), len(EXPECTED))
 
     def test_failure_even_with_success_exit_and_summary(self):
         self.assertFalse(parse(sample(fail=next(iter(EXPECTED))[1]))["ok"])
@@ -42,7 +42,7 @@ class InstrumentationReportTest(unittest.TestCase):
     def test_wrong_result_code_and_count(self):
         self.assertFalse(parse(sample().replace("INSTRUMENTATION_CODE: -1",
                                                 "INSTRUMENTATION_CODE: 0"))["ok"])
-        self.assertFalse(parse(sample().replace("numtests=5", "numtests=6"))["ok"])
+        self.assertFalse(parse(sample().replace(f"numtests={len(EXPECTED)}", f"numtests={len(EXPECTED)+1}"))["ok"])
 
     def test_abort(self):
         self.assertFalse(parse(sample() + "\nINSTRUMENTATION_ABORTED: crash")["ok"])

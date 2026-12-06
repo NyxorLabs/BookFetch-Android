@@ -2,7 +2,11 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.1 — release candidate for owner acceptance
+## Status: 1.0.0-rc.2 — SERIAL-003 diagnostic candidate
+
+RC.1 physical QA attempt-03: 64 PASS, 1 FAIL, 8 BLOCKED, 32 NOT TESTED (private report 0f001e1603956e3532a2bcbfac65215bf59dadbe). RC05 fails reproducibly after all 9 episodes download; exact rejection branch is not yet known. RC.2 adds fixed, privacy-preserving BookFetchSerial merge failure diagnostics (episode number, stage, reason) and mandatory Android instrumentation covering 9 synthetic EPUB2 episodes through merge and metadata preparation, and rejection of unsupported/protected inputs. It does not relax validation or change provider permissions, source formats, cache policy, database or signing. This is a diagnostic candidate, not a confirmed fix. Retest the authorized failing serial and capture only the fixed diagnostic line; retain NO-GO until the cause is resolved and physical acceptance completed. CI pending.
+
+### Previous milestone: 1.0.0-rc.1 — release candidate for owner acceptance
 
 Feature freeze: this is a signed phone-test candidate, not an approved stable release or public distribution. It carries the same application ID, permanent signing certificate, Room schema and runtime code as alpha.14.5.3 (CI #97 succeeded). The candidate CI must pass independently. Run the consolidated [RC.1 acceptance plan](docs/ACCEPTANCE-RC1.md) on the physical Android device after successful CI.
 

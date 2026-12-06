@@ -14,6 +14,10 @@ import javax.xml.transform.stream.StreamResult
 import org.w3c.dom.Element
 import kotlinx.coroutines.CancellationException
 
+/** Fixed diagnostic fields only. Never include input text, paths, URLs,
+ * credentials, identifiers or exception messages. Episode 0 is output/setup. */
+internal data class SerialMergeDiagnostic(val episode: Int,val stage: String,val reason: String)
+
 internal object SerialEpubMerge {
     private const val OPF="http://www.idpf.org/2007/opf"
     private const val DC="http://purl.org/dc/elements/1.1/"
@@ -40,8 +44,24 @@ internal object SerialEpubMerge {
     private fun encoded(path: String)=URI(null,null,path,null).rawPath
     private data class Item(val path: String,val media: String,val id: String,val original: Element)
     fun merge(episodes: List<Pair<String,File>>,target: File,details: EpubDetails,source: String,
+        diagnostic: (SerialMergeDiagnostic)->Unit={},
         check: ()->Unit={}): File {
-        if(episodes.size !in 1..200 || target.exists()) fail()
+        if(episodes.size !in 1..200 || target.exists()) {
+            diagnostic(SerialMergeDiagnostic(0,"setup","invalid_target_or_count"))
+            fail()
+        }
+        var episodeNumber=0
+        var stage="setup"
+        var rejection: String?=null
+        fun reject(reason: String): Nothing {
+            rejection=reason
+            fail()
+        }
+        fun report(reason: String) {
+            diagnostic(SerialMergeDiagnostic(episodeNumber,stage,rejection ?: reason))
+        }
+        var success=false
+        try {
         val pkg=root(OPF,"package").attrs("version" to "2.0","unique-identifier" to "serial-id")
         val md=pkg.add(OPF,"metadata")
         md.add(DC,"dc:identifier",source).attrs("id" to "serial-id")
@@ -65,10 +85,9 @@ internal object SerialEpubMerge {
         var count=0
         var expanded=0L
         var cover=false
-        var success=false
         fun addNav(parent: Element,label: String,href: String,level: Int): Element {
             check()
-            if(level>20 || ++navCount>10000) fail()
+            if(level>20 || ++navCount>10000) reject("navigation_limit")
             depth=maxOf(depth,level)
             val order=playOrders.getOrPut(href){playOrders.size+1}
             val node=parent.add(NCX,"navPoint").attrs("id" to ("n"+navCount),"playOrder" to order.toString())
@@ -76,7 +95,7 @@ internal object SerialEpubMerge {
             node.add(NCX,"content").attrs("src" to href)
             return node
         }
-        try {
+            stage="output_open"
             ZipOutputStream(target.outputStream().buffered()).use { out ->
                 fun write(path: String,bytes: ByteArray,stored: Boolean=false) {
                     if(++count>5000 || bytes.size>300L*1024*1024-expanded) throw EpubFailure("epub_limit")
@@ -93,35 +112,44 @@ internal object SerialEpubMerge {
                 write("mimetype","application/epub+zip".toByteArray(),true)
                 write("META-INF/container.xml","""<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""".toByteArray())
                 episodes.forEachIndexed { index,(title,file) ->
+                    episodeNumber=index+1
+                    stage="archive"
                     check()
                     EpubArchive.validate(file,check)
                     val prefix="e"+(index+1).toString().padStart(3,'0')+"/"
                     ZipFile(file).use { zip ->
+                        stage="container"
                         val container=EpubArchive.xml(zip,"META-INF/container.xml")
                         val rootfile=one(one(container,CONTAINER,"rootfiles"),CONTAINER,"rootfile")
-                        if(rootfile.getAttribute("media-type")!="application/oebps-package+xml") fail()
+                        if(rootfile.getAttribute("media-type")!="application/oebps-package+xml") reject("rootfile_media")
                         val opf=rootfile.getAttribute("full-path")
+                        stage="package"
                         val old=EpubArchive.xml(zip,opf)
-                        if(old.namespaceURI!=OPF || old.localName!="package" || !old.getAttribute("version").startsWith("2.")) fail()
+                        if(old.namespaceURI!=OPF || old.localName!="package") reject("package_root")
+                        val version=old.getAttribute("version")
+                        if(!version.startsWith("2.")) reject(if(version.startsWith("3.")) "epub3_unsupported" else "package_version")
                         val oldMd=one(old,OPF,"metadata")
                         val oldManifest=one(old,OPF,"manifest")
                         val oldSpine=one(old,OPF,"spine")
                         children(oldMd,DC,"rights").map { it.textContent.trim() }.filter { it.isNotBlank() }.forEach {
                             if(rights.add(it)) md.add(DC,"dc:rights",it)
                         }
+                        stage="manifest"
                         val items=linkedMapOf<String,Item>()
                         children(oldManifest,OPF,"item").forEachIndexed { i,item ->
                             val id=item.getAttribute("id")
-                            val path=EpubCover.resource(opf,item.getAttribute("href")) ?: fail()
+                            val path=EpubCover.resource(opf,item.getAttribute("href")) ?: reject("manifest_href")
                             val media=item.getAttribute("media-type")
                             if(id.isBlank() || id in items || media.isBlank() || zip.getEntry(path)?.isDirectory!=false ||
-                                path==opf || path=="mimetype" || path=="META-INF/container.xml") fail()
+                                path==opf || path=="mimetype" || path=="META-INF/container.xml") reject("manifest_entry")
                             items[id]=Item(path,media,"e"+(index+1)+"_"+(i+1),item)
                         }
+                        stage="toc_reference"
                         val tocId=oldSpine.getAttribute("toc")
-                        val tocItem=items[tocId] ?: fail()
-                        if(tocItem.media!="application/x-dtbncx+xml") fail()
-                        if(items.values.count { it.path==tocItem.path }!=1) fail()
+                        val tocItem=items[tocId] ?: reject("ncx_missing")
+                        if(tocItem.media!="application/x-dtbncx+xml") reject("ncx_media")
+                        if(items.values.count { it.path==tocItem.path }!=1) reject("ncx_duplicate_path")
+                        stage="manifest_mapping"
                         val textPaths=mutableSetOf<String>()
                         for((id,item) in items) {
                             if(id==tocId) continue
@@ -130,40 +158,44 @@ internal object SerialEpubMerge {
                             for(attr in listOf("fallback","fallback-style")) {
                                 if(item.original.hasAttribute(attr)) {
                                     val oldId=item.original.getAttribute(attr)
-                                    if(oldId==tocId) fail()
-                                    entry.setAttribute(attr,items[oldId]?.id ?: fail())
+                                    if(oldId==tocId) reject("fallback_ncx")
+                                    entry.setAttribute(attr,items[oldId]?.id ?: reject("fallback_missing"))
                                 }
                             }
                             if(item.media in setOf("application/xhtml+xml","text/html")) textPaths.add(item.path)
                         }
+                        stage="spine"
                         var first: String?=null
                         for(ref in children(oldSpine,OPF,"itemref")) {
-                            val item=items[ref.getAttribute("idref")] ?: fail()
-                            if(item.path !in textPaths) fail()
+                            val item=items[ref.getAttribute("idref")] ?: reject("spine_reference")
+                            if(item.path !in textPaths) reject("spine_media")
                             if(first==null) first=item.path
                             val newRef=spine.add(OPF,"itemref").attrs("idref" to item.id)
                             val linear=ref.getAttribute("linear")
                             if(linear in setOf("yes","no")) newRef.setAttribute("linear",linear)
                         }
                         val parent=addNav(nav,(index+1).toString()+". "+title.ifBlank { "Episode "+(index+1) },
-                            encoded(prefix+(first ?: fail())),1)
+                            encoded(prefix+(first ?: reject("spine_empty"))),1)
+                        stage="ncx_xml"
                         val originalToc=EpubArchive.xml(zip,tocItem.path)
-                        if(originalToc.namespaceURI!=NCX || originalToc.localName!="ncx") fail()
+                        if(originalToc.namespaceURI!=NCX || originalToc.localName!="ncx") reject("ncx_root")
+                        stage="navigation"
                         fun copyNav(from: Element,to: Element,level: Int) {
                             for(node in children(from,NCX,"navPoint")) {
                                 val label=one(one(node,NCX,"navLabel"),NCX,"text").textContent
                                 val raw=one(node,NCX,"content").getAttribute("src")
-                                if(raw.isBlank()) fail()
-                                val uri=URI(raw)
-                                if(uri.isAbsolute || uri.rawAuthority!=null || uri.rawQuery!=null) fail()
+                                if(raw.isBlank()) reject("navigation_empty_href")
+                                val uri=try { URI(raw) } catch(_: java.net.URISyntaxException) { reject("navigation_uri") }
+                                if(uri.isAbsolute || uri.rawAuthority!=null || uri.rawQuery!=null) reject("navigation_external")
                                 val path=if(uri.rawPath.isNullOrEmpty()) tocItem.path else
-                                    EpubCover.resource(tocItem.path,uri.rawPath) ?: fail()
-                                if(path !in textPaths) fail()
+                                    EpubCover.resource(tocItem.path,uri.rawPath) ?: reject("navigation_path")
+                                if(path !in textPaths) reject("navigation_target")
                                 val href=encoded(prefix+path)+(uri.rawFragment?.let { "#"+it } ?: "")
                                 copyNav(node,addNav(to,label.ifBlank { "Section" },href,level),level+1)
                             }
                         }
                         copyNav(one(originalToc,NCX,"navMap"),parent,2)
+                        stage="cover"
                         if(!cover && EpubCover.normalize(zip,opf,old,oldMd)) {
                             val id=children(oldMd,OPF,"meta").firstOrNull { it.getAttribute("name")=="cover" }?.getAttribute("content")
                             val coverItem=items[id]
@@ -172,6 +204,7 @@ internal object SerialEpubMerge {
                                 cover=true
                             }
                         }
+                        stage="resources"
                         val manifestPaths=items.values.map { it.path }.toSet()
                         val entries=zip.entries()
                         val buffer=ByteArray(65536)
@@ -191,15 +224,38 @@ internal object SerialEpubMerge {
                         }
                     }
                 }
+                episodeNumber=0
+                stage="serialize_opf"
                 depthMeta.setAttribute("content",depth.toString())
-                write("OEBPS/content.opf",xml(pkg));write("OEBPS/toc.ncx",xml(toc))
+                write("OEBPS/content.opf",xml(pkg))
+                stage="serialize_ncx"
+                write("OEBPS/toc.ncx",xml(toc))
+                stage="output_close"
             }
+            stage="output_validate"
             EpubArchive.validate(target,check)
             success=true
             return target
         } catch(e: CancellationException) { throw e }
-        catch(e: EpubFailure) { throw e }
-        catch(_: Exception) { fail() }
+        catch(e: EpubFailure) {
+            // Only internal fixed error codes, never the exception message.
+            val safeCode=if(e.code in setOf("serial_merge","epub_limit","epub_unsafe","protected",
+                "epub_crc","epub_container","epub_package","epub_mime_missing","epub_mime","epub_zip")) e.code else "epub_failure"
+            report(safeCode)
+            throw e
+        }
+        catch(e: Exception) {
+            report(when(e) {
+                is org.xml.sax.SAXException -> "xml_parse"
+                is javax.xml.transform.TransformerException -> "xml_transform"
+                is javax.xml.parsers.ParserConfigurationException -> "xml_configuration"
+                is java.net.URISyntaxException -> "uri_syntax"
+                is java.io.IOException -> "io"
+                is IllegalArgumentException -> "invalid_argument"
+                else -> "unexpected"
+            })
+            fail()
+        }
         finally { if(!success) target.delete() }
     }
 }
