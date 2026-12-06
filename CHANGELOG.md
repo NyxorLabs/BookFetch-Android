@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.6
+- STORAGE-001: private atomic publication receipts, recover exact completed outputs across process interruption, commit Room before receipt/cache cleanup.
+- Fail closed for interrupted saves with an unknown outcome; disable retry/resume and show explicit file-inspection guidance. No automatic deletion or storage scan.
+- Mandatory Room and host-cancellation regression tests. No schema or signing changes. Five ABI APKs, versionCode 99. Stable publication remains gated.
+
 ## 1.0.0-rc.5
 - BUILD-001: optional Gradle ABI splitting produces four standalone architecture APKs plus universal. Keep debug and instrumentation builds universal.
 - Require matching application ID, version, certificate, exact native ABI inventory, LAME notices and 16 KiB alignment for each signed APK; include checksums for all five with the exact source bundle.

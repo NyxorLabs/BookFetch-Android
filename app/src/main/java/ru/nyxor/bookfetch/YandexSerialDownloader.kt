@@ -127,7 +127,7 @@ internal class YandexSerialDownloader(private val account: YandexIdAccount,
                 prepared=result.file
                 progress(EpubProgress("save",total,chaptersDone=count,chaptersTotal=count))
                 ctx.ensureActive()
-                storage.saveEpub(folder,result.fileStem,result.file) { ctx.ensureActive() }
+                storage.saveEpub(folder,result.fileStem,result.file, jobId = job.id) { ctx.ensureActive() }
             } catch(e: CancellationException) { throw e }
             catch(e: CatalogFailure) { ctx.ensureActive();throw EpubFailure(e.code) }
             catch(e: EpubFailure) { ctx.ensureActive();throw e }

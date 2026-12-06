@@ -377,4 +377,5 @@
     <string name="lame_license">Лицензия LAME и исходный код</string>
     <string name="lame_notice_unavailable">Текст лицензии недоступен в этой сборке.</string>
     <string name="lame_source_link">Открыть проект LAME</string>
+    <string name="queue_publication_uncertain">Сохранение прервано или не подтверждено. В папке загрузки уже могут быть файлы. Проверьте их перед удалением записи и новой загрузкой. Файлы автоматически не удаляются.</string>
 </resources>

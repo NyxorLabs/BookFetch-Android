@@ -2,9 +2,13 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.5 — BUILD-001 ABI APK packaging
+## Status: 1.0.0-rc.6 — STORAGE-001 publication recovery
 
-The signed phone-test package now targets five standalone APKs: universal, arm64-v8a, armeabi-v7a, x86_64 and x86, using Android Gradle Plugin ABI splits. All use application ID ru.nyxor.bookfetch, versionCode 98 and the existing distribution certificate. CI must verify every APK's manifest identity, exact ABI set, LAME libraries and notices, signing certificate, alignment and checksum. Debug and emulator tests still use the original universal build path. No application runtime, database or signing changes. All mandatory CI gates remain. CI and physical universal-to-ABI update acceptance pending. Stable distribution remains separately gated; see [ABI packaging](docs/ABI-APKS.md).
+Write a private atomic completion receipt at the storage boundary before returning to the queue. Restore the exact output reference and warnings after interruption; commit Room before clearing the receipt or cache. A save interrupted without a valid receipt is ambiguous: disable retry/resume for that record, explain how to inspect the output folder, and permit explicit record-only removal without deleting unknown files. Ordinary non-interrupted save failures retain existing rollback behavior. No storage scanning, schema or signing changes. Mandatory synthetic Room/cancellation tests; CI pending. This is not a distributed transaction with a document provider and cannot recover an unknown URI if death precedes receipt creation.
+
+### Previous milestone: 1.0.0-rc.5 — BUILD-001 ABI APK packaging
+
+The signed phone-test package now targets five standalone APKs: universal, arm64-v8a, armeabi-v7a, x86_64 and x86, using Android Gradle Plugin ABI splits. All use application ID ru.nyxor.bookfetch, versionCode 98 and the existing distribution certificate. CI must verify every APK's manifest identity, exact ABI set, LAME libraries and notices, signing certificate, alignment and checksum. Debug and emulator tests still use the original universal build path. No application runtime, database or signing changes. All mandatory CI gates remain. CI #104 succeeded for all five APKs; the owner confirmed the ARM64 upgrade and functional check. Other physical architectures remain untested. Stable distribution remains separately gated; see [ABI packaging](docs/ABI-APKS.md).
 
 ### Previous milestone: 1.0.0-rc.4 — SERIAL-003 stale raster declaration fix
 

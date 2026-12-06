@@ -94,7 +94,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             }
         )
     }
-    val retrying=jobs.firstOrNull { it.id==pendingRetry && QueueStates.canRetry(it.state) && it.id !in removing }
+    val retrying=jobs.firstOrNull { it.id==pendingRetry && QueueStates.canRetry(it) && it.id !in removing }
     LaunchedEffect(pendingRetry,retrying?.id) {
         if(pendingRetry!=null && retrying==null) pendingRetry=null
     }
@@ -138,6 +138,8 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.queue_delete_confirm, row.title))
+                    if(row.errorCode=="publication_uncertain") Text(stringResource(R.string.queue_publication_uncertain),
+                        style=MaterialTheme.typography.bodySmall)
                     if(row.state!=QueueStates.COMPLETED) Text(stringResource(R.string.queue_delete_partial_warning),
                         style=MaterialTheme.typography.bodySmall)
                     if(row.state==QueueStates.COMPLETED) Text(stringResource(R.string.queue_delete_library_note),
@@ -151,7 +153,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                         Text(stringResource(R.string.queue_delete_files))
                     }
                     Text(stringResource(if (canDeleteFile && deleteFiles) R.string.queue_delete_file_warning
-                        else if (canDeleteFile) R.string.queue_delete_keep else R.string.queue_delete_no_file),
+                        else if (canDeleteFile || row.errorCode=="publication_uncertain") R.string.queue_delete_keep else R.string.queue_delete_no_file),
                         style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -221,7 +223,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 Text(stringResource(if (removing[job.id] == true) R.string.queue_deleting_files else R.string.queue_deleting_record))
                             }
                         } else if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
-                            QueueStates.canCancel(job) || QueueStates.canRetry(job.state) || QueueStates.canRemove(job.state)) {
+                            QueueStates.canCancel(job) || QueueStates.canRetry(job) || QueueStates.canRemove(job.state)) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -239,7 +241,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
                                     pendingCancel=job.id
                                 },modifier=Modifier.testTag("cancel-job-"+job.id)) { Text(stringResource(R.string.queue_cancel_action)) }
-                                if (QueueStates.canRetry(job.state)) Button(enabled = !isBusy(job.id), onClick = {
+                                if (QueueStates.canRetry(job)) Button(enabled = !isBusy(job.id), onClick = {
                                     pendingRetry = job.id
                                 }) { Text(stringResource(R.string.queue_retry)) }
                                 if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {
@@ -556,6 +558,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         })), style = MaterialTheme.typography.bodySmall)
     }
     if (job.state == QueueStates.FAILED) Text(stringResource(when(job.errorCode) {
+        "publication_uncertain" -> R.string.queue_publication_uncertain
         "folder" -> R.string.epub_folder
         "auth" -> R.string.epub_auth
         "books_401" -> R.string.books_http_401

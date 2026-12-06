@@ -99,7 +99,7 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 metadataFile = result.file
                 progress(EpubProgress("save", temp.length()))
                 ctx.ensureActive()
-                storage.saveEpub(folder, result.fileStem, result.file) { ctx.ensureActive() }
+                storage.saveEpub(folder, result.fileStem, result.file, jobId = jobId) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: SecurityException) { ctx.ensureActive(); throw EpubFailure("folder") }

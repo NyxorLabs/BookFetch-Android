@@ -19,6 +19,12 @@ EXPECTED |= {("ru.nyxor.bookfetch.SerialEpubIntegrationTest", name) for name in 
     "nineEpisodesMergeAndPrepareOnAndroid",
     "unsupportedAndProtectedEpisodesReportPositionWithoutOutput",
     "manifestRejectionsIdentifyExactConditionWithoutPublishingOutput",
+    "staleUnusedRasterInNineStaticEpisodesIsOmittedWithoutChangingText",
+    "referencedOrAmbiguousMissingRasterStillRejectsEntireSerial",
+)}
+EXPECTED |= {("ru.nyxor.bookfetch.PublicationRecoveryTest", name) for name in (
+    "receiptRecoversRoomAfterRestartAndBlocksAmbiguousSave",
+    "hostCancellationAfterPublicationCommitsExactReceipt",
 )}
 
 

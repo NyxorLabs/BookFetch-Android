@@ -20,7 +20,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class DownloadStorage(context: Context, private val settings: SettingsRepository) {
+class DownloadStorage(context: Context, private val settings: SettingsRepository,
+    private val publicationJournal: PublicationJournal? = null) {
     private val app = context.applicationContext
     private val resolver = app.contentResolver
     private val audioPublishLock = Mutex()
@@ -118,8 +119,14 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         catch (_: Exception) { throw EpubFailure("folder") }
     }
 
-    fun saveEpub(folder: String?, fileStem: String, file: File, check: () -> Unit): SavedEpub =
-        saveFile(folder, fileStem, file, ".epub", "application/epub+zip", check)
+    fun saveEpub(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =
+        saveFile(folder, fileStem, file, ".epub", "application/epub+zip", check).also {
+            recordPublication(jobId,it)
+        }
+
+    private fun recordPublication(jobId: String?, output: SavedEpub) {
+        if (publicationJournal != null) publicationJournal.record(requireNotNull(jobId),output)
+    }
 
     private fun saveFile(folder: String?, fileStem: String, file: File, extension: String, mime: String, check: () -> Unit): SavedEpub {
         val size = file.length()
@@ -294,7 +301,8 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     internal suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
-        cover: File? = null, metadata: File? = null, merged: Boolean = false, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
+        cover: File? = null, metadata: File? = null, merged: Boolean = false,
+        jobId: String? = null, warning: String? = null, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
         audioPublishLock.withLock {
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
@@ -320,10 +328,14 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     else -> saveLegacyAudio(path, outputs, published, created, directories, check)
                 }
                 check()
-                val result = SavedEpub(AudioOutput.encode(published,directories), published.sumOf { it.bytes })
+                val result = SavedEpub(AudioOutput.encode(published,directories), published.sumOf { it.bytes },warning)
+                // The external result is already complete. Never roll it back
+                // solely because writing the private receipt failed.
                 success = true
+                recordPublication(jobId,result)
                 result
             } catch (e: CancellationException) { throw e }
+            catch (e: EpubFailure) { throw e }
             catch (_: Exception) { throw EpubFailure("folder") }
             finally {
                 // Roll back only entries created in this attempt; never recursively

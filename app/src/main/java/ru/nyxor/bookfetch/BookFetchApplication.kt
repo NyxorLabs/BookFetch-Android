@@ -17,7 +17,8 @@ class BookFetchApplication : Application() {
     val yandexId by lazy { YandexIdAccount(this, publicHttp) }
     val yandexVault by lazy { YandexTokenVault(this) }
     val settings by lazy { SettingsRepository(this) }
-    val downloadStorage by lazy { DownloadStorage(this, settings) }
+    private val publicationJournal by lazy { PublicationJournal(java.io.File(noBackupFilesDir,"publication-receipts")) }
+    val downloadStorage by lazy { DownloadStorage(this, settings, publicationJournal) }
     private val partials by lazy { EpubPartialCache(java.io.File(cacheDir, "epub-partials")) }
     private val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage, partials) }
     private val audioCache by lazy { AudioChapterCache(java.io.File(cacheDir, "audio-chapters")) }
@@ -40,7 +41,8 @@ class BookFetchApplication : Application() {
                 if (part != null) part.bytes to part.total else { partials.clear(id); 0L to null }
             } }, parallelism = settings.settings.map { it.parallelDownloads },
             readAudioCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { audioCache.snapshot(id) } },
-            readSerialCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { serialCache.snapshot(id) } })
+            readSerialCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { serialCache.snapshot(id) } },
+            publicationJournal = publicationJournal)
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")

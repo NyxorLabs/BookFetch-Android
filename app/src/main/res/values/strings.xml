@@ -377,4 +377,5 @@
     <string name="lame_license">LAME license and corresponding source</string>
     <string name="lame_notice_unavailable">License text unavailable in this build.</string>
     <string name="lame_source_link">Open LAME project</string>
+    <string name="queue_publication_uncertain">Saving was interrupted or could not be confirmed. Files may already exist in the download folder. Check them before removing this record and starting a new download. No files will be deleted automatically.</string>
 </resources>
