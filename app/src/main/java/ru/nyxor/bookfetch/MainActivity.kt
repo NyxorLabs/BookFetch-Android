@@ -325,6 +325,7 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
     HorizontalDivider()
     SettingsGroupHeading(R.string.settings_about_group)
     Text(stringResource(R.string.version, BuildConfig.VERSION_NAME),style=MaterialTheme.typography.bodyMedium)
+    ProjectLicenseSection()
     if (BuildConfig.MP3_NATIVE) LameNoticeSection()
 }
 

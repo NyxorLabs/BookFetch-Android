@@ -43,4 +43,8 @@ cp "$ROOT/app/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$SOURCE/"
 # files, credentials, build outputs or signing material.
 git -C "$ROOT" archive --format=tar.gz --prefix=BookFetch-Android/ HEAD > "$SOURCE/BookFetch-Android-source.tar.gz"
 cp "$ROOT/native/mp3/repack_apk.py" "$ROOT/native/mp3/verify-replacement.sh" "$SOURCE/"
+cp "$ROOT/LICENSE" "$SOURCE/BOOKFETCH-LICENSE.txt"
+cp "$ROOT/NOTICE.md" "$SOURCE/BOOKFETCH-NOTICE.md"
+cp "$ROOT/THIRD_PARTY_LICENSES.md" "$SOURCE/"
+cp "$ROOT/app/src/main/assets/licenses/yandex-book-api.txt" "$SOURCE/"
 (cd "$SOURCE"; sha256sum lame-3.100.tar.gz BookFetch-Android-source.tar.gz > SHA256SUMS)

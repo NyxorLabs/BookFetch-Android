@@ -70,8 +70,8 @@ certificate. No official signing key is supplied or required.
 CI's verify-replacement.sh re-links LAME from the verified source build with
 a harmless additional exported symbol, verifies a distinct binary and
 dynamic dependency, replaces the x86_64 library in the debug APK, aligns
-and re-signs it using the local debug key, and runs all five Android
-instrumentation tests on both original and replacement APKs. This is a
+and re-signs it using the local debug key, and runs the mandatory Android
+instrumentation suite on both original and replacement APKs. This is a
 technical demonstration, not legal certification or physical ARM testing.
 
 ## Distribution gate
@@ -79,8 +79,7 @@ technical demonstration, not legal certification or physical ARM testing.
 Before public release, the project owner must review and approve the terms
 for the application and third-party material, including the permissions
 required by the applicable LGPL for user modification/relinking and
-debugging modifications. The project's root application license is not yet
-declared. This document and a successful build are not a legal compliance
+debugging modifications. The owner selected the unmodified PolyForm Noncommercial 1.0.0 text for authorized first-party material on 2026-12-06 (LICENSE). See NOTICE.md for the separately granted LGPL interoperability permission. The selection is not stable-release authorization. This document and a successful build are not a legal compliance
 certification and do not grant rights to third-party material.
 
 On 2026-12-05 the owner approved automatic distribution of subsequent

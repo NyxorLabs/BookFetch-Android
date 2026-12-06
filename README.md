@@ -2,9 +2,17 @@
 
 Native standalone Android app. Kotlin, Jetpack Compose, no Python, server or Docker.
 
-## Status: 1.0.0-rc.8 — STORAGE-001C recovery serialization and branding
+## License
 
-Use the queue mutex for initialization, retryable recovery, and state mutations; skip records reserved for deletion during external I/O. Mandatory regression orchestrates a concurrent removal and recovery after injected Room failures. Adopt the owner-approved BookFetch catalog mark as an adaptive launcher icon with a themed monochrome layer; the notification icon is unchanged. No database or signing changes. CI and targeted recheck pending; stable distribution remains gated.
+[PolyForm Noncommercial 1.0.0](LICENSE) for authorized first-party material, consistent with the server project. Source-available, not OSI open source. Preserve [required notices and LGPL interoperability permission](NOTICE.md); [third-party license review](THIRD_PARTY_LICENSES.md) remains separate. License choice does not itself authorize stable distribution.
+
+## Status: 1.0.0-rc.9 — LICENSE-001 first-party terms and notices
+
+Owner selected PolyForm Noncommercial on 2026-12-06. Official text matches the server project and official 1.0.0 tag. Package exact project terms, notice, MIT notice and existing LAME notices; expose project notices in Settings. CI verifies all five signed APKs and records the resolved release dependency graph. No downloader, queue, database or signing changes. Exact third-party runtime notice review, durable corresponding source, owner scope and stable distribution decisions remain open.
+
+### Previous milestone: 1.0.0-rc.8 — STORAGE-001C recovery serialization and branding
+
+Use the queue mutex for initialization, retryable recovery, and state mutations; skip records reserved for deletion during external I/O. Mandatory regression orchestrates a concurrent removal and recovery after injected Room failures. Adopt the owner-approved BookFetch catalog mark as an adaptive launcher icon with a themed monochrome layer; the notification icon is unchanged. No database or signing changes. CI #107 passed. Owner confirmed the icon; independent STORAGE-001D passed, reproducing the RC.7 race 3/3 and no recurrence in RC.8 3/3. No new physical process-death tests. Stable distribution remains gated.
 
 ### Previous milestone: 1.0.0-rc.7 — STORAGE-001B rollback and recovery
 

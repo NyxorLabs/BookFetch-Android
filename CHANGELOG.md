@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.9
+- LICENSE-001: adopt official PolyForm Noncommercial 1.0.0 for authorized first-party material; separate LGPL interoperability permission and third-party notice review.
+- Package and display exact first-party terms and MIT attribution; verify notices in all five signed APKs and record release dependency graph.
+- Licensing-only candidate, versionCode 102. No downloader, database or signing changes. Stable distribution remains gated.
+
 ## 1.0.0-rc.8
 - S001C-01: serialize recovery and state mutation under the queue mutex; respect removal reservations; add mandatory concurrent removal regression.
 - BRAND-ANDROID-001: use the BookFetch catalog mark for adaptive launcher icons, with a monochrome Android 13+ layer.

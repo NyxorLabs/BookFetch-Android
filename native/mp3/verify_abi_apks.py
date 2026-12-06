@@ -79,6 +79,15 @@ def verify(directory, root, tools, version, code):
     verified = {}
     for variant, path in sorted(found.items()):
         archive_check(path, variant, notices)
+        repo = Path(__file__).resolve().parents[2]
+        with zipfile.ZipFile(path) as apk:
+            for name, original in (
+                ("bookfetch-license.txt", repo / "LICENSE"),
+                ("bookfetch-notice.txt", repo / "NOTICE.md"),
+                ("yandex-book-api.txt", repo / "app/src/main/assets/licenses/yandex-book-api.txt"),
+            ):
+                require(apk.read("assets/licenses/" + name) == original.read_bytes(),
+                        f"Project/third-party notice differs: {name}")
         badging = run(tools / "aapt", "dump", "badging", path)
         package = next(line for line in badging.splitlines() if line.startswith("package:"))
         fields = dict(re.findall(r"(\w+)='([^']*)'", package))
