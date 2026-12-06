@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-alpha.2
+- COMICS-001B: port the existing server CBZ export contract to the native Yandex adapter. Only source-provided, unprotected archives and confirmed export jobs; reuse EPUB range transfer and queue/storage receipts.
+- Validate archive paths, size, CRC, supported raster pages; preserve image payloads and archive order, update ComicInfo.xml, save and open CBZ. Synthetic tests only; provider and physical acceptance remain required.
+- Version codes 1050–1054; no database, signing or dependency changes. No PDF conversion.
+
 ## 1.1.0-alpha.1
 - BUILD-002: distinct standalone APK version codes 1040–1044 in F-Droid-compatible order; subsequent candidates reserve a new decade.
 - Independently verify variant codes in Gradle metadata and actual APK identities, with negative regression tests.

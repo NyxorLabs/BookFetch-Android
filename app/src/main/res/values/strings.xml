@@ -380,4 +380,12 @@
     <string name="queue_publication_uncertain">Saving was interrupted or could not be confirmed. Files may already exist in the download folder. Check them before removing this record and starting a new download. No files will be deleted automatically.</string>
     <string name="project_license">BookFetch license and notices</string>
     <string name="project_license_unavailable">License notices unavailable.</string>
+    <string name="cbz_download">Download CBZ</string>
+    <string name="cbz_transfer">Downloading comic</string>
+    <string name="cbz_validate">Checking comic archive</string>
+    <string name="cbz_prepare">Preparing ComicInfo metadata</string>
+    <string name="cbz_saved">CBZ saved to the selected folder.</string>
+    <string name="cbz_unavailable">No permitted comic archive is available.</string>
+    <string name="cbz_invalid">Invalid, incomplete or unsupported comic archive.</string>
+    <string name="cbz_protected">Protected comics are not supported.</string>
 </resources>

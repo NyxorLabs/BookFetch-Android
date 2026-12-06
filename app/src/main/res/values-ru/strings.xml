@@ -380,4 +380,12 @@
     <string name="queue_publication_uncertain">Сохранение прервано или не подтверждено. В папке загрузки уже могут быть файлы. Проверьте их перед удалением записи и новой загрузкой. Файлы автоматически не удаляются.</string>
     <string name="project_license">Лицензия BookFetch и уведомления</string>
     <string name="project_license_unavailable">Не удалось открыть лицензионные уведомления.</string>
+    <string name="cbz_download">Скачать CBZ</string>
+    <string name="cbz_transfer">Загрузка комикса</string>
+    <string name="cbz_validate">Проверка архива комикса</string>
+    <string name="cbz_prepare">Подготовка метаданных ComicInfo</string>
+    <string name="cbz_saved">CBZ сохранён в выбранную папку.</string>
+    <string name="cbz_unavailable">Нет доступного архива комикса для разрешённого экспорта.</string>
+    <string name="cbz_invalid">Некорректный, неполный или неподдерживаемый архив комикса.</string>
+    <string name="cbz_protected">Защищённые комиксы не поддерживаются.</string>
 </resources>

@@ -30,6 +30,11 @@ EXPECTED |= {("ru.nyxor.bookfetch.PublicationRecoveryTest", name) for name in (
     "recoveryCannotResurrectConcurrentRemoval",
 )}
 
+EXPECTED |= {("ru.nyxor.bookfetch.CbzIntegrationTest", name) for name in (
+    "preservesPagesAndAddsComicInfo",
+    "rejectsUnsafeProtectedAndInvalidPages",
+)}
+
 
 def parse(raw):
     status = {}

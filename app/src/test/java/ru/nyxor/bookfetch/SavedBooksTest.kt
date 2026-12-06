@@ -13,6 +13,9 @@ class SavedBooksTest {
         assertNull(SavedBookAccess.mime("cover.jpg",true))
         assertNull(SavedBookAccess.mime("book.zip",false))
         assertNull(SavedBookAccess.mime("book.epub",true))
+        assertEquals("application/vnd.comicbook+zip",SavedBookAccess.mime("book.cbz",false,true))
+        assertNull(SavedBookAccess.mime("book.cbz",false))
+        assertNull(SavedBookAccess.mime("book.epub",false,true))
         assertNull(SavedBookAccess.mime("01.mp3",false))
     }
 

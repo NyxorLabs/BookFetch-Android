@@ -242,7 +242,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
     }
     seriesBook?.let { series ->
         val available=seriesContents?.books.orEmpty().filter {
-            it.kind in setOf("TextBook","AudioBook","TextSerial") && (it.providerId to it.id) !in byBook
+            it.kind in setOf("TextBook","AudioBook","TextSerial","ComicBook") && (it.providerId to it.id) !in byBook
         }
         val selection=available.filter { it.id in seriesSelected }
         val hasAudio=selection.any { it.kind=="AudioBook" }
@@ -283,7 +283,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                                         else -> R.string.kind_comic
                                     }),style=MaterialTheme.typography.bodySmall)
                                     if ((book.providerId to book.id) in byBook) Text(stringResource(R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
-                                    else if (book.kind !in setOf("TextBook","AudioBook","TextSerial")) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
+                                    else if (book.kind !in setOf("TextBook","AudioBook","TextSerial","ComicBook")) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -315,8 +315,9 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                     DownloadConfirmationIdentity(book.title,when(book.kind) {
                         "AudioBook" -> R.string.kind_audio
                         "TextSerial" -> R.string.kind_serial
+                        "ComicBook" -> R.string.kind_comic
                         else -> R.string.kind_text
-                    },if(book.kind=="AudioBook") null else "EPUB",book.authors)
+                    },when(book.kind) {"AudioBook" -> null; "ComicBook" -> "CBZ"; else -> "EPUB"},book.authors)
                     BookEditionDetails(book)
                     Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
                     if (book.kind == "AudioBook") {
@@ -331,7 +332,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
             },
             confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection(),
                 if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX) }) {
-                Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
+                Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.cbz_download; else -> R.string.epub_download}))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
     }
@@ -418,7 +419,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                                 }
                             }
                         }
-                        if (book.kind in setOf("TextBook", "AudioBook", "TextSerial")) {
+                        if (book.kind in setOf("TextBook", "AudioBook", "TextSerial", "ComicBook")) {
                             val queued = byBook[book.providerId to book.id]
                             val adding = enqueueBusy == book.id
                             val message = enqueueMessages[book.id]
@@ -437,7 +438,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                                     selectedProfile = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
                                     pending = book
                                 }) {
-                                    Text(stringResource(if (book.kind == "AudioBook") R.string.audio_download else R.string.epub_download))
+                                    Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.cbz_download; else -> R.string.epub_download}))
                                 }
                                 message?.let {
                                     Text(stringResource(it), style = MaterialTheme.typography.bodySmall,
