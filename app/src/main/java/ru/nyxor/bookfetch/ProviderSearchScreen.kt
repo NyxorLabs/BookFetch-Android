@@ -324,7 +324,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 onClick={enqueueSeries(selection,selectedProfile.selection,selectedQuality,selectedComicFormat)}) {
                 Text(stringResource(R.string.series_download_selected,selection.size))
             }},
-            dismissButton={TextButton(enabled=!batchBusy,onClick={seriesJob?.cancel();seriesBook=null}) {
+            dismissButton={TextButton(enabled=!batchBusy,onClick={seriesJob?.cancel();seriesBook=null},modifier=Modifier.testTag("search-series-close")) {
                 Text(stringResource(R.string.search_cancel_action))
             }})
     }
@@ -370,12 +370,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 if (sources.size > 1) {
                     var expanded by remember { mutableStateOf(false) }
                     Box {
-                        OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth().testTag("search-source")) {
                             Text(stringResource(R.string.search_source,provider.displayName(language)))
                         }
                         DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                             sources.forEach { source ->
-                                DropdownMenuItem(text={Text(source.displayName(language))},onClick={
+                                DropdownMenuItem(text={Text(source.displayName(language))},modifier=Modifier.testTag("search-source-"+source.id),onClick={
                                     expanded=false
                                     if(source.id!=provider.id) onSelectSource(source.id)
                                 })
@@ -385,7 +385,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 } else Text(provider.displayName(language),style=MaterialTheme.typography.titleMedium)
                 Text(stringResource(if(provider.publicSearch) R.string.search_public_note else R.string.search_provider_note))
                 OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
-                    label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth(),
+                    label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth().testTag("search-query"),
                     singleLine=true,enabled=!busy,
                     keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
                     keyboardActions=KeyboardActions(onSearch={search(false)}),
@@ -426,7 +426,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             style=MaterialTheme.typography.bodySmall)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { search(false) }, enabled = !busy && query.isNotBlank()) {
+                    Button(onClick = { search(false) }, enabled = !busy && query.isNotBlank(), modifier=Modifier.testTag("search-submit")) {
                         Text(stringResource(R.string.search))
                     }
                     if (busy) OutlinedButton(onClick = { searchState.job?.cancel() }) { Text(stringResource(R.string.search_cancel_action)) }
@@ -483,7 +483,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             Button(enabled=!batchBusy,onClick={openSerial(book)}) { Text(stringResource(R.string.serial_open)) }
                         }
                         if (book.kind == "Series" && provider.supportsSeries) {
-                            Button(enabled=!batchBusy,onClick={openSeries(book)}) { Text(stringResource(R.string.series_open)) }
+                            Button(enabled=!batchBusy,onClick={openSeries(book)},modifier=Modifier.testTag("search-series-"+book.id)) { Text(stringResource(R.string.series_open)) }
                             seriesResults[book.id]?.let { result ->
                                 Text(stringResource(R.string.series_result,result.first,result.second),
                                     style=MaterialTheme.typography.bodySmall,

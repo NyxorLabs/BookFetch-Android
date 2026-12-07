@@ -47,6 +47,10 @@ EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "duplicateMediaStoreBo
 
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST
+EXPECTED |= {("ru.nyxor.bookfetch.SearchCategoryIntegrationTest", name) for name in (
+    "filterAndPaginationPreserveIndependentProviderSessions",
+    "shortNarrowViewportKeepsFilterReachable",
+)}
 
 
 def parse(raw, expected=EXPECTED, exact=False):
