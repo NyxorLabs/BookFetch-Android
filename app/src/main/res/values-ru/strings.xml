@@ -417,4 +417,6 @@
     <string name="search_provider_note">Поиск по выбранному источнику. Доступ и экспорт зависят от поставщика.</string>
     <string name="search_cancel_action">Отмена</string>
     <string name="search_comic_export_notice">Экспортируйте только файлы, которые разрешено скачивать.</string>
+    <string name="catalog_no_sources">В эту сборку не включены источники.</string>
+    <string name="catalog_account_controls_unavailable">Для этого источника нет отдельного управления аккаунтом.</string>
 </resources>

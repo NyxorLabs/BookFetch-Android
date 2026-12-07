@@ -16,6 +16,9 @@ class BookFetchApplication : Application() {
     val coverLoader by lazy { coil.ImageLoader.Builder(this).okHttpClient(publicHttp).build() }
     val yandexId by lazy { YandexIdAccount(this, publicHttp) }
     val yandexVault by lazy { YandexTokenVault(this) }
+    internal val accountUis by lazy {
+        ProviderAccountRegistry(providers, listOf(YandexAccountUi(yandexId, yandexVault, coverLoader)))
+    }
     val settings by lazy { SettingsRepository(this) }
     private val publicationJournal by lazy { PublicationJournal(java.io.File(noBackupFilesDir,"publication-receipts")) }
     val downloadStorage by lazy { DownloadStorage(this, settings, publicationJournal) }

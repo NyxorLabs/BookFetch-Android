@@ -52,6 +52,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val language = LocalConfiguration.current.locales[0].language
     var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationGranted = it }
     var error by remember { mutableStateOf(false) }
@@ -210,8 +211,8 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                             DownloadCover(job, imageLoader, providers)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(job.title, style = MaterialTheme.typography.titleMedium)
-                                Text(if(job.providerId=="yandex") stringResource(R.string.yandex_search_title)+" · "+
-                                    stringResource(savedKindLabel(job)) else job.providerId,style=MaterialTheme.typography.bodySmall)
+                                val sourceName = providers.get(job.providerId)?.displayName(language) ?: job.providerId
+                                Text(sourceName+" · "+stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
                             }
                         }
                         DownloadJobSummary(job)

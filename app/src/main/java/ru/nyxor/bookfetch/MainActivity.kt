@@ -2,10 +2,6 @@ package ru.nyxor.bookfetch
 
 import android.os.Bundle
 import android.content.Intent
-import com.yandex.authsdk.YandexAuthSdk
-import com.yandex.authsdk.YandexAuthOptions
-import com.yandex.authsdk.YandexAuthLoginOptions
-import com.yandex.authsdk.YandexAuthResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,14 +59,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         handleDownloadIntent(intent)
         val app = application as BookFetchApplication
-        val sdk = YandexAuthSdk.create(YandexAuthOptions(this, loggingEnabled = false))
-        val login = registerForActivityResult(sdk.contract) { result ->
-            when (result) {
-                is YandexAuthResult.Success -> app.yandexId.accept(result.token.value, result.token.expiresIn)
-                is YandexAuthResult.Failure -> android.widget.Toast.makeText(this, R.string.yandex_sdk_failed, android.widget.Toast.LENGTH_LONG).show()
-                YandexAuthResult.Cancelled -> Unit
-            }
-        }
+        val accountLogins = app.accountUis.registerLogins(this)
         setContent {
             val settings by app.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val dark = when(settings.theme) {
@@ -80,7 +69,7 @@ class MainActivity : AppCompatActivity() {
             }
             MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B5FF))
                 else lightColorScheme(primary = Color(0xFF5635B5))) {
-                BookFetchApp(app, settings, openDownloads, { openDownloads = false }, app.downloadQueue) { login.launch(YandexAuthLoginOptions()) }
+                BookFetchApp(app, settings, openDownloads, { openDownloads = false }, app.downloadQueue) { providerId -> accountLogins[providerId]?.invoke() }
             }
         }
     }
@@ -97,7 +86,7 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openDownloads: Boolean,
-    onDownloadsOpened: () -> Unit, queue: DownloadQueue, onYandexLogin: () -> Unit) {
+    onDownloadsOpened: () -> Unit, queue: DownloadQueue, onSourceLogin: (String) -> Unit) {
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
     LaunchedEffect(openDownloads) {
         if (openDownloads) {
@@ -113,7 +102,8 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     var selectedSourceId by rememberSaveable { mutableStateOf("") }
     val searchProvider=searchSources.firstOrNull { it.id==selectedSourceId } ?: searchSources.firstOrNull()
     val searchQueryState=rememberSaveableStateHolder()
-    var catalogOpened by rememberSaveable { mutableStateOf(false) }
+    var catalogOpened by rememberSaveable { mutableStateOf<String?>(null) }
+    val openedProvider = catalogOpened?.let(app.providers::get)
     val catalogsScroll=rememberScrollState()
     val accountScroll=rememberScrollState()
     val downloadsScroll=rememberLazyListState()
@@ -185,12 +175,12 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                     else SavedBooksScreen(snapshot,app.coverLoader,libraryScroll,modifier,app.providers) { selected=Page.DOWNLOADS.name }
                                 }
                                 Page.CATALOGS,Page.SETTINGS -> {
-                                    val scroll=if(page==Page.SETTINGS) settingsScroll else if(catalogOpened) accountScroll else catalogsScroll
+                                    val scroll=if(page==Page.SETTINGS) settingsScroll else if(openedProvider!=null) accountScroll else catalogsScroll
                                     Column(modifier.verticalScroll(scroll).padding(horizontal=20.dp,vertical=if(page==Page.SETTINGS) 12.dp else 20.dp),
                                         verticalArrangement=Arrangement.spacedBy(if(page==Page.SETTINGS) 8.dp else 16.dp)) {
                                         Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
                                         if(page==Page.SETTINGS) SettingsScreen(app.settings,app.downloadStorage,settings)
-                                        else CatalogsScreen(app,catalogCount,catalogOpened,{catalogOpened=it},onYandexLogin)
+                                        else CatalogsScreen(app.providers,app.accountUis,catalogCount,openedProvider?.id,{catalogOpened=it},onSourceLogin)
                                     }
                                 }
                             }

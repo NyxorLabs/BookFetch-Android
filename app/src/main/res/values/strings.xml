@@ -417,4 +417,6 @@
     <string name="search_provider_note">Search the selected source. Access and export depend on the provider.</string>
     <string name="search_cancel_action">Cancel</string>
     <string name="search_comic_export_notice">Export only files you are authorized to download.</string>
+    <string name="catalog_no_sources">No sources included in this build.</string>
+    <string name="catalog_account_controls_unavailable">Account controls are not provided for this source.</string>
 </resources>
