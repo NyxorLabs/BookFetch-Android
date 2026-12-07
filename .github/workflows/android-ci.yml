@@ -223,13 +223,17 @@ jobs:
 
   publish-stable-1-1-0:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release 1.1.0: owner-approved stable publication'
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'Release 1.1.0: owner-approved stable publication (workflow fix)'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/download-artifact@v4
         with:
           name: BookFetch-Android-1.1.0-phone-test
@@ -241,7 +245,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = c360595ff7930b0e55d81b8035f74804fc71b78f
+          test "$(git rev-parse HEAD^)" = 61fc2d2e91e8004a26168ea787dc55587ec13fae
           grep -Fx '        versionName = "1.1.0"' app/build.gradle.kts
           grep -Fx '        versionCode = 1140' app/build.gradle.kts
           # Never replace an existing release or tag, including drafts.
