@@ -10,7 +10,8 @@
 | COMICS-002 | Экспорт комиксов в PDF | alpha.8 — CI PASS, COMICS-002A PASS по предоставленным CBZ/PDF: 153/153 оригинальных страниц без дублирования и перекодирования; общая приёмка релиза ожидается |
 | STORAGE-001 | Имя файла при повторной загрузке | alpha.9 — CI PASS; владелец подтвердил нормальное сохранение на телефоне; полная матрица форматов и хранилищ ожидается |
 | RELEASE-1.1.0 | Приёмка стабильной версии с комиксами | rc.1 — CI PASS, владелец подтвердил скачивание и разрешил выпуск 1.1.0; стабильная сборка и проверка публикации ожидаются; [отчёт](RELEASE-1.1.0.md) |
-| AUDIO-002A | Диагностика отсутствующих ссылок на аудиоглавы | Открыто: ошибка на «Самая страшная книга. Черные легенды», причину уточнить |
+| AUDIO-002A | Диагностика отсутствующих ссылок на аудиоглавы | Завершено: доступен только ознакомительный фрагмент, подтверждено API и официальным приложением |
+| AUDIO-002 | Информирование об ограниченной доступности аудиокниг | Запланировано: понятные ошибки и статусы доступности, версия не назначена |
 | LITRES-001 | Поддержка ЛитРес | Запланировано, подтверждён интерес пользователей 4PDA |
 | OPDS-001 | Поддержка каталогов OPDS | Запланировано |
 | BUILD-002 | Раздельные versionCode для ABI APK | 1.1.0-alpha.1 — CI PASS; полная физическая проверка и выбор ABI в F-Droid требуют отдельного подтверждения |
@@ -43,6 +44,12 @@
 07.12.2026: скриншот владельца показывает ошибку `audio_export_unavailable` на этапе metadata для «Самая страшная книга. Черные легенды», качество MAX, MP3 VBR V4. Другая задача (101 глава) находится на этапе загрузки/проверки главы. В 1.1.0 исходники AudioExport, YandexAudioDownloader, AudioQuality не изменены относительно v1.0.0 (проверено сравнением GitHub); CI 47752544341 PASS, релиз v1.1.0 опубликован. Версия конкретной установки по скриншоту не установлена.
 
 AudioExport.chapters возвращает один общий код при отсутствующем/пустом/слишком большом массиве tracks/chapters, отсутствующем объекте offline, отсутствии пригодных вариантов поддерживаемого качества или неподдерживаемой прямой ссылке. Одной неподдерживаемой главы достаточно для отказа всего задания. MAX уже проверяет MIN при отсутствии подходящего MAX. Это не доказательство наличия DRM, сетевого отказа или ошибки MP3. Уточнить доступ к конкретному произведению в официальном приложении, сравнить поведение серверного приложения без изменений и, при необходимости, добавить безопасную диагностику структуры метаданных (тип списка, число глав, позиция и причина отказа, наличие разрешённых вариантов; без токенов, URL и содержимого книги). Не ослаблять проверку доступа/защиты и не пропускать главы молча. Не менять стабильный релиз без отдельного подтверждения.
+
+### Итог AUDIO-002A и задача AUDIO-002
+
+07.12.2026: AUDIO-DIAG-001–003 on TrueNAS for «Самая страшная книга. Черные легенды»: can_be_listened=true, 28 tracks; no offline/download variants and no book-level export. Track 1 available (3532 s), track 2 partial-available (2040 of 2830 s), tracks 3–28 unavailable. Only the first two have streaming M3U8 references. Official app screenshot shows a free excerpt, separate purchase from 498 RUB, and inclusion in subscription from 25 December. The API response and official UI agree: full access is not currently offered under the account's subscription. No download transport or transcoding defect established. Do not infer export rights from listening access.
+
+Planned: classify explicit per-track availability and distinguish preview-only, incomplete access, and full listening access without suitable authorized offline files. Provide localized RU/EN messages before transfer; explain that complete access is required and that export must be authorized. Show availability in search/details only when supported by reliable source fields; unknown remains unknown. Do not guess subscription dates or prices, infer purchase requirement solely from missing links, reconstruct streams, silently skip chapters, or weaken access/protection checks. Add synthetic regression tests for 1 available + 1 partial + 26 unavailable, mixed availability, missing/unknown availability, fully accessible tracks without offline references, valid complete authorized exports, and explicit denial. Preserve existing queue/retry behavior and valid audio exports. No runtime or version change in this documentation commit. Target version to be agreed separately.
 
 ## LITRES-001 — ЛитРес
 
