@@ -412,4 +412,9 @@
     <string name="comic_pdf_saved">PDF сохранён в выбранную папку.</string>
     <string name="comic_pdf_invalid">Не удалось создать или проверить PDF.</string>
     <string name="comic_pdf_unsupported">Архив содержит страницу, не поддерживаемую экспортом PDF. Используйте CBZ.</string>
+    <string name="search_source">Источник: %1$s</string>
+    <string name="search_public_note">Поиск по каталогу доступен без входа. Для экспорта необходимы доступ к книге и соответствующее разрешение.</string>
+    <string name="search_provider_note">Поиск по выбранному источнику. Доступ и экспорт зависят от поставщика.</string>
+    <string name="search_cancel_action">Отмена</string>
+    <string name="search_comic_export_notice">Экспортируйте только файлы, которые разрешено скачивать.</string>
 </resources>

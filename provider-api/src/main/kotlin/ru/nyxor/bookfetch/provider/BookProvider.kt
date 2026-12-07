@@ -36,6 +36,17 @@ data class Acquisition(val url: String, val mediaType: String, val fileName: Str
 
 interface BookProvider {
     val id: String
+    fun displayName(language: String): String = id
+    val supportsSearch: Boolean get() = true
+    val publicSearch: Boolean get() = false
+    val supportsSeries: Boolean get() = false
+    val supportsSerial: Boolean get() = false
+    val downloadKinds: Set<String> get() = emptySet()
+    fun displayBookId(book: BookReference): String = book.id
+    /** Validate a public catalog link before handing it to an external browser. */
+    fun publicSourceUrl(book: BookReference): String? = null
+    fun offersDownload(book: BookReference): Boolean =
+        book.kind in downloadKinds && acceptsDownloadReference(book)
     /** Validate a public cover URL originating from this source. Unknown URLs are denied. */
     fun publicCoverUrl(raw: String): String? = null
     /** Source-specific identifier validation; not an entitlement or export permission check. */
@@ -47,10 +58,17 @@ interface BookProvider {
     suspend fun serial(bookId: String): SerialContents = throw CatalogFailure("unavailable")
 }
 
+/** A provider may only return books from its own instance. */
+fun BookProvider.validateBooks(books: List<BookReference>): List<BookReference> {
+    if (books.any { it.providerId != id || it.id.isBlank() }) throw CatalogFailure("invalid")
+    return books
+}
+
 class ProviderRegistry(providers: List<BookProvider> = emptyList()) {
     private val entries = providers.associateBy { it.id }
     init { require(entries.size == providers.size) { "Duplicate provider ID" } }
     fun get(id: String): BookProvider? = entries[id]
     fun all(): List<BookProvider> = entries.values.toList()
+    fun searchable(): List<BookProvider> = all().filter { it.supportsSearch }
     fun coverUrl(providerId: String, raw: String?): String? = raw?.let { entries[providerId]?.publicCoverUrl(it) }
 }

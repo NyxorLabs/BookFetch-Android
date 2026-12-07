@@ -107,12 +107,13 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     }
     val page = Page.valueOf(selected)
     // Keep search results and operations outside the disposable tab content.
-    val searchState=remember { YandexSearchState() }
+    val searchSessions=remember { ProviderSearchSessions() }
     val searchScope=rememberCoroutineScope()
-    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searchSources=remember(app) { app.providers.searchable() }
+    var selectedSourceId by rememberSaveable { mutableStateOf("") }
+    val searchProvider=searchSources.firstOrNull { it.id==selectedSourceId } ?: searchSources.firstOrNull()
+    val searchQueryState=rememberSaveableStateHolder()
     var catalogOpened by rememberSaveable { mutableStateOf(false) }
-    // Search results are session-local; never restore an index into a lost result set.
-    val searchScroll=remember { LazyListState() }
     val catalogsScroll=rememberScrollState()
     val accountScroll=rememberScrollState()
     val downloadsScroll=rememberLazyListState()
@@ -160,8 +161,21 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                         routeState.SaveableStateProvider(page.name) {
                             val modifier=Modifier.fillMaxSize().testTag("route-"+page.name)
                             when(page) {
-                                Page.SEARCH -> YandexSearchScreen(requireNotNull(app.providers.get("yandex")),app.coverLoader,queue,settings,
-                                    searchState,searchScope,searchScroll,searchQuery,{searchQuery=it},jobs.value.orEmpty(),modifier) { selected=Page.DOWNLOADS.name }
+                                Page.SEARCH -> {
+                                    val provider=searchProvider
+                                    if(provider==null) Column(modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                                        Text(stringResource(R.string.search),style=MaterialTheme.typography.headlineSmall)
+                                        Text(stringResource(R.string.search_empty))
+                                    } else key(provider.id) {
+                                        searchQueryState.SaveableStateProvider(provider.id) {
+                                            var searchQuery by rememberSaveable { mutableStateOf("") }
+                                            val searchState=searchSessions.forProvider(provider.id)
+                                            ProviderSearchScreen(provider,app.coverLoader,queue,settings,
+                                                searchState,searchScope,searchState.scroll,searchQuery,{searchQuery=it},jobs.value.orEmpty(),modifier,
+                                                sources=searchSources,onSelectSource={selectedSourceId=it}) { selected=Page.DOWNLOADS.name }
+                                        }
+                                    }
+                                }
                                 Page.DOWNLOADS,Page.LIBRARY -> {
                                     val snapshot=jobs.value
                                     if(snapshot==null) Column(modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {

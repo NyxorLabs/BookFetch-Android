@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,10 +34,13 @@ import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
 @Composable
-internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
-    searchState: YandexSearchState, searchScope: CoroutineScope, scroll: LazyListState,
-    query: String, onQueryChange: (String)->Unit, jobs: List<DownloadJobEntity>, modifier: Modifier, onOpenDownloads: () -> Unit) {
+internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
+    searchState: ProviderSearchState, searchScope: CoroutineScope, scroll: LazyListState,
+    query: String, onQueryChange: (String)->Unit, jobs: List<DownloadJobEntity>, modifier: Modifier,
+    sources: List<BookProvider> = listOf(provider), onSelectSource: (String) -> Unit = {},
+    onOpenDownloads: () -> Unit) {
     val context=LocalContext.current
+    val language=LocalConfiguration.current.locales[0].language
     val scope=rememberCoroutineScope()
     val focus=LocalFocusManager.current
     val results=searchState.results
@@ -127,7 +131,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         seriesBusy=true
         seriesJob=scope.launch {
             try {
-                seriesContents=provider.series(book.id)
+                val response=provider.series(book.id)
+                seriesContents=response.copy(books=provider.validateBooks(response.books))
             } catch (e: CancellationException) { throw e }
             catch (e: CatalogFailure) { seriesError=e.code }
             catch (_: Exception) { seriesError="invalid" }
@@ -179,7 +184,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         sourceOpenError=false
         searchState.job=searchScope.launch(start=CoroutineStart.UNDISPATCHED) {
             try {
-                val page=provider.search(started.activeQuery,next)
+                val response=provider.search(started.activeQuery,next)
+                val page=response.copy(books=provider.validateBooks(response.books))
                 try { queue.rememberCovers(page.books) }
                 catch(e: CancellationException) { throw e }
                 catch(_: Exception) { /* optional cover backfill */ }
@@ -246,7 +252,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
     }
     seriesBook?.let { series ->
         val available=seriesContents?.books.orEmpty().filter {
-            it.kind in setOf("TextBook","AudioBook","TextSerial","ComicBook") && (it.providerId to it.id) !in byBook
+            provider.offersDownload(it) && (it.providerId to it.id) !in byBook
         }
         val selection=available.filter { it.id in seriesSelected }
         val hasAudio=selection.any { it.kind=="AudioBook" }
@@ -287,7 +293,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                                         else -> R.string.kind_comic
                                     }),style=MaterialTheme.typography.bodySmall)
                                     if ((book.providerId to book.id) in byBook) Text(stringResource(R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
-                                    else if (book.kind !in setOf("TextBook","AudioBook","TextSerial","ComicBook")) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
+                                    else if (!provider.offersDownload(book)) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -301,7 +307,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                         if(selection.isNotEmpty()) Text(stringResource(R.string.series_consent))
                         if(selection.any { it.kind=="ComicBook" }) {
                             ComicFormatPicker(selectedComicFormat,!batchBusy) { selectedComicFormat=it }
-                            Text(stringResource(R.string.cbz_cdn_notice))
+                            Text(stringResource(R.string.search_comic_export_notice))
                         }
                         batchResult?.let { Text(stringResource(R.string.series_result,it.first,it.second)) }
                     }
@@ -312,7 +318,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                 Text(stringResource(R.string.series_download_selected,selection.size))
             }},
             dismissButton={TextButton(enabled=!batchBusy,onClick={seriesJob?.cancel();seriesBook=null}) {
-                Text(stringResource(R.string.yandex_cancel))
+                Text(stringResource(R.string.search_cancel_action))
             }})
     }
     pending?.let { book ->
@@ -330,7 +336,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                     Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_confirm; "ComicBook" -> R.string.comic_confirm; else -> R.string.epub_confirm}))
                     if(book.kind=="ComicBook") {
                         ComicFormatPicker(selectedComicFormat) { selectedComicFormat=it }
-                        Text(stringResource(R.string.cbz_cdn_notice))
+                        Text(stringResource(R.string.search_comic_export_notice))
                     }
                     if (book.kind == "AudioBook") {
                         AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }
@@ -346,7 +352,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                 if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX, selectedComicFormat) }) {
                 Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.comic_download; else -> R.string.epub_download}))
             } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.search_cancel_action)) } })
     }
     val editionCounts=remember(books) { books.groupingBy { listOf(it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
@@ -354,8 +360,23 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         item(key="search-header",contentType="header") {
             Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(R.string.search),style=MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.yandex_search_title),style=MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.yandex_search_note))
+                if (sources.size > 1) {
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick={expanded=true},modifier=Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.search_source,provider.displayName(language)))
+                        }
+                        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                            sources.forEach { source ->
+                                DropdownMenuItem(text={Text(source.displayName(language))},onClick={
+                                    expanded=false
+                                    if(source.id!=provider.id) onSelectSource(source.id)
+                                })
+                            }
+                        }
+                    }
+                } else Text(provider.displayName(language),style=MaterialTheme.typography.titleMedium)
+                Text(stringResource(if(provider.publicSearch) R.string.search_public_note else R.string.search_provider_note))
                 OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
                     label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth(),
                     singleLine=true,enabled=!busy,
@@ -376,7 +397,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                     Button(onClick = { search(false) }, enabled = !busy && query.isNotBlank()) {
                         Text(stringResource(R.string.search))
                     }
-                    if (busy) OutlinedButton(onClick = { searchState.job?.cancel() }) { Text(stringResource(R.string.yandex_cancel)) }
+                    if (busy) OutlinedButton(onClick = { searchState.job?.cancel() }) { Text(stringResource(R.string.search_cancel_action)) }
                 }
                 if(results.activeQuery.isNotBlank()) {
                     Text(stringResource(R.string.search_results_for,results.activeQuery),style=MaterialTheme.typography.titleSmall)
@@ -401,7 +422,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         items(books,key={"book-"+it.id},contentType={"book"}) { book ->
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (book.coverUrl != null) AsyncImage(model = book.coverUrl, imageLoader = imageLoader,
+                    val cover = remember(provider, book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
+                    if (cover != null) AsyncImage(model = cover, imageLoader = imageLoader,
                         contentDescription = null, modifier = Modifier.width(64.dp).height(90.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(book.title, style = MaterialTheme.typography.titleMedium)
@@ -415,12 +437,12 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                         }))
                         BookEditionDetails(book)
                         if((editionCounts[listOf(book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
-                            Text(stringResource(R.string.edition_identifier,book.id.substringAfter(':')),style=MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),style=MaterialTheme.typography.bodySmall)
                         book.itemCount?.let { Text(stringResource(if(book.kind=="TextSerial") R.string.serial_count else R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
-                        if (book.kind=="TextSerial") {
+                        if (book.kind=="TextSerial" && provider.supportsSerial) {
                             Button(enabled=!batchBusy,onClick={openSerial(book)}) { Text(stringResource(R.string.serial_open)) }
                         }
-                        if (book.kind == "Series") {
+                        if (book.kind == "Series" && provider.supportsSeries) {
                             Button(enabled=!batchBusy,onClick={openSeries(book)}) { Text(stringResource(R.string.series_open)) }
                             seriesResults[book.id]?.let { result ->
                                 Text(stringResource(R.string.series_result,result.first,result.second),
@@ -431,7 +453,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                                 }
                             }
                         }
-                        if (book.kind in setOf("TextBook", "AudioBook", "TextSerial", "ComicBook")) {
+                        if (provider.offersDownload(book)) {
                             val queued = byBook[book.providerId to book.id]
                             val adding = enqueueBusy == book.id
                             val message = enqueueMessages[book.id]
@@ -462,7 +484,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                                 }
                             }
                         }
-                        book.sourceUrl?.let { url ->
+                        provider.publicSourceUrl(book)?.let { url ->
                             TextButton(onClick = {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                 catch (_: Exception) { sourceOpenError=true }

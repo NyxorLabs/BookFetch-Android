@@ -412,4 +412,9 @@
     <string name="comic_pdf_saved">PDF saved to the selected folder.</string>
     <string name="comic_pdf_invalid">Could not create or verify the PDF.</string>
     <string name="comic_pdf_unsupported">This archive contains a page not supported by PDF export. Use CBZ.</string>
+    <string name="search_source">Source: %1$s</string>
+    <string name="search_public_note">Search the catalog without signing in. Export requires access and permission.</string>
+    <string name="search_provider_note">Search the selected source. Access and export depend on the provider.</string>
+    <string name="search_cancel_action">Cancel</string>
+    <string name="search_comic_export_notice">Export only files you are authorized to download.</string>
 </resources>

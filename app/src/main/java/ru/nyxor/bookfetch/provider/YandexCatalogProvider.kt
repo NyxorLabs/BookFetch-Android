@@ -13,6 +13,20 @@ import org.json.JSONObject
 class YandexCatalogProvider(private val client: OkHttpClient,
     private val bookToken: suspend () -> String? = { null }) : BookProvider {
     override val id = "yandex"
+    override fun displayName(language: String) = if (language == "ru") "Яндекс Книги" else "Yandex Books"
+    override val publicSearch = true
+    override val supportsSeries = true
+    override val supportsSerial = true
+    override val downloadKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC)
+    override fun displayBookId(book: BookReference) = book.id.substringAfter(':')
+    override fun publicSourceUrl(book: BookReference): String? {
+        if (book.providerId != id || !book.id.startsWith(book.kind + ":")) return null
+        val uid = book.id.removePrefix(book.kind + ":")
+        val path = paths[book.kind] ?: return null
+        if (!validId(uid)) return null
+        val expected = "https://books.yandex.ru/$path/$uid"
+        return book.sourceUrl?.takeIf { it == expected }
+    }
     override fun publicCoverUrl(raw: String): String? = publicCover(raw)
     override fun acceptsDownloadReference(book: BookReference): Boolean =
         super<BookProvider>.acceptsDownloadReference(book) &&
