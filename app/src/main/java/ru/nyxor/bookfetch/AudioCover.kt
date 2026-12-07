@@ -11,7 +11,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal object AudioCover {
-    const val MAX_BYTES = 8L * 1024 * 1024
+    const val MAX_BYTES = AudioLimits.MAX_COVER_BYTES
     const val SIZE = 512
     fun fits(width: Int, height: Int): Boolean =
         width > 0 && height > 0 && width.toLong() * height <= 16_000_000L

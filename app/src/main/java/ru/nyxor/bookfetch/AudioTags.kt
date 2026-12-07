@@ -48,7 +48,7 @@ internal object AudioTags {
     }
 
     fun fields(tags: JSONObject, chapterTitle: String, track: Int, count: Int): Fields {
-        require(track in 1..count && count in 1..AudioExport.MAX_CHAPTERS)
+        require(track in 1..count && count in 1..AudioLimits.MAX_CHAPTERS)
         fun tag(key: String) = clean(tags.optString(key))
         return Fields(clean(chapterTitle, 300).ifBlank { tag("book_title") }, tag("book_title"),
             tag("authors"), tag("narrator"), tag("series"), tag("series_index"), tag("date"),

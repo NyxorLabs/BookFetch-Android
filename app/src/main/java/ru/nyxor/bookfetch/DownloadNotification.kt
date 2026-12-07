@@ -48,7 +48,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
     val percent = jobNotificationPercent(job)
     return when {
         job.stage=="comic_pdf" && job.chaptersTotal!=null -> getString(R.string.comic_pdf_pages,job.chaptersDone ?: 0,job.chaptersTotal)
-        job.stage == "audio_merge" && total != null && total in 1..AudioExport.MAX_CHAPTERS.toLong() && done != null && percent != null ->
+        job.stage == "audio_merge" && total != null && total in 1..AudioLimits.MAX_CHAPTERS.toLong() && done != null && percent != null ->
             getString(R.string.audio_merge_progress, done.coerceIn(0L,total).toInt(),total.toInt(),percent)
         job.stage == "audio_transcode" && percent != null && job.currentChapter != null && job.chaptersTotal != null ->
             getString(R.string.audio_transcode_notification,job.currentChapter,job.chaptersTotal,percent)

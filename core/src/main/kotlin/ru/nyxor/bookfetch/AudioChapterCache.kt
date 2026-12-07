@@ -4,12 +4,12 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONObject
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.CancellationException
 
 /** Fully received, media-validated chapters are committed separately from a single
  * in-progress chapter per job. Cache is app-private
  * and evictable. Neither credentials nor signed URLs are stored in plaintext. */
-internal class AudioChapterCache(private val root: File) {
+class AudioChapterCache(private val root: File) {
     private val hashPattern = Regex("[a-f0-9]{64}")
     private val namePattern = Regex("[0-9]{2,3}\\.(mp3|m4a)")
     private fun directory(id: String): File {
@@ -60,9 +60,8 @@ internal class AudioChapterCache(private val root: File) {
         if (dir.exists() && !dir.deleteRecursively()) throw EpubFailure("audio_cache")
     }
 
-    fun prepare(id: String, uid: String, token: String, count: Int): String {
-        require(count in 1..AudioExport.MAX_CHAPTERS)
-        val owner = hash("audio-cache-v1", uid, token)
+    fun prepare(id: String, owner: String, count: Int): String {
+        require(count in 1..AudioLimits.MAX_CHAPTERS && hashPattern.matches(owner))
         val dir = directory(id)
         val plan = File(dir, "plan.json")
         val previous = read(plan)
@@ -84,36 +83,6 @@ internal class AudioChapterCache(private val root: File) {
         File(dir,"transcoded").listFiles()?.filter { it.name.endsWith(".part") || it.name.endsWith(".tmp") }
             ?.forEach(::remove)
         return owner
-    }
-
-    fun legacyIdentity(owner: String, chapter: AudioChapter, name: String): String =
-        hash("audio-chapter-v1", owner, chapter.number.toString(), chapter.title,
-            chapter.url.toString(), name, chapter.extension)
-
-    // Match server/resume_cache.py's narrowly recognized Bookmate CDN layout.
-    // Normalize cache identities only, never the URL actually used for requests.
-    fun identity(owner: String, chapter: AudioChapter, name: String): String {
-        val url = chapter.url
-        val volatile = setOf("sig","sign","signature","expires","expiration","exp","token",
-            "access_token","auth_token","auth-token","policy","key-pair-id","hdnea","hdnts","timestamp")
-        val query = (0 until url.querySize).map { url.queryParameterName(it) to url.queryParameterValue(it) }
-            .filter { (key,_) ->
-                val lower = key.lowercase(java.util.Locale.ROOT)
-                lower !in volatile && !lower.startsWith("x-amz-") && !lower.startsWith("x-goog-")
-            }.sortedWith(compareBy<Pair<String,String?>> { it.first }.thenBy { it.second })
-        val parts = url.encodedPath.split("/").toMutableList()
-        if (url.isHttps && url.host == "audio.bookmate.ru" && url.port == 443 &&
-            parts.size == 8 && listOf(0,1,2,3,4,6,7).map { parts[it].length } ==
-                listOf(0,2,5,1,12,12,8) && parts[5].length in 128..512 &&
-            parts.last().lowercase(java.util.Locale.ROOT).let { it.endsWith(".m4a") || it.endsWith(".mp3") } &&
-            chapter.variant in setOf("export","direct","max_bit_rate","min_bit_rate")) {
-            parts[5] = "<renewed-path-component>"
-        }
-        // Length-prefixed hash inputs prevent ambiguities between query values.
-        val queryFields = query.flatMap { (key,value) -> listOf(key, if (value == null) "null" else "value", value.orEmpty()) }
-        return hash("audio-chapter-v2", owner, chapter.number.toString(), chapter.title, chapter.variant,
-            name, chapter.extension, url.scheme, url.host, url.port.toString(), parts.joinToString("/"),
-            *queryFields.toTypedArray())
     }
 
     private fun target(id: String, name: String): File {
@@ -142,7 +111,7 @@ internal class AudioChapterCache(private val root: File) {
         val bytes = part.length()
         if (!namePattern.matches(storedName) || !hashPattern.matches(key) ||
             (name != null && storedName != name) || (identity != null && identity != key) ||
-            !part.isFile || total !in 1..AudioExport.MAX_CHAPTER_BYTES || bytes !in 1 until total) return null
+            !part.isFile || total !in 1..AudioLimits.MAX_CHAPTER_BYTES || bytes !in 1 until total) return null
         return storedName to PartialTransfer(bytes,total,tag)
     }
 
@@ -170,7 +139,7 @@ internal class AudioChapterCache(private val root: File) {
         val file = partialFile(id)
         if (!file.createNewFile()) throw EpubFailure("audio_cache")
         val tag = ResumeProtocol.strongEtag(etag)
-        if (tag != null && total != null && total in 1..AudioExport.MAX_CHAPTER_BYTES) {
+        if (tag != null && total != null && total in 1..AudioLimits.MAX_CHAPTER_BYTES) {
             write(partialRecord(id),JSONObject().put("name",name).put("identity",identity)
                 .put("etag",tag).put("total",total))
         }
@@ -184,7 +153,7 @@ internal class AudioChapterCache(private val root: File) {
         val size = meta?.optLong("bytes",-1) ?: -1
         val valid = meta != null && (meta.optString("identity") == identity ||
             (legacy != null && meta.optString("identity") == legacy)) &&
-            size in 1..AudioExport.MAX_CHAPTER_BYTES && file.isFile && file.length() == size &&
+            size in 1..AudioLimits.MAX_CHAPTER_BYTES && file.isFile && file.length() == size &&
             hashPattern.matches(meta.optString("sha256")) && fileHash(file,check) == meta.optString("sha256")
         if (valid) {
             if (meta!!.optString("identity") != identity)
@@ -200,7 +169,7 @@ internal class AudioChapterCache(private val root: File) {
      * the final record is written leaves an untrusted file that will be replaced. */
     fun commit(id: String, name: String, identity: String, temp: File, check: () -> Unit): File {
         val size = temp.length()
-        require(temp.parentFile == directory(id) && temp.isFile && size in 1..AudioExport.MAX_CHAPTER_BYTES)
+        require(temp.parentFile == directory(id) && temp.isFile && size in 1..AudioLimits.MAX_CHAPTER_BYTES)
         require(hashPattern.matches(identity))
         val digest = fileHash(temp,check)
         check()
@@ -216,7 +185,7 @@ internal class AudioChapterCache(private val root: File) {
      * already passed the normal source cache identity and integrity checks. */
     fun transcodeIdentity(id: String, owner: String, mode: AudioSaveMode, encoding: Mp3Encoding,
         count: Int, index: Int, sources: List<File>, keys: List<String>, check: () -> Unit): String {
-        require(mode.transcodes && count in 1..AudioExport.MAX_CHAPTERS && index in 0 until count &&
+        require(mode.transcodes && count in 1..AudioLimits.MAX_CHAPTERS && index in 0 until count &&
             sources.isNotEmpty() && sources.size == keys.size && hashPattern.matches(owner))
         require(if (mode.merge) index == 0 && sources.size == count else sources.size == 1)
         val fields = sources.zip(keys).flatMap { (file,key) ->
@@ -273,7 +242,7 @@ internal class AudioChapterCache(private val root: File) {
         val dir = directory(id)
         val plan = read(File(dir,"plan.json")) ?: return null
         val count = plan.optInt("count")
-        if (count !in 1..AudioExport.MAX_CHAPTERS || !hashPattern.matches(plan.optString("owner"))) return null
+        if (count !in 1..AudioLimits.MAX_CHAPTERS || !hashPattern.matches(plan.optString("owner"))) return null
         val found = mutableSetOf<Int>()
         var bytes = 0L
         for (file in dir.listFiles().orEmpty()) {
@@ -282,18 +251,18 @@ internal class AudioChapterCache(private val root: File) {
             if (index !in 1..count) continue
             val info = read(record(file)) ?: continue
             val size = info.optLong("bytes",-1)
-            if (size !in 1..AudioExport.MAX_CHAPTER_BYTES || file.length() != size ||
+            if (size !in 1..AudioLimits.MAX_CHAPTER_BYTES || file.length() != size ||
                 !hashPattern.matches(info.optString("identity")) || !hashPattern.matches(info.optString("sha256"))) continue
             if (!found.add(index)) return null
             bytes += size
-            if (bytes > AudioExport.MAX_SOURCE_BYTES) return null
+            if (bytes > AudioLimits.MAX_SOURCE_BYTES) return null
         }
         val partial = partialInfo(id)
         if (partial != null) {
             val index = partial.first.substringBefore('.').toIntOrNull()
             if (index != null && index in 1..count && index !in found) {
                 val combined = bytes + partial.second.bytes
-                if (combined <= AudioExport.MAX_SOURCE_BYTES) bytes = combined
+                if (combined <= AudioLimits.MAX_SOURCE_BYTES) bytes = combined
             }
         }
         return AudioCacheProgress(bytes,found.size,count)

@@ -242,7 +242,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val playlist = if (book.optJSONObject("export")?.opt("allowed") == true) null
                     else metadata("audiobooks/$uid/playlists.json", token, 16 * 1048576)
                 val chapters = AudioExport.chapters(book, playlist, AudioQuality.fromStored(job.audioQuality))
-                val owner = cache.prepare(job.id, uid, token, chapters.size)
+                val owner = cache.prepare(job.id, YandexAudioCacheIdentity.owner(uid, token), chapters.size)
                 progress(EpubProgress("audio_cache_check", job.bytesDownloaded, chaptersDone = job.chaptersDone,
                     chaptersTotal = chapters.size, coverUrl = YandexCoverPolicy.sourceCover(root)))
                 val details = YandexBookMetadata.epub(JSONObject(root.toString()).put("book", book))
@@ -251,8 +251,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 var received = 0L
                 var completed = 0
                 val names = chapters.mapIndexed { i, chapter -> AudioOutput.chapterName(i+1,chapters.size,chapter.extension) }
-                val keys = chapters.mapIndexed { i, chapter -> cache.identity(owner,chapter,names[i]) }
-                val legacy = chapters.mapIndexed { i, chapter -> cache.legacyIdentity(owner,chapter,names[i]) }
+                val keys = chapters.mapIndexed { i, chapter -> YandexAudioCacheIdentity.identity(owner,chapter,names[i]) }
+                val legacy = chapters.mapIndexed { i, chapter -> YandexAudioCacheIdentity.legacyIdentity(owner,chapter,names[i]) }
                 // Validate all cached files before reporting network progress, as
                 // the server does. This also handles holes in the cached chapters.
                 for (i in chapters.indices) {

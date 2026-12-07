@@ -344,12 +344,12 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         audioPublishLock.withLock {
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
-                files.size !in 1..AudioExport.MAX_CHAPTERS ||
+                files.size !in 1..AudioLimits.MAX_CHAPTERS ||
                 (merged && (files.size != 1 || files.single().name !in setOf("01.m4a","01.m4b","01.mp3"))) ||
                 files.any { !it.isFile || !AudioOutput.isAudioName(it.name) ||
                     (!merged && it.extension == "m4b") ||
-                    it.length() !in 1..(if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES) } ||
-                files.sumOf { it.length() } > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("folder")
+                    it.length() !in 1..(if (merged) AudioLimits.MAX_SOURCE_BYTES else AudioLimits.MAX_CHAPTER_BYTES) } ||
+                files.sumOf { it.length() } > AudioLimits.MAX_SOURCE_BYTES) throw EpubFailure("folder")
             if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioCover.MAX_BYTES))
                 throw EpubFailure("folder")
             if (metadata != null && (!metadata.isFile || metadata.name != "metadata.json" || metadata.length() !in 1..AudioMetadata.MAX_BYTES))

@@ -9,9 +9,9 @@ import java.util.Locale
 internal data class AudioChapter(val number: Int, val title: String, val url: HttpUrl, val extension: String, val variant: String = "direct")
 internal object AudioExport {
     const val API_HOST = "api.bookmate.yandex.net"
-    const val MAX_CHAPTERS = 500
-    const val MAX_CHAPTER_BYTES = 512L * 1024 * 1024
-    const val MAX_SOURCE_BYTES = 4L * 1024 * 1024 * 1024
+    const val MAX_CHAPTERS = AudioLimits.MAX_CHAPTERS
+    const val MAX_CHAPTER_BYTES = AudioLimits.MAX_CHAPTER_BYTES
+    const val MAX_SOURCE_BYTES = AudioLimits.MAX_SOURCE_BYTES
 
     fun checkAccess(obj: JSONObject) {
         if (obj.opt("drm") == true || obj.opt("encrypted") == true) throw EpubFailure("protected")
