@@ -90,7 +90,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         return inspectSerial(bookId,token).first
     }
 
-    internal suspend fun inspectSerial(bookId: String, token: String): Pair<SerialContents,JSONObject> {
+    suspend fun inspectSerial(bookId: String, token: String): Pair<SerialContents,JSONObject> {
         val uid=bookId.removePrefix("TextSerial:")
         if (!bookId.startsWith("TextSerial:") || !validId(uid)) throw CatalogFailure("invalid")
         val base=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
@@ -189,12 +189,12 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             (resource.optJSONObject("publisher")?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
         private fun validId(s: String) = s.matches(Regex("[A-Za-z0-9_-]{1,160}"))
 
-        internal fun validSeriesPage(first: HttpUrl, next: HttpUrl): Boolean =
+        fun validSeriesPage(first: HttpUrl, next: HttpUrl): Boolean =
             next.isHttps && next.host == first.host && next.port == 443 &&
                 next.username.isEmpty() && next.password.isEmpty() && next.fragment == null &&
                 next.encodedPath == first.encodedPath && next.toString().length <= 4096
 
-        internal fun normalizeSerialPage(root: JSONObject, uid: String, total: Int): List<SerialEpisode> {
+        fun normalizeSerialPage(root: JSONObject, uid: String, total: Int): List<SerialEpisode> {
             if (!validId(uid) || total !in 1..200) throw CatalogFailure("serial_incomplete")
             val rows=root.optJSONArray("episodes") ?: throw CatalogFailure("serial_incomplete")
             if (rows.length() !in 1..50) throw CatalogFailure("serial_incomplete")
@@ -215,7 +215,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             }
         }
 
-        internal fun normalizeSeriesItem(row: JSONObject, ordinal: Int): BookReference? {
+        fun normalizeSeriesItem(row: JSONObject, ordinal: Int): BookReference? {
             val resource = row.optJSONObject("resource") ?: row.optJSONObject("book")
                 ?: row.optJSONObject("audiobook") ?: row.optJSONObject("comicbook") ?: row
             val type = (row.opt("resource_type") as? String)?.takeIf { it.isNotBlank() }

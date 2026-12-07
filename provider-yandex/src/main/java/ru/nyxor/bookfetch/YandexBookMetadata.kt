@@ -4,7 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Maps source-specific JSON to common metadata without exporting raw responses. */
-internal object YandexBookMetadata {
+object YandexBookMetadata {
     private fun clean(value: Any?, limit: Int = 300): String =
         (value as? String).orEmpty().map { if (it.isISOControl()) ' ' else it }.joinToString("")
             .replace(Regex("\\s+"), " ").trim().take(limit).let {

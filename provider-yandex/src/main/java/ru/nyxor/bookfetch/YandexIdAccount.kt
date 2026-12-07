@@ -1,6 +1,7 @@
 package ru.nyxor.bookfetch
 
 import android.content.Context
+import ru.nyxor.bookfetch.provider.yandex.BuildConfig
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,7 +96,7 @@ class YandexIdAccount(context: Context, private val http: OkHttpClient) {
     }
 
     // Only the token issued to our registered client; never substitute another client.
-    internal suspend fun bookToken(): String? = withContext(Dispatchers.IO) {
+    suspend fun bookToken(): String? = withContext(Dispatchers.IO) {
         lock.withLock {
             if (vault.clientId() != BuildConfig.YANDEX_CLIENT_ID) null
             else vault.token()

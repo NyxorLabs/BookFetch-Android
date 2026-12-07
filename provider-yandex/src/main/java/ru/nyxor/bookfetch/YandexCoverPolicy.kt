@@ -4,7 +4,7 @@ import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.YandexCatalogProvider
 
 /** Source-specific metadata and public image allowlist. */
-internal object YandexCoverPolicy {
+object YandexCoverPolicy {
     fun cover(provider: String, raw: String?): String? =
         if (provider == "yandex" && raw != null) YandexCatalogProvider.publicCover(raw) else null
 

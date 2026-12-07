@@ -45,7 +45,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
-        buildConfigField("String", "YANDEX_CLIENT_ID", "\"93bce4cd1e4945d38dd7566b66bd3d3e\"")
     }
     val ciDebugKey = System.getenv("BOOKFETCH_CI_DEBUG_KEYSTORE")
     if (!ciDebugKey.isNullOrBlank()) {
@@ -103,6 +102,7 @@ dependencies {
     implementation(project(":provider-api"))
     implementation(project(":core"))
     implementation(project(":core-android"))
+    implementation(project(":provider-yandex"))
     implementation(platform("androidx.compose:compose-bom:2025.08.00"))
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
