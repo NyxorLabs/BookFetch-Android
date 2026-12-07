@@ -47,6 +47,15 @@ data class DownloadJobEntity(
     @ColumnInfo(defaultValue = "'unknown'") val bookKind: String = legacyBookKind(providerId, bookId)
 )
 
+/** Copy only transfer inputs; providers cannot access or mutate persisted queue state. */
+internal fun DownloadJobEntity.toProviderDownloadRequest() = ProviderDownloadRequest(
+    id = id, providerId = providerId, bookId = bookId, title = title, bookKind = bookKind,
+    exportAuthorized = exportAuthorized, coverUrl = coverUrl, bytesDownloaded = bytesDownloaded,
+    chaptersDone = chaptersDone, chaptersTotal = chaptersTotal, audioQuality = audioQuality,
+    mergeAudio = mergeAudio, audioContainer = audioContainer, audioEncoding = audioEncoding,
+    comicFormat = comicFormat
+)
+
 // Compatibility for legacy callers/fixtures constructing pre-v13 Yandex records.
  // Persisted records are backfilled once by MIGRATION_12_13; normal enqueue always supplies the kind.
 internal fun legacyBookKind(providerId: String, bookId: String): String =

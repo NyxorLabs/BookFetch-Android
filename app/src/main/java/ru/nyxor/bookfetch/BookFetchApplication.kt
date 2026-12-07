@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.room.Room
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import ru.nyxor.bookfetch.provider.BookReference
 
 class BookFetchApplication : Application() {
     val publicHttp by lazy { okhttp3.OkHttpClient.Builder()
@@ -23,20 +22,15 @@ class BookFetchApplication : Application() {
     private val publicationJournal by lazy { PublicationJournal(java.io.File(noBackupFilesDir,"publication-receipts")) }
     val downloadStorage by lazy { DownloadStorage(this, settings, publicationJournal) }
     private val partials by lazy { EpubPartialCache(java.io.File(cacheDir, "epub-partials")) }
-    private val epubDownloader by lazy { YandexEpubDownloader(this, yandexId, downloadStorage, partials) }
     private val audioCache by lazy { AudioChapterCache(java.io.File(cacheDir, "audio-chapters")) }
-    private val audioDownloader by lazy { YandexAudioDownloader(this, yandexId, downloadStorage, audioCache) }
     private val serialCache by lazy { SerialEpisodeCache(java.io.File(cacheDir,"serial-episodes")) }
-    private val serialDownloader by lazy { YandexSerialDownloader(yandexId,downloadStorage,serialCache,publicHttp) }
+    private val yandexDownloads by lazy {
+        YandexDownloads(this,yandexId,downloadStorage,partials,audioCache,serialCache,publicHttp,BuildConfig.MP3_NATIVE)
+    }
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val folder = settings.settings.first().folderUri
-            if (job.isAudio) audioDownloader.download(job, folder, progress)
-            else if (job.isSerial) serialDownloader.download(job,folder,progress)
-            else {
-                val book = BookReference(job.providerId, job.bookId, job.title, kind = job.bookKind)
-                epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress, job.comicFormat)
-            }
+            yandexDownloads.download(job.toProviderDownloadRequest(), folder, progress)
         }), deleteOutput = downloadStorage::deleteSavedOutput,
             clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clearDownloadCaches(id,partials,audioCache,serialCache) } },
             readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

@@ -1,6 +1,7 @@
 package ru.nyxor.bookfetch
 
 import android.content.Context
+import ru.nyxor.bookfetch.core.android.R
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Log
@@ -16,7 +17,7 @@ import org.json.JSONObject
 
 /** Authorized original chapter files; no stream reconstruction or decryption. */
 internal class YandexAudioDownloader(context: Context, private val account: YandexIdAccount,
-    private val storage: DownloadStorage, private val cache: AudioChapterCache) {
+    private val storage: DownloadStorage, private val cache: AudioChapterCache, private val mp3Native: Boolean) {
     private val app = context.applicationContext
     private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .dns(object : Dns {
@@ -188,7 +189,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
     }
 
     /** Optional artwork from the original catalog. Never forward credentials. */
-    private suspend fun sourceArtwork(root: JSONObject, job: DownloadJobEntity): File? {
+    private suspend fun sourceArtwork(root: JSONObject, job: ProviderDownloadRequest): File? {
         val ctx = currentCoroutineContext()
         val target = File(cache.partialFile(job.id).parentFile, "cover.jpg")
         if (target.exists() && !target.delete()) return null
@@ -224,7 +225,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
         finally { if (!keep) target.delete() }
     }
 
-    suspend fun download(job: DownloadJobEntity, folder: String?, progress: suspend (EpubProgress) -> Unit): SavedEpub =
+    suspend fun download(job: ProviderDownloadRequest, folder: String?, progress: suspend (EpubProgress) -> Unit): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
             val uid = job.bookId.removePrefix("AudioBook:")
@@ -325,7 +326,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     var sources: List<File> = staged
                     if (outputMode.transcodes) {
                         val encoding = Mp3Encoding.fromStored(job.audioEncoding) ?: throw EpubFailure("audio_transcode")
-                        if (!BuildConfig.MP3_NATIVE) throw EpubFailure("audio_transcode")
+                        if (!mp3Native) throw EpubFailure("audio_transcode")
                         val groups = if (outputMode.merge) listOf(staged.toList()) else staged.map { listOf(it) }
                         val groupKeys = if (outputMode.merge) listOf(keys) else keys.map { listOf(it) }
                         val outputLimit = if (outputMode.merge) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES

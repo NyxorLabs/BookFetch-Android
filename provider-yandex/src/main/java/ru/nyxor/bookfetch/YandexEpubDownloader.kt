@@ -25,7 +25,7 @@ import okhttp3.Response
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.BookReference
 
-internal class YandexEpubDownloader(context: Context, private val account: YandexIdAccount,
+class YandexEpubDownloader(context: Context, private val account: YandexIdAccount,
     private val storage: DownloadStorage, private val partials: EpubPartialCache) {
     private val app = context.applicationContext
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)

@@ -1,3 +1,5 @@
 <resources>
     <string name="action_keep">Keep unchanged</string>
+    <string name="audio_unknown_author">Unknown author</string>
+    <string name="audio_unknown_title">Untitled</string>
 </resources>

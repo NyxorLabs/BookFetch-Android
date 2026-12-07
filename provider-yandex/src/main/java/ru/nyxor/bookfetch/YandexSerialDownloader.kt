@@ -18,7 +18,7 @@ internal class YandexSerialDownloader(private val account: YandexIdAccount,
         val watcher=launch(start=CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { call.cancel() } }
         try { call.execute().use { block(it) } } finally { watcher.cancel() }
     }
-    suspend fun download(job: DownloadJobEntity,folder: String?,progress: suspend(EpubProgress)->Unit): SavedEpub=
+    suspend fun download(job: ProviderDownloadRequest,folder: String?,progress: suspend(EpubProgress)->Unit): SavedEpub=
         withContext(Dispatchers.IO) {
             val ctx=currentCoroutineContext()
             if(!job.exportAuthorized) throw EpubFailure("consent")

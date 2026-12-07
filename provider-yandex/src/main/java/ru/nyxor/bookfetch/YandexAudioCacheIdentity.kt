@@ -3,7 +3,7 @@ package ru.nyxor.bookfetch
 import java.security.MessageDigest
 
 /** Existing Yandex cache keys, preserved byte-for-byte across modularization. */
-internal object YandexAudioCacheIdentity {
+object YandexAudioCacheIdentity {
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
     private fun hash(vararg fields: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -48,11 +48,11 @@ internal object YandexAudioCacheIdentity {
     }
 }
 
-internal fun AudioChapterCache.prepare(id: String, uid: String, token: String, count: Int): String =
+fun AudioChapterCache.prepare(id: String, uid: String, token: String, count: Int): String =
     prepare(id, YandexAudioCacheIdentity.owner(uid, token), count)
 
-internal fun AudioChapterCache.identity(owner: String, chapter: AudioChapter, name: String): String =
+fun AudioChapterCache.identity(owner: String, chapter: AudioChapter, name: String): String =
     YandexAudioCacheIdentity.identity(owner, chapter, name)
 
-internal fun AudioChapterCache.legacyIdentity(owner: String, chapter: AudioChapter, name: String): String =
+fun AudioChapterCache.legacyIdentity(owner: String, chapter: AudioChapter, name: String): String =
     YandexAudioCacheIdentity.legacyIdentity(owner, chapter, name)

@@ -229,8 +229,6 @@
     <string name="audio_incomplete">Неполный или неоднозначный список глав.</string>
     <string name="audio_limit">Превышено ограничение размера аудио или количества глав.</string>
     <string name="audio_invalid">Некорректные или неподдерживаемые аудиоданные.</string>
-    <string name="audio_unknown_author">Неизвестный автор</string>
-    <string name="audio_unknown_title">Без названия</string>
     <string name="audio_chapters_progress">Главы: %1$d / %2$d</string>
     <string name="audio_current_chapter">Глава %1$d: %2$s / %3$s</string>
     <string name="audio_chapters_cached">Главы в кэше: %1$d / %2$d</string>

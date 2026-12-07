@@ -10,7 +10,7 @@ import org.json.JSONObject
 /** Ordinary source-provided archives, including public HTTPS media origins.
  * No reconstruction of reader pages or guessed URLs. Account credentials are
  * confined to the API and the exact authenticated comic archive origin. */
-internal object YandexComicExport {
+object YandexComicExport {
     private const val HOST = AudioExport.API_HOST
     private const val COMIC_CDN = "comicbook.bookmate.ru"
 

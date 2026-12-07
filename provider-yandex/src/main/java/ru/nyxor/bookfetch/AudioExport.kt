@@ -6,8 +6,8 @@ import org.json.JSONObject
 import java.net.InetAddress
 import java.util.Locale
 
-internal data class AudioChapter(val number: Int, val title: String, val url: HttpUrl, val extension: String, val variant: String = "direct")
-internal object AudioExport {
+data class AudioChapter(val number: Int, val title: String, val url: HttpUrl, val extension: String, val variant: String = "direct")
+object AudioExport {
     const val API_HOST = "api.bookmate.yandex.net"
     const val MAX_CHAPTERS = AudioLimits.MAX_CHAPTERS
     const val MAX_CHAPTER_BYTES = AudioLimits.MAX_CHAPTER_BYTES
@@ -47,6 +47,9 @@ internal object AudioExport {
         }
         return null
     }
+
+    private fun AudioQuality.tiers(): List<String> = if (this == AudioQuality.MIN) listOf("min_bit_rate", "max_bit_rate")
+        else listOf("max_bit_rate", "min_bit_rate")
 
     /** Authorized export jobs: direct files or the source-provided offline convention. */
     fun chapters(book: JSONObject, playlist: JSONObject? = null, quality: AudioQuality = AudioQuality.MAX): List<AudioChapter> {

@@ -229,8 +229,6 @@
     <string name="audio_incomplete">Incomplete or ambiguous chapter listing.</string>
     <string name="audio_limit">Audio file or chapter limit exceeded.</string>
     <string name="audio_invalid">Invalid or unsupported audio data.</string>
-    <string name="audio_unknown_author">Unknown author</string>
-    <string name="audio_unknown_title">Untitled</string>
     <string name="audio_chapters_progress">Chapters: %1$d / %2$d</string>
     <string name="audio_current_chapter">Chapter %1$d: %2$s / %3$s</string>
     <string name="audio_chapters_cached">Cached chapters: %1$d / %2$d</string>
