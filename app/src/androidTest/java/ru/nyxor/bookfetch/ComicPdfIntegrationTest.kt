@@ -73,14 +73,19 @@ class ComicPdfIntegrationTest {
         val png=image(Bitmap.CompressFormat.PNG,Color.RED,4,4)
         val protected=fixture(listOf("1.png" to png,"rights.xml" to byteArrayOf(1)))
         val normal=fixture(listOf("1.png" to png))
+        @Suppress("DEPRECATION")
+        val unsupported=fixture(listOf("1.webp" to image(Bitmap.CompressFormat.WEBP,Color.BLUE,8,8)))
         try {
             try { ComicPdf.prepare(protected,EpubDetails(),"Test",{},{_,_->}); fail("protected archive") }
             catch(e: EpubFailure) { assertEquals("protected",e.code) }
             try { ComicPdf.prepare(normal,EpubDetails(),"Test",{},{done,_->if(done==1) throw CancellationException()}); fail("cancellation") }
             catch(_: CancellationException) {}
+            try { ComicPdf.prepare(unsupported,EpubDetails(),"Test",{},{_,_->}); fail("unsupported format") }
+            catch(e: EpubFailure) { assertEquals("pdf_unsupported",e.code) }
+            assertFalse(File(unsupported.parentFile,unsupported.name+".pdf.part").exists())
             assertFalse(File(protected.parentFile,protected.name+".pdf.part").exists())
             assertFalse(File(normal.parentFile,normal.name+".pdf.part").exists())
-        } finally { protected.delete(); normal.delete() }
+        } finally { protected.delete(); normal.delete(); unsupported.delete() }
         Unit
     }
 }

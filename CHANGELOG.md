@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-alpha.7
+- COMICS-002: choose CBZ or PDF when adding an individual comic or a series. Store the choice per job, including retries. Room migration 11→12 preserves older jobs (CBZ default).
+- Local PDF writer copies supported 8-bit grayscale/RGB JPEG streams byte-for-byte, applies JPEG EXIF orientation, and encodes supported PNG pages as 8-bit lossless RGB on white (8 MP limit). Preserve ZIP page order and resolution; include title, author and subject. Non-supported image formats remain CBZ-only. Existing archive/output size limits apply. Validate PDF page count and open every page with Android PdfRenderer before publication.
+- Show page progress in the queue and notification, support PDF viewing and deletion, use existing publication receipt and cancellation. Synthetic JPEG/PNG rendering, rejection/cancellation, progress, migration and MIME tests. One job per book remains the existing queue rule.
+- Version codes 1100–1104. Source transport, server repository and stable release unchanged. CI and device acceptance pending.
+
 ## 1.1.0-alpha.6
 - COMICS-001B: integrate the experimentally verified authenticated HTTP/1.1 GET for ordinary, authorized comic archives at the exact HTTPS host comicbook.bookmate.ru. Credentials remain isolated from all other media hosts. No redirects on this origin, no client spoofing, no TLS exceptions; existing access/protection checks and archive validation remain in force.
 - Explain comic export and CDN token usage in individual, series and retry confirmation dialogs. Add synthetic tests of host boundaries, credential scope, consent and terminal refusal. Real-device verification remains pending; the source's documented token audience and export terms have not been independently established.

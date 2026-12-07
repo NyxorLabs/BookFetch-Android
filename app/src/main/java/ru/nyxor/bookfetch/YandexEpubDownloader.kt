@@ -78,7 +78,10 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
             throw EpubFailure("invalid")
     }
 
-    suspend fun download(jobId: String, book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit, comicFormat: String? = null): SavedEpub =
+    suspend fun download(jobId: String, book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit): SavedEpub =
+        download(jobId,book,folder,exportAuthorized,progress,null)
+
+    suspend fun download(jobId: String, book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit, comicFormat: String?): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
             val comic = book.kind == "ComicBook"

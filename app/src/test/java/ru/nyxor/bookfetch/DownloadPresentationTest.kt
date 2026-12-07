@@ -5,6 +5,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DownloadPresentationTest {
+    @Test fun pdfFormatAndPageProgressAreIndependentOfDownloadBytes() {
+        val job=DownloadJobEntity("id","yandex","ComicBook:fixture","Fixture",createdAt=1,
+            state=QueueStates.RUNNING,stage="comic_pdf",bytesDownloaded=100,totalBytes=100,
+            chaptersDone=2,chaptersTotal=8,comicFormat="pdf")
+        assertEquals(ComicFormat.PDF,ComicFormat.fromStored(job.comicFormat))
+        assertEquals(ComicFormat.CBZ,ComicFormat.fromStored(null))
+        assertEquals("pdf",QueueStates.reset(job).comicFormat)
+        assertEquals(0.25f,requireNotNull(DownloadPresentation.activeFraction(job)),0.0001f)
+        assertEquals(25,jobNotificationPercent(job))
+        assertNull(DownloadPresentation.activeFraction(job.copy(stage="comic_pdf_verify")))
+        assertFalse(QueueStates.canPause(job))
+        assertTrue(QueueStates.canCancel(job))
+        assertEquals(QueueStates.QUEUED,interruptedTransferState(job,true))
+    }
+
     @Test fun chapterProgressDoesNotPretendToKnowBookBytes() {
         val row = DownloadJobEntity("id","yandex","AudioBook:book","Title",createdAt=1,
             chaptersDone=2,chaptersTotal=10,chapterBytes=50,chapterTotalBytes=100)

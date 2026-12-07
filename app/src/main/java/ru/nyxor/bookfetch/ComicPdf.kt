@@ -63,7 +63,7 @@ internal object ComicPdf {
         if(!entry.name.endsWith(".png",true)) throw EpubFailure("pdf_unsupported")
         val opts=BitmapFactory.Options().apply { inJustDecodeBounds=true }
         zip.getInputStream(entry).use { BitmapFactory.decodeStream(it,null,opts) }
-        if(opts.outWidth<=0 || opts.outHeight<=0 || opts.outWidth.toLong()*opts.outHeight>MAX_PNG_PIXELS)
+        if(opts.outWidth !in 1..32768 || opts.outHeight !in 1..32768 || opts.outWidth.toLong()*opts.outHeight>MAX_PNG_PIXELS)
             throw EpubFailure("pdf_unsupported")
         return ImageSpec(opts.outWidth,opts.outHeight,3,false)
     }
@@ -132,11 +132,11 @@ internal object ComicPdf {
 
     suspend fun prepare(file: File, details: EpubDetails, fallbackTitle: String,
         check: ()->Unit, progress: suspend (Int,Int)->Unit, verify: suspend ()->Unit = {}): PreparedBook {
-        val expected=CbzArchive.validate(file,check)
         val output=File(file.parentFile,file.name+".pdf.part")
         var success=false
         try {
             if(output.exists() && !output.delete()) throw EpubFailure("pdf_invalid")
+            val expected=CbzArchive.validate(file,check)
             ZipFile(file).use { zip ->
                 val pages=CbzArchive.pageEntries(zip)
                 if(pages.size!=expected) throw EpubFailure("pdf_invalid")
