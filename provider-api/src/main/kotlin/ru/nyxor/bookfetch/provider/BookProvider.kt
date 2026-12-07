@@ -25,6 +25,8 @@ data class Acquisition(val url: String, val mediaType: String, val fileName: Str
 
 interface BookProvider {
     val id: String
+    /** Validate a public cover URL originating from this source. Unknown URLs are denied. */
+    fun publicCoverUrl(raw: String): String? = null
     suspend fun search(query: String, cursor: String? = null): SearchPage
     suspend fun acquisitions(bookId: String): List<Acquisition>
     suspend fun series(bookId: String): SeriesContents = throw CatalogFailure("unavailable")
@@ -36,4 +38,5 @@ class ProviderRegistry(providers: List<BookProvider> = emptyList()) {
     init { require(entries.size == providers.size) { "Duplicate provider ID" } }
     fun get(id: String): BookProvider? = entries[id]
     fun all(): List<BookProvider> = entries.values.toList()
+    fun coverUrl(providerId: String, raw: String?): String? = raw?.let { entries[providerId]?.publicCoverUrl(it) }
 }

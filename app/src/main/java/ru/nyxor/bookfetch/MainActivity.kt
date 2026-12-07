@@ -167,8 +167,8 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                     if(snapshot==null) Column(modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                                         Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
                                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    } else if(page==Page.DOWNLOADS) DownloadsScreen(queue,app.coverLoader,snapshot,downloadsScroll,modifier)
-                                    else SavedBooksScreen(snapshot,app.coverLoader,libraryScroll,modifier) { selected=Page.DOWNLOADS.name }
+                                    } else if(page==Page.DOWNLOADS) DownloadsScreen(queue,app.coverLoader,snapshot,downloadsScroll,modifier,app.providers)
+                                    else SavedBooksScreen(snapshot,app.coverLoader,libraryScroll,modifier,app.providers) { selected=Page.DOWNLOADS.name }
                                 }
                                 Page.CATALOGS,Page.SETTINGS -> {
                                     val scroll=if(page==Page.SETTINGS) settingsScroll else if(catalogOpened) accountScroll else catalogsScroll

@@ -194,8 +194,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
         if (target.exists() && !target.delete()) return null
         var keep = false
         try {
-            val url = DownloadPresentation.sourceCover(root)
-                ?: DownloadPresentation.cover(job.providerId,job.coverUrl) ?: return null
+            val url = YandexCoverPolicy.sourceCover(root)
+                ?: YandexCoverPolicy.cover(job.providerId,job.coverUrl) ?: return null
             val req = Request.Builder().url(url).header("Accept-Encoding","identity")
                 .header("Accept","image/jpeg,image/png,image/webp").build()
             val bytes = execute(req) { response ->
@@ -244,7 +244,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val chapters = AudioExport.chapters(book, playlist, AudioQuality.fromStored(job.audioQuality))
                 val owner = cache.prepare(job.id, uid, token, chapters.size)
                 progress(EpubProgress("audio_cache_check", job.bytesDownloaded, chaptersDone = job.chaptersDone,
-                    chaptersTotal = chapters.size, coverUrl = DownloadPresentation.sourceCover(root)))
+                    chaptersTotal = chapters.size, coverUrl = YandexCoverPolicy.sourceCover(root)))
                 val details = EpubMetadata.fromYandex(JSONObject(root.toString()).put("book", book))
                 val path = AudioOutput.path(details, job.title, app.getString(R.string.audio_unknown_author), app.getString(R.string.audio_unknown_title))
                 val verified = arrayOfNulls<File>(chapters.size)

@@ -13,6 +13,7 @@ import org.json.JSONObject
 class YandexCatalogProvider(private val client: OkHttpClient,
     private val bookToken: suspend () -> String? = { null }) : BookProvider {
     override val id = "yandex"
+    override fun publicCoverUrl(raw: String): String? = publicCover(raw)
     override suspend fun acquisitions(bookId: String): List<Acquisition> = emptyList()
 
     override suspend fun search(query: String, cursor: String?): SearchPage {

@@ -1,6 +1,9 @@
 package ru.nyxor.bookfetch
 
 import org.json.JSONObject
+import ru.nyxor.bookfetch.provider.ProviderRegistry
+import ru.nyxor.bookfetch.provider.YandexCatalogProvider
+import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -128,11 +131,12 @@ class DownloadPresentationTest {
 
     @Test fun coverUsesOnlySourceAllowlist() {
         val url = "https://api.bookmate.yandex.net/assets/abc/cover.jpg"
-        assertEquals(url,DownloadPresentation.cover("yandex",url))
-        assertEquals(url,DownloadPresentation.sourceCover(JSONObject().put("audiobook",
+        val registry = ProviderRegistry(listOf(YandexCatalogProvider(OkHttpClient())))
+        assertEquals(url,registry.coverUrl("yandex",url))
+        assertEquals(url,YandexCoverPolicy.sourceCover(JSONObject().put("audiobook",
             JSONObject().put("cover",JSONObject().put("large",url)))))
-        assertNull(DownloadPresentation.cover("other",url))
-        assertNull(DownloadPresentation.cover("yandex","https://example.org/cover.jpg"))
-        assertNull(DownloadPresentation.cover("yandex",url+"?token=secret"))
+        assertNull(registry.coverUrl("other",url))
+        assertNull(registry.coverUrl("yandex","https://example.org/cover.jpg"))
+        assertNull(registry.coverUrl("yandex",url+"?token=secret"))
     }
 }

@@ -120,7 +120,7 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 // The cache identity is hashed by EpubPartialCache; no URL/token on disk.
                 val binding = partials.identity(if(comic) "comic:"+uid+":"+archive else uid,token)
                 val details = EpubMetadata.fromYandex(resource)
-                progress(EpubProgress(if(comic) "comic_archive_connect" else "metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
+                progress(EpubProgress(if(comic) "comic_archive_connect" else "metadata", coverUrl = YandexCoverPolicy.sourceCover(resource)))
                 ctx.ensureActive()
                 transfer(jobId, archive, token, binding, progress, comic, explicitArchive!=null, exportAuthorized)
                 progress(EpubProgress("validate", temp.length()))

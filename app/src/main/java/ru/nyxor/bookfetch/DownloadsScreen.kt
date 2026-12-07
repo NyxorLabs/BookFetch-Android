@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
 import coil.ImageLoader
+import ru.nyxor.bookfetch.provider.ProviderRegistry
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +48,7 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<DownloadJobEntity>,
-    scroll: LazyListState,modifier: Modifier) {
+    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry()) {
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -206,7 +207,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            DownloadCover(job, imageLoader)
+                            DownloadCover(job, imageLoader, providers)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(job.title, style = MaterialTheme.typography.titleMedium)
                                 Text(if(job.providerId=="yandex") stringResource(R.string.yandex_search_title)+" · "+
@@ -269,7 +270,7 @@ internal fun downloadSections(jobs: List<DownloadJobEntity>): List<Pair<Int,List
 
 @Composable
 internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
-    scroll: LazyListState,modifier: Modifier,onDownloads: ()->Unit) {
+    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry(),onDownloads: ()->Unit) {
     val completed=remember(jobs) { jobs.filter { it.state==QueueStates.COMPLETED } }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -284,7 +285,7 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        DownloadCover(job,imageLoader)
+                        DownloadCover(job,imageLoader,providers)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             Text(job.title,style=MaterialTheme.typography.titleMedium)
                             Text(stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
@@ -302,8 +303,8 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
 }
 
 @Composable
-private fun DownloadCover(job: DownloadJobEntity, imageLoader: ImageLoader) {
-    val url = remember(job.providerId, job.coverUrl) { DownloadPresentation.cover(job.providerId, job.coverUrl) }
+private fun DownloadCover(job: DownloadJobEntity, imageLoader: ImageLoader, providers: ProviderRegistry) {
+    val url = remember(providers, job.providerId, job.coverUrl) { providers.coverUrl(job.providerId, job.coverUrl) }
     var loaded by remember(url) { mutableStateOf(false) }
     Box(Modifier.width(64.dp).height(90.dp).clip(RoundedCornerShape(6.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {

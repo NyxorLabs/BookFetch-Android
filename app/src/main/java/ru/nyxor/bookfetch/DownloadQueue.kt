@@ -7,6 +7,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.ProviderRegistry
 
 // Provider-specific adapters implement this; the queue never receives credentials or URLs.
 fun interface DownloadHandler {
@@ -57,7 +58,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val parallelism: Flow<Int> = flowOf(1),
     private val readAudioCache: suspend (String) -> AudioCacheProgress? = { null },
     private val readSerialCache: suspend (String) -> AudioCacheProgress? = { null },
-    private val publicationJournal: PublicationJournal? = null) {
+    private val publicationJournal: PublicationJournal? = null,
+    private val providers: ProviderRegistry = ProviderRegistry()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     // One lock for recovery, state changes and final removal.
@@ -237,7 +239,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
                 providerId = book.providerId, bookId = book.id, title = book.title,
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
-                coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl),
+                coverUrl = providers.coverUrl(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
                 audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat))
@@ -251,7 +253,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             ensureInitializedLocked()
             for (book in books) {
-                val url = DownloadPresentation.cover(book.providerId, book.coverUrl) ?: continue
+                val url = providers.coverUrl(book.providerId, book.coverUrl) ?: continue
                 val row = dao.findBook(book.providerId, book.id) ?: continue
                 if (row.coverUrl == null) dao.upsert(row.copy(coverUrl = url))
             }
@@ -389,7 +391,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                                         bytesDownloaded = progress.bytes,
                                         totalBytes = if (progress.stage == "download") progress.total
                                             else progress.total ?: latest.totalBytes,
-                                        coverUrl = latest.coverUrl ?: DownloadPresentation.cover(latest.providerId, progress.coverUrl),
+                                        coverUrl = latest.coverUrl ?: providers.coverUrl(latest.providerId, progress.coverUrl),
                                         chaptersDone = progress.chaptersDone ?: latest.chaptersDone,
                                         chaptersTotal = progress.chaptersTotal ?: latest.chaptersTotal,
                                         chapterBytes = progress.chapterBytes,

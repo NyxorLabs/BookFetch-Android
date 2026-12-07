@@ -42,7 +42,7 @@ internal class YandexSerialDownloader(private val account: YandexIdAccount,
                 val owner=cache.prepare(job.id,uid,token,contents.episodes)
                 val files=mutableListOf<Pair<String,File>>()
                 var total=0L
-                val cover=DownloadPresentation.sourceCover(root)
+                val cover=YandexCoverPolicy.sourceCover(root)
                 for(episode in contents.episodes) {
                     ctx.ensureActive()
                     if(episode.position>1) delay(1000)
