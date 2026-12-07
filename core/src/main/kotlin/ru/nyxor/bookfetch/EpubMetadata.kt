@@ -11,21 +11,19 @@ import javax.xml.transform.TransformerFactory
 import javax.xml.transform.OutputKeys
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
-import org.json.JSONArray
-import org.json.JSONObject
 import org.w3c.dom.Element
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.CancellationException
 
-internal data class EpubSeries(val title: String, val position: String)
-internal data class EpubDetails(
+data class EpubSeries(val title: String, val position: String)
+data class EpubDetails(
     val title: String = "", val authors: List<String> = emptyList(),
     val annotation: String = "", val language: String = "", val date: String = "",
     val publishers: List<String> = emptyList(), val genres: List<String> = emptyList(),
     val series: List<EpubSeries> = emptyList()
 )
-internal data class PreparedBook(val file: File, val fileStem: String)
+data class PreparedBook(val file: File, val fileStem: String)
 
-internal object EpubMetadata {
+object EpubMetadata {
     private const val OPF = "http://www.idpf.org/2007/opf"
     private const val DC = "http://purl.org/dc/elements/1.1/"
     private const val CONTAINER = "urn:oasis:names:tc:opendocument:xmlns:container"
@@ -35,42 +33,6 @@ internal object EpubMetadata {
             .replace(Regex("\\s+"), " ").trim().take(limit).let {
                 if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it
             }
-
-    private fun labels(value: Any?, split: Boolean = false): List<String> {
-        val raw = when (value) {
-            is String -> if (split) value.split(',') else listOf(value)
-            is JSONArray -> (0 until minOf(value.length(), 100)).map { value.opt(it) }
-            else -> emptyList()
-        }
-        return raw.map { if (it is JSONObject) clean(it.opt("name")).ifBlank { clean(it.opt("title")) }
-            else clean(it) }.filter { it.isNotBlank() }.distinct().take(30)
-    }
-
-    fun fromYandex(root: JSONObject): EpubDetails {
-        val book = root.optJSONObject("book") ?: root.optJSONObject("comicbook") ?: root
-        val authors = listOf(root, book).map { obj ->
-            (labels(obj.opt("authors_objects")) + labels(obj.opt("authors"), true)).distinct().take(30)
-        }.firstOrNull { it.isNotEmpty() }.orEmpty()
-        val seriesArray = book.optJSONArray("series_list") ?: root.optJSONArray("series_list")
-        val series = (0 until minOf(seriesArray?.length() ?: 0, 30)).mapNotNull { i ->
-            val item = seriesArray?.optJSONObject(i) ?: return@mapNotNull null
-            val title = clean(item.opt("title"))
-            if (title.isBlank()) return@mapNotNull null
-            val raw = item.opt("position_label").let {
-                if (it == null || it == JSONObject.NULL || it == "") item.opt("position") else it
-            }
-            EpubSeries(title, clean(if (raw is Number || raw is String) raw.toString() else "", 40))
-        }
-        val year = book.opt("original_year")
-        val fallbackYear = when (year) {
-            is Number -> year.toString().takeIf { it.matches(Regex("[0-9]{4}")) }.orEmpty()
-            is String -> year.takeIf { it.matches(Regex("[0-9]{4}")) }.orEmpty()
-            else -> ""
-        }
-        return EpubDetails(clean(book.opt("title")), authors, clean(book.opt("annotation"), 4000),
-            clean(book.opt("language"), 40), clean(book.opt("publication_date"), 40).ifBlank { fallbackYear },
-            labels(book.opt("publishers")), labels(book.opt("topics")).filterNot { it in listOf("Виртуальный рассказчик", "Аудио") }, series)
-    }
 
     fun fileStem(title: String, authors: List<String>): String {
         val raw = listOf(authors.joinToString(", "), title).filter { it.isNotBlank() }.joinToString(" - ")

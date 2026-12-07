@@ -10,7 +10,7 @@ import org.junit.Test
 
 class EpubMetadataTest {
     @Test fun normalizesServerFields() {
-        val details = EpubMetadata.fromYandex(JSONObject("""{"book":{"title":" Title ","authors_objects":[{"name":"Author"}],"authors":"Author, Other","topics":[{"name":"Fantasy"},{"name":"Аудио"}],"original_year":1998,"series_list":[{"title":"Series","position":2}]}}"""))
+        val details = YandexBookMetadata.epub(JSONObject("""{"book":{"title":" Title ","authors_objects":[{"name":"Author"}],"authors":"Author, Other","topics":[{"name":"Fantasy"},{"name":"Аудио"}],"original_year":1998,"series_list":[{"title":"Series","position":2}]}}"""))
         assertEquals("Title", details.title)
         assertEquals(listOf("Author", "Other"), details.authors)
         assertEquals(listOf("Fantasy"), details.genres)

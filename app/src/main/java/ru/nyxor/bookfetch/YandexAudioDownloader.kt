@@ -245,7 +245,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val owner = cache.prepare(job.id, uid, token, chapters.size)
                 progress(EpubProgress("audio_cache_check", job.bytesDownloaded, chaptersDone = job.chaptersDone,
                     chaptersTotal = chapters.size, coverUrl = YandexCoverPolicy.sourceCover(root)))
-                val details = EpubMetadata.fromYandex(JSONObject(root.toString()).put("book", book))
+                val details = YandexBookMetadata.epub(JSONObject(root.toString()).put("book", book))
                 val path = AudioOutput.path(details, job.title, app.getString(R.string.audio_unknown_author), app.getString(R.string.audio_unknown_title))
                 val verified = arrayOfNulls<File>(chapters.size)
                 var received = 0L
@@ -308,7 +308,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val cover = sourceArtwork(root,job)
                 progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size, chaptersTotal = chapters.size))
                 ctx.ensureActive()
-                val tags = AudioMetadata.write(root,uid,File(cache.partialFile(job.id).parentFile,"metadata.json"),job.title)
+                val tags = AudioMetadata.write(YandexBookMetadata.audio(root,uid,job.title),File(cache.partialFile(job.id).parentFile,"metadata.json"))
                 ctx.ensureActive()
                 val tagData = JSONObject(tags.readText())
                 // The only new artwork is the already normalized provider cover.

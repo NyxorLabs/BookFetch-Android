@@ -3,17 +3,17 @@ package ru.nyxor.bookfetch
 import java.net.URI
 import java.util.zip.ZipFile
 import org.w3c.dom.Element
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.CancellationException
 
 /** Repair cover declarations only. Never fetch, replace or remove image payloads. */
-internal object EpubCover {
+object EpubCover {
     private const val OPF = "http://www.idpf.org/2007/opf"
     private const val XHTML = "http://www.w3.org/1999/xhtml"
     private const val MAX_IMAGE = 8L * 1024 * 1024
     private fun children(root: Element, ns: String, name: String) = EpubArchive.children(root, ns, name)
     private fun properties(item: Element) = item.getAttribute("properties").split(Regex("\\s+")).filter { it.isNotBlank() }
 
-    internal fun resource(base: String, href: String): String? {
+    fun resource(base: String, href: String): String? {
         return try {
             val uri = URI(href)
             val path = uri.path ?: return null
