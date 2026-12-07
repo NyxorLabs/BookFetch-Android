@@ -295,6 +295,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                             AudioProfileSummary(selectedProfile.selection)
                         }
                         if(selection.isNotEmpty()) Text(stringResource(R.string.series_consent))
+                        if(selection.any { it.kind=="ComicBook" }) Text(stringResource(R.string.cbz_cdn_notice))
                         batchResult?.let { Text(stringResource(R.string.series_result,it.first,it.second)) }
                     }
                 }
@@ -319,7 +320,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                         else -> R.string.kind_text
                     },when(book.kind) {"AudioBook" -> null; "ComicBook" -> "CBZ"; else -> "EPUB"},book.authors)
                     BookEditionDetails(book)
-                    Text(stringResource(if (book.kind == "AudioBook") R.string.audio_confirm else R.string.epub_confirm))
+                    Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_confirm; "ComicBook" -> R.string.cbz_confirm; else -> R.string.epub_confirm}))
+                    if(book.kind=="ComicBook") Text(stringResource(R.string.cbz_cdn_notice))
                     if (book.kind == "AudioBook") {
                         AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }
                         Text(stringResource(R.string.audio_profile_title), style = MaterialTheme.typography.titleSmall)

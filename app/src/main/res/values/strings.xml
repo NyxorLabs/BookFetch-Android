@@ -398,4 +398,6 @@
     <string name="cbz_archive_metadata_stage">Requesting comic archive metadata</string>
     <string name="cbz_archive_connect_stage">Connecting to the comic archive server</string>
     <string name="cbz_archive_forbidden">The archive server refused access (HTTP 403). Download stopped.</string>
+    <string name="cbz_confirm">Download the comic as a separate CBZ file. Confirm that you have permission to export it.</string>
+    <string name="cbz_cdn_notice">For comic archives the account token may be sent over HTTPS directly to comicbook.bookmate.ru. It is not sent to other media hosts.</string>
 </resources>

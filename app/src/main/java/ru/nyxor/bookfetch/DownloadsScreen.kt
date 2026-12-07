@@ -106,7 +106,8 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DownloadConfirmationIdentity(row.title,savedKindLabel(row),when { row.bookId.startsWith("AudioBook:") -> null; row.bookId.startsWith("ComicBook:") -> "CBZ"; else -> "EPUB" })
                     Text(stringResource(R.string.queue_retry_warning))
-                    Text(stringResource(if (row.bookId.startsWith("AudioBook:")) R.string.audio_confirm else R.string.epub_confirm))
+                    Text(stringResource(when {row.bookId.startsWith("AudioBook:") -> R.string.audio_confirm; row.bookId.startsWith("ComicBook:") -> R.string.cbz_confirm; else -> R.string.epub_confirm}))
+                    if(row.bookId.startsWith("ComicBook:")) Text(stringResource(R.string.cbz_cdn_notice))
                     if (row.bookId.startsWith("AudioBook:")) {
                         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
                         Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(row.mergeAudio,row.audioContainer))))

@@ -8,9 +8,11 @@ import okhttp3.Response
 import org.json.JSONObject
 
 /** Ordinary source-provided archives, including public HTTPS media origins.
- * Never reconstruct reader pages, invent a file URL or transmit credentials to a CDN. */
+ * No reconstruction of reader pages or guessed URLs. Account credentials are
+ * confined to the API and the exact authenticated comic archive origin. */
 internal object YandexComicExport {
     private const val HOST = AudioExport.API_HOST
+    private const val COMIC_CDN = "comicbook.bookmate.ru"
 
     private fun guard(obj: JSONObject) {
         AudioExport.checkAccess(obj)
@@ -76,6 +78,8 @@ internal object YandexComicExport {
         return raw
     }
 
+    fun usesAuthenticatedCdn(raw: String): Boolean = parse(raw).host==COMIC_CDN
+
     /**
      * Only used for a source-explicit export (allowed=true and a matching URL).
      * Follow normal HTTPS redirects, not authentication challenges or denials.
@@ -89,6 +93,8 @@ internal object YandexComicExport {
         while(true) {
             val response=proceed(request)
             if(response.code !in setOf(301,302,303,307,308)) return response
+            // Authenticated comic CDN is direct-only, even for an explicit export.
+            if(request.url.host==COMIC_CDN) { response.close(); throw EpubFailure("cbz_redirect") }
             try {
                 if(hops>=3) throw EpubFailure("cbz_redirect")
                 val location=response.header("Location") ?: throw EpubFailure("cbz_redirect")
@@ -98,7 +104,8 @@ internal object YandexComicExport {
                     catch(_: Exception) { throw EpubFailure("cbz_redirect") }
                 if(!visited.add(next)) throw EpubFailure("cbz_redirect")
                 // No return from an uncredentialed media origin to the account API.
-                if(request.url.host!=HOST && next.host==HOST) throw EpubFailure("cbz_redirect")
+                if((request.url.host!=HOST && next.host==HOST) || next.host==COMIC_CDN)
+                    throw EpubFailure("cbz_redirect")
                 request=request.newBuilder().url(next)
                     .removeHeader("Range").removeHeader("If-Range")
                     .removeHeader("Cookie").removeHeader("Authorization")
@@ -109,13 +116,14 @@ internal object YandexComicExport {
         }
     }
 
-    /** Request builder is separately tested; only the API origin gets auth-token. */
-    fun archiveRequest(raw: String, token: String): Request {
+    /** Called only with a source-provided URL, after access and protection checks. */
+    fun archiveRequest(raw: String, token: String, exportAuthorized: Boolean = false): Request {
         val url=parse(raw)
+        if(url.host==COMIC_CDN && !exportAuthorized) throw EpubFailure("consent")
         return Request.Builder().url(url)
             .header("User-Agent","BookFetch-Android/1")
             .header("Accept-Encoding","identity")
             .header("Accept","application/vnd.comicbook+zip, application/zip, application/octet-stream")
-            .apply { if(url.host==HOST) header("auth-token",token) }.build()
+            .apply { if(url.host==HOST || url.host==COMIC_CDN) header("auth-token",token) }.build()
     }
 }

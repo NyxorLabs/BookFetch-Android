@@ -7,6 +7,7 @@ import java.net.Proxy
 import java.net.InetAddress
 import java.net.UnknownHostException
 import okhttp3.Dns
+import okhttp3.Protocol
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -47,6 +48,11 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                     .ifEmpty { throw UnknownHostException("Unsupported media origin") }
         }).connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.MINUTES).build()
+
+    // DIAG-005 verified ordinary HTTP/1.1 with the exact source archive host.
+    // No automatic redirects, proxy, cookies or changes to TLS verification.
+    private val authenticatedComicClient = comicClient.newBuilder()
+        .protocols(listOf(Protocol.HTTP_1_1)).build()
 
     private val explicitComicClient = comicClient.newBuilder()
         .addInterceptor { chain ->
@@ -112,7 +118,7 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 val details = EpubMetadata.fromYandex(resource)
                 progress(EpubProgress(if(comic) "comic_archive_connect" else "metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
                 ctx.ensureActive()
-                transfer(jobId, archive, token, binding, progress, comic, explicitArchive!=null)
+                transfer(jobId, archive, token, binding, progress, comic, explicitArchive!=null, exportAuthorized)
                 progress(EpubProgress("validate", temp.length()))
                 val result = if(comic) {
                     CbzArchive.validate(temp) { ctx.ensureActive() }
@@ -170,14 +176,16 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
     }
 
     private suspend fun transfer(id: String, url: String, token: String, binding: String,
-        progress: suspend (EpubProgress) -> Unit, comic: Boolean = false, explicitComic: Boolean = false) {
+        progress: suspend (EpubProgress) -> Unit, comic: Boolean = false, explicitComic: Boolean = false,
+        exportAuthorized: Boolean = false) {
         val ctx = currentCoroutineContext()
+        val authenticatedCdn=comic && YandexComicExport.usesAuthenticatedCdn(url)
         var partial = partials.load(id, binding)
         if (partial == null) partials.clear(id)
         // One clean restart is allowed only for a stale/unsupported range response.
         repeat(2) {
             val saved = partial
-            val req = (if(comic) YandexComicExport.archiveRequest(url,token) else request(url, token, true)).newBuilder().apply {
+            val req = (if(comic) YandexComicExport.archiveRequest(url,token,exportAuthorized) else request(url, token, true)).newBuilder().apply {
                 if (saved != null) {
                     header("Range", "bytes=" + saved.bytes + "-")
                     header("If-Range", saved.etag)
@@ -185,6 +193,7 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
             }.build()
             if(comic) progress(EpubProgress("comic_archive_connect",saved?.bytes ?: 0L,saved?.total))
             val transferClient=when {
+                authenticatedCdn -> authenticatedComicClient
                 explicitComic -> explicitComicClient
                 comic -> comicClient
                 else -> client

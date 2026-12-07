@@ -36,6 +36,61 @@ class YandexComicExportTest {
             assertFalse(AudioExport.publicAddress(InetAddress.getByName(ip)))
     }
 
+    @Test fun authenticatedComicOriginRequiresConsentAndIsExact() {
+        val link="https://comicbook.bookmate.ru/archives/fixture.zip"
+        assertEquals(link,YandexComicExport.archiveUrl(resource(),metadata(link),"abc"))
+        assertTrue(YandexComicExport.usesAuthenticatedCdn(link))
+        assertEquals("consent",assertThrows(EpubFailure::class.java) {
+            YandexComicExport.archiveRequest(link,"fixture-token")
+        }.code)
+        val request=YandexComicExport.archiveRequest(link,"fixture-token",true)
+        assertEquals("GET",request.method)
+        assertEquals("fixture-token",request.header("auth-token"))
+        assertNull(request.header("app-user-agent"))
+        assertEquals("BookFetch-Android/1",request.header("User-Agent"))
+        for(other in listOf(cdn,"https://comicbook.bookmate.ru.example.org/a.zip",
+                "https://sub.comicbook.bookmate.ru/a.zip","https://bookmate.ru/a.zip")) {
+            assertFalse(YandexComicExport.usesAuthenticatedCdn(other))
+            assertNull(YandexComicExport.archiveRequest(other,"fixture-token",true).header("auth-token"))
+        }
+        for(bad in listOf("http://comicbook.bookmate.ru/a.zip","https://comicbook.bookmate.ru:444/a.zip",
+                "https://user@comicbook.bookmate.ru/a.zip","https://comicbook.bookmate.ru./a.zip")) {
+            assertEquals("cbz_origin",assertThrows(EpubFailure::class.java) {
+                YandexComicExport.archiveRequest(bad,"fixture-token",true)
+            }.code)
+        }
+    }
+
+    @Test fun authenticatedComicRedirectIsNeverFollowed() {
+        val link="https://comicbook.bookmate.ru/archives/fixture.zip"
+        for(target in listOf(cdn,"/next.zip",url)) {
+            var calls=0
+            assertEquals("cbz_redirect",assertThrows(EpubFailure::class.java) {
+                YandexComicExport.followArchiveRedirects(YandexComicExport.archiveRequest(link,"fixture-token",true)) { req ->
+                    calls++
+                    response(req,302,target)
+                }
+            }.code)
+            assertEquals(1,calls)
+        }
+        var calls=0
+        assertEquals("cbz_redirect",assertThrows(EpubFailure::class.java) {
+            YandexComicExport.followArchiveRedirects(YandexComicExport.archiveRequest(url,"fixture-token")) { req ->
+                calls++
+                response(req,302,link)
+            }
+        }.code)
+        assertEquals(1,calls)
+        for(code in listOf(401,403,429)) {
+            var count=0
+            YandexComicExport.followArchiveRedirects(YandexComicExport.archiveRequest(link,"fixture-token",true)) { req ->
+                count++
+                response(req,code,cdn)
+            }.use { assertEquals(code,it.code) }
+            assertEquals(1,count)
+        }
+    }
+
     @Test fun prefersExplicitExportButNeverGuessesAnArchive() {
         assertNull(YandexComicExport.directArchive(resource(),"abc"))
         val root=resource()
