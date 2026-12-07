@@ -124,7 +124,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 }
             }) { Text(stringResource(R.string.queue_retry)) } },
             dismissButton = { TextButton(onClick = { pendingRetry = null }) {
-                Text(stringResource(R.string.yandex_cancel))
+                Text(stringResource(R.string.search_cancel_action))
             } })
     }
     val deleting = jobs.firstOrNull { it.id == pendingDelete && QueueStates.canRemove(it.state) && it.id !in removing }
@@ -170,7 +170,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                     color=MaterialTheme.colorScheme.error)
             } },
             dismissButton = { TextButton(onClick = { pendingDelete = null; deleteFiles = false }) {
-                Text(stringResource(R.string.yandex_cancel))
+                Text(stringResource(R.string.search_cancel_action))
             } })
     }
     val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }

@@ -1,5 +1,6 @@
 package ru.nyxor.bookfetch
 
+import ru.nyxor.bookfetch.provider.yandex.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -97,7 +98,7 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
     Text(stringResource(R.string.account_diagnostics), style = MaterialTheme.typography.titleMedium)
     Text(stringResource(R.string.books_current_account_note), style = MaterialTheme.typography.bodySmall)
     Text(stringResource(when(legacyStatus) {
-        "loading" -> R.string.catalog_probe_checking
+        "loading" -> R.string.yandex_probe_checking
         "stored" -> R.string.catalog_export_token_stored
         "expired" -> R.string.catalog_export_token_expired
         "error" -> R.string.yandex_vault_error

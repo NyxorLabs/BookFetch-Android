@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import ru.nyxor.bookfetch.provider.ProviderRegistry
 
 /** Source-owned Android presentation; never exposes credentials to the host. */
-internal interface ProviderAccountUi {
+interface ProviderAccountUi {
     val providerId: String
     /** Register before STARTED; return only a login action. */
     fun registerLogin(activity: ComponentActivity): (() -> Unit)?
@@ -15,7 +15,7 @@ internal interface ProviderAccountUi {
     @Composable fun Content(onLogin: () -> Unit)
 }
 
-internal class ProviderAccountRegistry(
+class ProviderAccountRegistry(
     providers: ProviderRegistry, accounts: List<ProviderAccountUi> = emptyList()
 ) {
     private val entries = accounts.associateBy { it.providerId }

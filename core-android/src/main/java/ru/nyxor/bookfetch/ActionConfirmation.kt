@@ -9,10 +9,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import ru.nyxor.bookfetch.core.android.R
 
 /** Explicit confirmation only; back/outside/dismiss cannot invoke the action. */
 @Composable
-internal fun DestructiveConfirmation(title: String,message: String,confirmLabel: String,
+fun DestructiveConfirmation(title: String,message: String,confirmLabel: String,
     enabled: Boolean,onDismiss: ()->Unit,onConfirm: ()->Unit,
     detail: @Composable ()->Unit={}) {
     AlertDialog(
@@ -38,7 +39,7 @@ internal fun DestructiveConfirmation(title: String,message: String,confirmLabel:
 }
 
 @Composable
-internal fun DownloadConfirmationIdentity(title: String,kind: Int,format: String?,authors: List<String> = emptyList()) {
+fun DownloadConfirmationIdentity(title: String,kind: Int,format: String?,authors: List<String> = emptyList()) {
     Text(title,style=MaterialTheme.typography.titleMedium)
     if(authors.isNotEmpty()) Text(authors.joinToString(", "),style=MaterialTheme.typography.bodySmall)
     Text(listOfNotNull(stringResource(kind),format).joinToString(" · "),style=MaterialTheme.typography.bodySmall)

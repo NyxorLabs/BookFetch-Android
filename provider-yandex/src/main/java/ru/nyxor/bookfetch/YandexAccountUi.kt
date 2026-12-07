@@ -1,5 +1,6 @@
 package ru.nyxor.bookfetch
 
+import ru.nyxor.bookfetch.provider.yandex.R
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,7 @@ import com.yandex.authsdk.YandexAuthOptions
 import com.yandex.authsdk.YandexAuthResult
 import com.yandex.authsdk.YandexAuthSdk
 
-internal class YandexAccountUi(
+class YandexAccountUi(
     private val account: YandexIdAccount,
     private val legacyVault: YandexTokenVault,
     private val imageLoader: ImageLoader
