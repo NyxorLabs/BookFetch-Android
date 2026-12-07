@@ -338,7 +338,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         }
     }
 
-    internal suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
+    suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
         cover: File? = null, metadata: File? = null, merged: Boolean = false,
         jobId: String? = null, warning: String? = null, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
         audioPublishLock.withLock {
@@ -350,7 +350,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     (!merged && it.extension == "m4b") ||
                     it.length() !in 1..(if (merged) AudioLimits.MAX_SOURCE_BYTES else AudioLimits.MAX_CHAPTER_BYTES) } ||
                 files.sumOf { it.length() } > AudioLimits.MAX_SOURCE_BYTES) throw EpubFailure("folder")
-            if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioCover.MAX_BYTES))
+            if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioLimits.MAX_COVER_BYTES))
                 throw EpubFailure("folder")
             if (metadata != null && (!metadata.isFile || metadata.name != "metadata.json" || metadata.length() !in 1..AudioMetadata.MAX_BYTES))
                 throw EpubFailure("folder")

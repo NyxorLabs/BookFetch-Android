@@ -7,8 +7,8 @@ import org.json.JSONObject
 /** A private, durable receipt, written at the storage boundary before returning
  * to a cancellable caller. Room's committed save stage is the intent marker.
  * A missing receipt after an interrupted save is not proof of rollback. */
-class PublicationJournal internal constructor(private val root: File) {
-    internal sealed interface State {
+class PublicationJournal(private val root: File) {
+    sealed interface State {
         data object None : State
         data object Uncertain : State
         data class Published(val output: SavedEpub) : State
@@ -20,7 +20,7 @@ class PublicationJournal internal constructor(private val root: File) {
         return AtomicFile(File(root, "$id.json"))
     }
 
-    @Synchronized internal fun record(id: String, output: SavedEpub) {
+    @Synchronized fun record(id: String, output: SavedEpub) {
         try {
             check(root.isDirectory || root.mkdirs() || root.isDirectory)
             require(output.bytes > 0 && output.uri.length in 1..5*1024*1024)
@@ -40,7 +40,7 @@ class PublicationJournal internal constructor(private val root: File) {
         }
     }
 
-    @Synchronized internal fun read(id: String): State {
+    @Synchronized fun read(id: String): State {
         if (!valid(id)) return State.None
         val receipt = file(id)
         val base = receipt.baseFile
@@ -62,7 +62,7 @@ class PublicationJournal internal constructor(private val root: File) {
         } catch (_: Exception) { State.Uncertain }
     }
 
-    @Synchronized internal fun clear(id: String) {
+    @Synchronized fun clear(id: String) {
         if (valid(id)) file(id).delete()
     }
 

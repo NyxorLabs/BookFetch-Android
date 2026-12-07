@@ -59,3 +59,7 @@ AudioChapterCache перенесён в :core; принимает непрозр
 ### C3c1a — каркас Android-ядра
 
 Добавлен Android library :core-android (SDK 26/36, Java 17), зависящий от :core. Модуль подключён к app; пока без Android-служб. AudioProfiles и DownloadParallelism перенесены в чистый core без изменений параметров и сериализации. Проверка внешних зависимостей сохраняется; добавлено только точное имя собственного модуля в список first-party проектов. Следом отдельно перенести SettingsRepository, DownloadStorage и PublicationJournal, затем обработку медиа. CI нового коммита ещё требуется.
+
+### C3c1b — Android-хранилище и настройки
+
+SettingsRepository, DownloadStorage и PublicationJournal перенесены в :core-android. Прежние пакеты, DataStore bookfetch_settings, ключи настроек, URI, форматы журналов и алгоритмы сохранения сохранены. Для межмодульного доступа открыты saveAudioFolder и интерфейс PublicationJournal. Лимит обложки берётся из общего AudioLimits. Использованы ранее аудированные версии AndroidX/DataStore/coroutines. Room и очередь остаются в app. CI и проверка SAF/MediaStore на устройстве ещё требуются. Следующий шаг — перенос общей медиаобработки (C3c2).
