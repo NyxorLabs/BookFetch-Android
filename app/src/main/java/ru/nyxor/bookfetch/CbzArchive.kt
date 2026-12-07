@@ -15,7 +15,7 @@ import javax.xml.transform.stream.StreamResult
 import kotlinx.coroutines.CancellationException
 import org.w3c.dom.Element
 
-/** Preserve original image payloads, names and archive order. Never extract files. */
+/** Preserve original page payloads, names and archive order; omit only verified preview variants. Never extract files. */
 internal object CbzArchive {
     private const val MAX_EXPANDED = 300L*1024*1024
     private const val MAX_IMAGE = 32L*1024*1024
@@ -27,7 +27,46 @@ internal object CbzArchive {
     private fun media(name: String): String? =
         if(name.startsWith("__MACOSX/")) null else types[name.substringAfterLast('.', "").lowercase(Locale.ROOT)]
 
-    fun pageEntries(zip: ZipFile): List<ZipEntry> = zip.entries().asSequence().filter { !it.isDirectory && media(it.name)!=null }.toList()
+    // Observed source convention: page00000000.jpeg and
+    // preview/page00000000_preview.jpeg. Never infer identity from pixel
+    // similarity, file size, alternating positions or a generic preview folder.
+    private val previewName = Regex("preview/(page[0-9]{8})_preview[.](jpeg|jpg)")
+
+    private fun bounds(zip: ZipFile, entry: ZipEntry): Pair<Int,Int>? {
+        val options=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+        zip.getInputStream(entry).use { BitmapFactory.decodeStream(it,null,options) }
+        return if(options.outMimeType=="image/jpeg" && options.outWidth>0 && options.outHeight>0 &&
+            options.outWidth.toLong()*options.outHeight<=MAX_PIXELS) options.outWidth to options.outHeight else null
+    }
+
+    /** Called only after full ZIP validation (including discarded preview CRCs).
+     * A preview is redundant only when the exact original exists, both axes
+     * are smaller, and aspect ratios agree within integer resize rounding. */
+    fun redundantPreviews(zip: ZipFile, check: ()->Unit = {}): Set<String> {
+        val redundant=mutableSetOf<String>()
+        val entries=zip.entries()
+        while(entries.hasMoreElements()) {
+            check()
+            val preview=entries.nextElement()
+            if(preview.isDirectory) continue
+            val match=previewName.matchEntire(preview.name) ?: continue
+            val original=zip.getEntry(match.groupValues[1]+"."+match.groupValues[2]) ?: continue
+            if(original.isDirectory || original.size !in 1..MAX_IMAGE || preview.size !in 1..MAX_IMAGE) continue
+            val (ow,oh)=bounds(zip,original) ?: continue
+            val (pw,ph)=bounds(zip,preview) ?: continue
+            if(pw<ow && ph<oh && kotlin.math.abs(ow.toLong()*ph-oh.toLong()*pw)<=maxOf(ow,oh).toLong())
+                redundant.add(preview.name)
+        }
+        return redundant
+    }
+
+    fun pageEntries(zip: ZipFile, check: ()->Unit = {}): List<ZipEntry> {
+        val excluded=redundantPreviews(zip,check)
+        return zip.entries().asSequence().filter {
+            check()
+            !it.isDirectory && media(it.name)!=null && it.name !in excluded
+        }.toList()
+    }
 
     private fun image(zip: ZipFile, entry: ZipEntry, mime: String) {
         if(entry.size !in 1..MAX_IMAGE) throw EpubFailure("epub_limit")
@@ -93,7 +132,7 @@ internal object CbzArchive {
                     }
                 }
                 if(pages==0) throw EpubFailure("cbz_invalid")
-                return pages
+                return pageEntries(zip,check).size.also { if(it==0) throw EpubFailure("cbz_invalid") }
             }
         } catch(e: EpubFailure) { throw e }
         catch(e: CancellationException) { throw e }
@@ -107,6 +146,7 @@ internal object CbzArchive {
         var success=false
         try {
             ZipFile(file).use { zip ->
+                val excluded=redundantPreviews(zip,check)
                 val existing=zip.entries().asSequence().firstOrNull { it.name.equals("ComicInfo.xml",true) }
                 val root=if(existing!=null) EpubArchive.xml(zip,existing.name) else
                     DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument().let { doc ->
@@ -143,7 +183,7 @@ internal object CbzArchive {
                     while(entries.hasMoreElements()) {
                         check()
                         val e=entries.nextElement()
-                        if(e.name.equals("ComicInfo.xml",true)) continue
+                        if(e.name.equals("ComicInfo.xml",true) || e.name in excluded) continue
                         dst.putNextEntry(ZipEntry(e.name))
                         if(!e.isDirectory) zip.getInputStream(e).use { input ->
                             while(true) {

@@ -40,7 +40,8 @@ class ComicPdfIntegrationTest {
     @Test fun jpegAndPngPreserveOrderAndJpegStream() = runBlocking {
         val jpg=image(Bitmap.CompressFormat.JPEG,Color.RED,32,64)
         val png=image(Bitmap.CompressFormat.PNG,Color.BLUE,64,32)
-        val file=fixture(listOf("002.jpg" to jpg,"001.png" to png))
+        val thumb=image(Bitmap.CompressFormat.JPEG,Color.RED,16,32)
+        val file=fixture(listOf("page00000000.jpeg" to jpg,"preview/page00000000_preview.jpeg" to thumb,"001.png" to png))
         val expected=File(file.parentFile,file.name+".pdf.part")
         try {
             val steps=mutableListOf<Pair<Int,Int>>()
@@ -49,6 +50,7 @@ class ComicPdfIntegrationTest {
             assertEquals(listOf(0 to 2,1 to 2,2 to 2),steps)
             val bytes=out.file.readBytes()
             assertTrue(bytes.toString(Charsets.ISO_8859_1).contains(jpg.toString(Charsets.ISO_8859_1)))
+            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains(thumb.toString(Charsets.ISO_8859_1)))
             ParcelFileDescriptor.open(out.file,ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                 PdfRenderer(fd).use { pdf ->
                     assertEquals(2,pdf.pageCount)

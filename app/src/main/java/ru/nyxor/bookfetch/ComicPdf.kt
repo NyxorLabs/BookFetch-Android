@@ -138,7 +138,7 @@ internal object ComicPdf {
             if(output.exists() && !output.delete()) throw EpubFailure("pdf_invalid")
             val expected=CbzArchive.validate(file,check)
             ZipFile(file).use { zip ->
-                val pages=CbzArchive.pageEntries(zip)
+                val pages=CbzArchive.pageEntries(zip,check)
                 if(pages.size!=expected) throw EpubFailure("pdf_invalid")
                 val title=details.title.ifBlank { fallbackTitle }
                 val authors=details.authors.joinToString(", ")

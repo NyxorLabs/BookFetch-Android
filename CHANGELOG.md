@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0-alpha.8
+- COMICS-002A: fix duplicate comic pages in CBZ and PDF. Real-device samples contained 153 original JPEGs and 153 smaller preview variants; all 306 PDF image streams matched archive payloads. Omit only exact paired `preview/pageNNNNNNNN_preview.jpeg` (or `.jpg`) entries with both dimensions smaller and matching aspect ratio within resize rounding. Keep orphan, ambiguous and unrelated images, including intentionally repeated originals. Preserve archive order and original JPEG bytes; validate all source entries including discarded previews. Update ComicInfo PageCount and PDF progress/page count to selected pages. Synthetic Android tests cover matched previews, ambiguous entries, repeated originals, invalid previews and PDF rendering. No user book or images committed.
+- Version codes 1110–1114; no changes to source transport, server repository or stable release. CI and phone acceptance pending.
+
 ## 1.1.0-alpha.7
 - COMICS-002: choose CBZ or PDF when adding an individual comic or a series. Store the choice per job, including retries. Room migration 11→12 preserves older jobs (CBZ default).
 - Local PDF writer copies supported 8-bit grayscale/RGB JPEG streams byte-for-byte, applies JPEG EXIF orientation, and encodes supported PNG pages as 8-bit lossless RGB on white (8 MP limit). Preserve ZIP page order and resolution; include title, author and subject. Non-supported image formats remain CBZ-only. Existing archive/output size limits apply. Validate PDF page count and open every page with Android PdfRenderer before publication.

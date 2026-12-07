@@ -32,6 +32,8 @@ EXPECTED |= {("ru.nyxor.bookfetch.PublicationRecoveryTest", name) for name in (
 
 EXPECTED |= {("ru.nyxor.bookfetch.CbzIntegrationTest", name) for name in (
     "preservesPagesAndAddsComicInfo",
+    "removesOnlyMatchedSmallerPreviewsAndPreservesOriginalBytes",
+    "invalidMatchedPreviewStillFailsValidation",
     "rejectsUnsafeProtectedAndInvalidPages",
 )}
 
