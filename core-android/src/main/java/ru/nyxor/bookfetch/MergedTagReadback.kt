@@ -6,7 +6,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 
 /** Independent platform-reader diagnostic, not a reason to discard valid audio. */
-internal object MergedTagReadback {
+object MergedTagReadback {
     fun warning(file: File, fields: AudioTags.Fields, check: () -> Unit): String? {
         check()
         val reader = MediaMetadataRetriever()

@@ -63,3 +63,7 @@ AudioChapterCache перенесён в :core; принимает непрозр
 ### C3c1b — Android-хранилище и настройки
 
 SettingsRepository, DownloadStorage и PublicationJournal перенесены в :core-android. Прежние пакеты, DataStore bookfetch_settings, ключи настроек, URI, форматы журналов и алгоритмы сохранения сохранены. Для межмодульного доступа открыты saveAudioFolder и интерфейс PublicationJournal. Лимит обложки берётся из общего AudioLimits. Использованы ранее аудированные версии AndroidX/DataStore/coroutines. Room и очередь остаются в app. CI и проверка SAF/MediaStore на устройстве ещё требуются. Следующий шаг — перенос общей медиаобработки (C3c2).
+
+### C3c2a — общая аудиообработка
+
+AudioTags и AudioTagDiagnostics перенесены в :core; AudioCover, AudioMerge, M4aSampleVerification, MergedTagReadback, Mp3Transcoder и Java-обёртка LameEncoder — в :core-android. Пакеты, алгоритмы, параметры, проверка защищённых материалов и ABI JNI сохранены. Native stage/verify используют новый путь к исходнику LameEncoder.java, имя класса и упаковка .so не меняются. Тесты остаются в app. C3c2b завершит перенос CBZ/PDF, объединения EPUB и общего retry; затем C4 — модуль Яндекса. CI и физическая приёмка медиаобработки требуются. STORAGE-002/SERIAL-002 остаются отдельными задачами.

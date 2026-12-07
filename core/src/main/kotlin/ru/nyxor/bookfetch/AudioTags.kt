@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /** Metadata-only writer. Original encoded samples and cached files are never modified.
  * Unsupported container variants are left intact by the caller. */
-internal object AudioTags {
+object AudioTags {
     private const val MAX_TAG = 4 * 1024 * 1024
     const val MAX_ARTWORK = 1024 * 1024
     private val latin = Charsets.ISO_8859_1
@@ -35,7 +35,7 @@ internal object AudioTags {
     }.toByteArray()
     private fun clean(s: String, max: Int = 2000) = s.map { if (it.isISOControl()) ' ' else it }.joinToString("")
         .trim().take(max).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
-    internal data class Fields(val title: String, val album: String, val artist: String, val narrator: String,
+    data class Fields(val title: String, val album: String, val artist: String, val narrator: String,
         val series: String, val seriesIndex: String, val date: String, val description: String,
         val source: String, val track: Int, val count: Int, val artwork: ByteArray? = null,
         val audiobookContainer: Boolean = false) {

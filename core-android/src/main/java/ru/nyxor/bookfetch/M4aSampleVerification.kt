@@ -12,7 +12,7 @@ import kotlinx.coroutines.CancellationException
 
 /** Fast, conservative verification of native muxer output. Does not trust mdat
  * as a flat audio stream: stsc/stco/stsz determine each actual access unit. */
-internal object M4aSampleVerification {
+object M4aSampleVerification {
     private const val MAX_TABLE = 16 * 1024 * 1024
     private const val MAX_SAMPLE = 1024 * 1024
     private const val MAX_COUNT = 4_000_000L

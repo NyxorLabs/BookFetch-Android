@@ -11,17 +11,17 @@ import java.nio.ByteOrder
 import kotlinx.coroutines.CancellationException
 import ru.nyxor.bookfetch.mp3.LameEncoder
 
-internal data class Mp3Progress(val chapterIndex: Int, val permille: Int?, val decodedMs: Long) {
+data class Mp3Progress(val chapterIndex: Int, val permille: Int?, val decodedMs: Long) {
     val unitsDone: Long get() = chapterIndex * 1000L + (permille ?: 0)
 }
 
 /** A missing duration is unknown, not zero percent. Only EOS and successful finalization may report 1000. */
-internal fun mp3ChapterPermille(decodedUs: Long, durationUs: Long): Int? =
+fun mp3ChapterPermille(decodedUs: Long, durationUs: Long): Int? =
     if (durationUs <= 0) null else (decodedUs.coerceAtLeast(0).toDouble() / durationUs * 1000).toInt().coerceIn(0,999)
 
 /** Estimate the audio timeline from actual consecutive packet timestamps.
  * Ignore unreliable timelines rather than displaying a misleading percent. */
-internal class Mp3PacketTimeline {
+class Mp3PacketTimeline {
     private var first = -1L
     private var last = -1L
     private var delta = 0L
@@ -42,7 +42,7 @@ internal class Mp3PacketTimeline {
 
 /** Decode only already authorized, unencrypted local audio. Encode a continuous
  * PCM stream without writing an intermediate WAV or modifying cached chapters. */
-internal object Mp3Transcoder {
+object Mp3Transcoder {
     private const val STALL_NS = 30_000_000_000L
     private data class Pcm(val rate: Int, val channels: Int)
     private fun pcm(format: MediaFormat): Pcm {

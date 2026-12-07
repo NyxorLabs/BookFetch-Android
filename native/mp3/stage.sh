@@ -41,7 +41,7 @@ cp "$WORK/lame-3.100.tar.gz" "$SOURCE/"
 cp "$NOTICE/"* "$SOURCE/"
 cp "$ROOT/native/mp3/verify.sh" "$ROOT/native/mp3/stage.sh" \
     "$ROOT/native/mp3/lame_jni.c" "$ROOT/native/mp3/DISTRIBUTION.md" "$SOURCE/"
-cp "$ROOT/app/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$SOURCE/"
+cp "$ROOT/core-android/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$SOURCE/"
 # Include the exact checked-in application/build sources, without worktree
 # files, credentials, build outputs or signing material.
 git -C "$ROOT" archive --format=tar.gz --prefix=BookFetch-Android/ HEAD > "$SOURCE/BookFetch-Android-source.tar.gz"

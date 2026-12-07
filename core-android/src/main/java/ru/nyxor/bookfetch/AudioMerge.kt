@@ -10,7 +10,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
 /** AAC-LC access units, no decoding or encoding. All source files are read-only. */
-internal object AudioMerge {
+object AudioMerge {
     private const val BUFFER = 1024 * 1024
     private const val MAX_SAMPLES = 10_000_000L
     private data class Config(val rate: Int, val channels: Int, val csd: ByteArray) {
@@ -38,11 +38,11 @@ internal object AudioMerge {
             channels in 1..2 && ((b shr 3) and 15) == channels && b and 7 == 0)
         return Config(rate,channels,data)
     }
-    internal fun timeUs(samples: Long, rate: Int): Long {
+    fun timeUs(samples: Long, rate: Int): Long {
         require(samples in 0..MAX_SAMPLES && rate in 7350..96000)
         return samples * 1024L * 1_000_000L / rate
     }
-    internal fun nearTime(actual: Long, expected: Long): Boolean =
+    fun nearTime(actual: Long, expected: Long): Boolean =
         actual >= 0 && expected >= 0 && kotlin.math.abs(actual-expected) <= 2L
 
     private fun digestSample(digest: MessageDigest, buffer: ByteBuffer, n: Int, sizeBytes: ByteArray) {
@@ -53,7 +53,7 @@ internal object AudioMerge {
         copy.position(0); copy.limit(n)
         digest.update(copy)
     }
-    internal data class Proof(val rate: Int, val channels: Int, val csd: ByteArray,
+    data class Proof(val rate: Int, val channels: Int, val csd: ByteArray,
         val samples: Long, val digest: ByteArray, val fast: Boolean)
 
     /** The tagged copy uses the same sample tables and encoded data. On unknown
