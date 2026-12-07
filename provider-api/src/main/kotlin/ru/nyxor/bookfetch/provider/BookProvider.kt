@@ -41,6 +41,8 @@ interface BookProvider {
     val publicSearch: Boolean get() = false
     val supportsSeries: Boolean get() = false
     val supportsSerial: Boolean get() = false
+    /** Categories returned by search, including non-downloadable collections. */
+    val searchKinds: Set<String> get() = emptySet()
     val downloadKinds: Set<String> get() = emptySet()
     fun displayBookId(book: BookReference): String = book.id
     /** Validate a public catalog link before handing it to an external browser. */

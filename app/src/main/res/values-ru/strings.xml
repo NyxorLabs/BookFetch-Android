@@ -370,4 +370,17 @@
     <string name="catalog_no_sources">В эту сборку не включены источники.</string>
     <string name="catalog_account_controls_unavailable">Для этого источника нет отдельного управления аккаунтом.</string>
     <string name="queue_source_missing">Источник не включён в эту сборку или не поддерживает загрузку. Сохранённый прогресс не удаляется. Для продолжения установите совместимую сборку с этим источником. Запись можно удалить.</string>
+    <string name="search_category">Тип произведения</string>
+    <string name="search_category_all">Все</string>
+    <string name="search_category_text_all">Все текстовые произведения</string>
+    <string name="search_category_text">Электронные книги (EPUB)</string>
+    <string name="search_category_serial">Текстовые сериалы</string>
+    <string name="search_category_audio">Аудиокниги</string>
+    <string name="search_category_comic">Комиксы</string>
+    <string name="search_category_series">Серии</string>
+    <string name="search_category_count">%1$s (%2$d)</string>
+    <string name="search_category_loaded">Показано: %1$d из %2$d загруженных результатов</string>
+    <string name="search_category_no_matches">В загруженных результатах нет произведений этого типа.</string>
+    <string name="search_category_next_hint">Загрузите следующую страницу, чтобы увидеть больше результатов.</string>
+    <string name="kind_unknown">Другой тип</string>
 </resources>

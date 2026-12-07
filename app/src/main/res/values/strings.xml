@@ -370,4 +370,17 @@
     <string name="catalog_no_sources">No sources included in this build.</string>
     <string name="catalog_account_controls_unavailable">Account controls are not provided for this source.</string>
     <string name="queue_source_missing">This source is not included in this build or has no download handler. Retained progress is kept; install a compatible build with the source to continue. You can still remove the record.</string>
+    <string name="search_category">Work type</string>
+    <string name="search_category_all">All</string>
+    <string name="search_category_text_all">All text works</string>
+    <string name="search_category_text">E-books (EPUB)</string>
+    <string name="search_category_serial">Text serials</string>
+    <string name="search_category_audio">Audiobooks</string>
+    <string name="search_category_comic">Comics</string>
+    <string name="search_category_series">Series</string>
+    <string name="search_category_count">%1$s (%2$d)</string>
+    <string name="search_category_loaded">Shown: %1$d of %2$d loaded results</string>
+    <string name="search_category_no_matches">No works of this type in the loaded results.</string>
+    <string name="search_category_next_hint">Load the next page to see more results.</string>
+    <string name="kind_unknown">Other type</string>
 </resources>

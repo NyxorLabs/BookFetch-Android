@@ -16,6 +16,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +46,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val scope=rememberCoroutineScope()
     val focus=LocalFocusManager.current
     val results=searchState.results
-    val books=results.books
+    val categories=remember(provider.searchKinds) { SearchCategory.options(provider.searchKinds) }
+    val category=searchState.effectiveCategory(provider.searchKinds)
+    LaunchedEffect(searchState,provider.searchKinds) {
+        if(searchState.category!=category) searchState.category=category
+    }
+    val books=remember(results.books,category) { results.visible(category) }
     val cursor=results.cursor
     val busy=results.status==SearchStatus.LOADING
     val changed=results.activeQuery.isNotBlank() && results.activeQuery!=query.trim()
@@ -354,7 +361,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.search_cancel_action)) } })
     }
-    val editionCounts=remember(books) { books.groupingBy { listOf(it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
+    val editionCounts=remember(results.books) { results.books.groupingBy { listOf(it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         item(key="search-header",contentType="header") {
@@ -393,6 +400,31 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             }
                         }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
                     })
+                if(categories.size>1) {
+                    CompactSettingMenu(
+                        title=stringResource(R.string.search_category),
+                        value=searchCategoryLabel(category,results),
+                        enabled=true,
+                        modifier=Modifier.testTag("search-category")
+                    ) { close ->
+                        categories.forEach { option ->
+                            DropdownMenuItem(
+                                text={Text(searchCategoryLabel(option,results))},
+                                trailingIcon={if(option==category) Icon(Icons.Default.Check,contentDescription=null)},
+                                modifier=Modifier.testTag("search-category-"+option.name),
+                                onClick={
+                                    close()
+                                    if(searchState.category!=option) {
+                                        searchState.category=option
+                                        scroll.requestScrollToItem(0)
+                                    }
+                                })
+                        }
+                    }
+                    if(results.activeQuery.isNotBlank() && (results.books.isNotEmpty() || results.status==SearchStatus.SUCCESS))
+                        Text(stringResource(R.string.search_category_loaded,books.size,results.books.size),
+                            style=MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { search(false) }, enabled = !busy && query.isNotBlank()) {
                         Text(stringResource(R.string.search))
@@ -413,9 +445,16 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         else -> R.string.search_failed
                     }), color = MaterialTheme.colorScheme.error)
                 }
-                if (results.isEmptySuccess) {
+                if (!busy && results.noCategoryMatches(category)) {
+                    Text(stringResource(R.string.search_category_no_matches))
+                    if(cursor!=null) Text(stringResource(R.string.search_category_next_hint),
+                        style=MaterialTheme.typography.bodySmall)
+                } else if (results.isEmptySuccess && cursor==null) {
                     Text(stringResource(R.string.search_no_results))
                     Text(stringResource(R.string.search_empty_hint),style=MaterialTheme.typography.bodySmall)
+                } else if (results.isEmptySuccess) {
+                    Text(stringResource(R.string.search_category_no_matches))
+                    Text(stringResource(R.string.search_category_next_hint),style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -433,7 +472,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             "AudioBook" -> R.string.kind_audio
                             "ComicBook" -> R.string.kind_comic
                             "TextSerial" -> R.string.kind_serial
-                            else -> R.string.kind_series
+                            "Series" -> R.string.kind_series
+                            else -> R.string.kind_unknown
                         }))
                         BookEditionDetails(book)
                         if((editionCounts[listOf(book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
@@ -495,7 +535,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             }
         }
         if(cursor!=null) item(key="search-more",contentType="footer") {
-            OutlinedButton(enabled=!busy && !changed,onClick={search(true)}) {
+            OutlinedButton(enabled=!busy && !changed,onClick={search(true)},
+                modifier=Modifier.testTag("search-next-page")) {
                 Text(stringResource(R.string.search_more))
             }
         }
@@ -507,4 +548,19 @@ private fun BookEditionDetails(book: BookReference) {
     book.publisher?.let { Text(stringResource(R.string.edition_publisher,it),style=MaterialTheme.typography.bodySmall) }
     if(book.translators.isNotEmpty()) Text(stringResource(R.string.edition_translator,book.translators.joinToString(", ")),style=MaterialTheme.typography.bodySmall)
     if(book.narrators.isNotEmpty()) Text(stringResource(R.string.edition_narrator,book.narrators.joinToString(", ")),style=MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun searchCategoryLabel(category: SearchCategory, results: SearchResults): String {
+    val label=stringResource(when(category) {
+        SearchCategory.ALL -> R.string.search_category_all
+        SearchCategory.TEXT_ALL -> R.string.search_category_text_all
+        SearchCategory.TEXT -> R.string.search_category_text
+        SearchCategory.SERIAL -> R.string.search_category_serial
+        SearchCategory.AUDIO -> R.string.search_category_audio
+        SearchCategory.COMIC -> R.string.search_category_comic
+        SearchCategory.SERIES -> R.string.search_category_series
+    })
+    return if(results.books.isNotEmpty() || results.status==SearchStatus.SUCCESS)
+        stringResource(R.string.search_category_count,label,results.count(category)) else label
 }

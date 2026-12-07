@@ -17,6 +17,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     override val publicSearch = true
     override val supportsSeries = true
     override val supportsSerial = true
+    override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC, BookKind.SERIES)
     override val downloadKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC)
     override fun displayBookId(book: BookReference) = book.id.substringAfter(':')
     override fun publicSourceUrl(book: BookReference): String? {

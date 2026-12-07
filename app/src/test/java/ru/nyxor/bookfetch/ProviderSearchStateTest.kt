@@ -3,6 +3,7 @@ package ru.nyxor.bookfetch
 import org.junit.Assert.*
 import org.junit.Test
 import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.provider.SearchPage
 import ru.nyxor.bookfetch.provider.BookProvider
 import ru.nyxor.bookfetch.provider.ProviderRegistry
@@ -13,15 +14,52 @@ import ru.nyxor.bookfetch.provider.validateBooks
 class ProviderSearchStateTest {
     private fun book(id: String)=BookReference("yandex","TextBook:"+id,id,kind="TextBook")
 
+    @Test fun categoryCountsAndPaginationUseOnlyUniqueLoadedResults() {
+        val known=listOf(BookKind.TEXT,BookKind.SERIAL,BookKind.AUDIO,BookKind.COMIC,BookKind.SERIES)
+        val rows=(known+BookKind.UNKNOWN).map { BookReference("a",it,it,kind=it) }
+        val state=ProviderSearchState()
+        state.category=SearchCategory.AUDIO
+        val first=requireNotNull(state.results.begin("first",false))
+            .complete(SearchPage(listOf(rows[0],rows[1],rows[0]),"next"))
+        assertTrue(first.noCategoryMatches(state.category))
+        assertEquals(0,first.count(state.category))
+        assertEquals("next",first.cursor)
+        state.results=requireNotNull(first.begin("first",true)).complete(SearchPage(rows,"last"))
+        val results=state.results
+        assertEquals(6,results.count(SearchCategory.ALL))
+        assertEquals(2,results.count(SearchCategory.TEXT_ALL))
+        for ((category,kind) in listOf(SearchCategory.TEXT to BookKind.TEXT,
+            SearchCategory.SERIAL to BookKind.SERIAL,SearchCategory.AUDIO to BookKind.AUDIO,
+            SearchCategory.COMIC to BookKind.COMIC,SearchCategory.SERIES to BookKind.SERIES)) {
+            assertEquals(1,results.count(category))
+            assertEquals(kind,results.visible(category).single().kind)
+        }
+        assertTrue(results.visible(SearchCategory.ALL).any { it.kind==BookKind.UNKNOWN })
+        assertEquals("last",results.cursor)
+        assertEquals(SearchCategory.entries.toList(),SearchCategory.options(known.toSet()))
+        assertEquals(listOf(SearchCategory.ALL,SearchCategory.TEXT),SearchCategory.options(setOf(BookKind.TEXT)))
+        assertEquals(listOf(SearchCategory.ALL),SearchCategory.options(emptySet()))
+        assertEquals(SearchCategory.ALL,state.effectiveCategory(setOf(BookKind.TEXT)))
+        assertEquals(SearchCategory.AUDIO,state.effectiveCategory(known.toSet()))
+        state.results=requireNotNull(results.begin("new query",false))
+        assertTrue(state.results.books.isEmpty())
+        assertNull(state.results.cursor)
+        assertEquals(SearchCategory.AUDIO,state.category)
+    }
+
     @Test fun separateProvidersRetainIndependentResultsAndCursors() {
         val sessions=ProviderSearchSessions()
         val a=sessions.forProvider("a")
         val b=sessions.forProvider("b")
+        a.category=SearchCategory.SERIES
+        b.category=SearchCategory.AUDIO
         a.results=requireNotNull(a.results.begin("first",false))
             .complete(SearchPage(listOf(BookReference("a","42","A")),"a-next"))
         b.results=requireNotNull(b.results.begin("second",false)).fail("network")
         assertSame(a,sessions.forProvider("a"))
         assertNotSame(a,b)
+        assertEquals(SearchCategory.SERIES,sessions.forProvider("a").category)
+        assertEquals(SearchCategory.AUDIO,sessions.forProvider("b").category)
         assertEquals("a-next",a.results.cursor)
         assertEquals("first",a.results.activeQuery)
         assertEquals("second",b.results.activeQuery)
