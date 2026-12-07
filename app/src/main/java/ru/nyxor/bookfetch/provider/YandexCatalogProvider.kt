@@ -10,8 +10,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-class CatalogFailure(val code: String) : IOException(code)
-
 class YandexCatalogProvider(private val client: OkHttpClient,
     private val bookToken: suspend () -> String? = { null }) : BookProvider {
     override val id = "yandex"
