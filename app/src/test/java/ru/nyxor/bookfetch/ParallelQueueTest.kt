@@ -95,7 +95,7 @@ class ParallelQueueTest {
                 val dao = FakeDao()
                 val cache = AudioChapterCache(root)
                 val id = java.util.UUID.randomUUID().toString()
-                val owner = cache.prepare(id,"fixture","fixture-token",2)
+                val owner = cache.prepare(id,"b".repeat(64),2)
                 val inputKey = "a".repeat(64)
                 val input = cache.temporary(id).apply { writeBytes(byteArrayOf(1,2,3)) }
                 val source = cache.commit(id,"01.m4a",inputKey,input) {}

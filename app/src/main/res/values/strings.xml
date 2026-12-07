@@ -56,7 +56,6 @@
     <string name="kind_serial">Serial</string>
     <string name="series_open">View series</string>
     <string name="series_count">Items: %1$d</string>
-    <string name="series_auth">Sign in to Yandex Books to view the series.</string>
     <string name="series_limited">Only part of this series is displayed (catalog limit).</string>
     <string name="series_select_all">Select all available</string>
     <string name="series_clear">Clear</string>
@@ -86,7 +85,6 @@
     <string name="serial_close">Close</string>
     <string name="serial_refresh">Refresh</string>
     <string name="kind_series">Series</string>
-    <string name="open_source">Open in Yandex Books</string>
     <string name="epub_download">Download EPUB</string>
     <string name="epub_confirm">I confirm that I have permission to export this book as a file. Access to reading alone is not permission to export. Only unencrypted files are supported.</string>
     <string name="epub_metadata">Checking export availability</string>
@@ -96,7 +94,6 @@
     <string name="epub_saved">EPUB saved to the selected folder.</string>
     <string name="epub_canceled">Download canceled.</string>
     <string name="epub_folder">Cannot write to the download folder. Check access in Settings.</string>
-    <string name="epub_auth">No valid Yandex ID token. Sign in again in Catalogs → Yandex Books.</string>
     <string name="epub_denied">Export permission denied.</string>
     <string name="epub_unavailable">No explicitly authorized EPUB export is available.</string>
     <string name="epub_protected">Protected EPUB is not supported.</string>
@@ -168,8 +165,6 @@
     <string name="storage_probe_failed">Write test failed. Check folder permissions or free space.</string>
     <string name="storage_permission_missing">Storage permission is required on Android 8–9 for public Downloads.</string>
     <string name="storage_permission_grant">Grant storage permission</string>
-    <string name="books_http_401">Yandex Books rejected the token (HTTP 401). The registered client may not have Books API access.</string>
-    <string name="books_http_403">Yandex Books denied access (HTTP 403). Download stopped.</string>
     <string name="books_consent_required">Confirm permission to export before retrying this job.</string>
     <string name="queue_failed_stage">Failed stage: %1$s</string>
     <string name="epub_limit">EPUB archive exceeds size or entry limits.</string>
@@ -355,7 +350,6 @@
     <string name="cbz_archive_connect_stage">Connecting to the comic archive server</string>
     <string name="cbz_archive_forbidden">The archive server refused access (HTTP 403). Download stopped.</string>
     <string name="cbz_confirm">Download the comic as a separate CBZ file. Confirm that you have permission to export it.</string>
-    <string name="cbz_cdn_notice">For comic archives the account token may be sent over HTTPS directly to comicbook.bookmate.ru. It is not sent to other media hosts.</string>
     <string name="comic_format">Comic format</string>
     <string name="comic_confirm">Save the comic as a separate file. Confirm that you have permission to export it.</string>
     <string name="comic_download">Download comic</string>

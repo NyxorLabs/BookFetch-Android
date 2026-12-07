@@ -1,0 +1,8 @@
+<resources>
+    <string name="series_auth">Для просмотра серии войдите в Яндекс Книги.</string>
+    <string name="open_source">Открыть в Яндекс Книгах</string>
+    <string name="epub_auth">Нет действующего токена Яндекс ID. Войдите снова в «Каталоги → Яндекс Книги».</string>
+    <string name="books_http_401">Яндекс Книги отклонили токен (HTTP 401). Возможно, зарегистрированный клиент не имеет доступа к API Книг.</string>
+    <string name="books_http_403">Яндекс Книги отказали в доступе (HTTP 403). Загрузка остановлена.</string>
+    <string name="cbz_cdn_notice">Для архивов комиксов токен аккаунта может передаваться напрямую по HTTPS на comicbook.bookmate.ru. Другим серверам хранения он не передаётся.</string>
+</resources>

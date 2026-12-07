@@ -6,4 +6,9 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "BookFetch-Android"
-include(":app", ":provider-api", ":core", ":core-android", ":provider-yandex")
+val providerSet = providers.gradleProperty("bookfetchProviders").orElse("yandex").get()
+require(providerSet in setOf("yandex", "empty")) {
+    "Unsupported bookfetchProviders='$providerSet'; supported configurations: yandex, empty"
+}
+include(":app", ":provider-api", ":core", ":core-android")
+if (providerSet == "yandex") include(":provider-yandex")

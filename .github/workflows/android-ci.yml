@@ -221,6 +221,47 @@ jobs:
       # This is a verified candidate artifact. Owner-authorized publication
       # is performed separately after successful CI and bundle verification.
 
+  provider-empty:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Reject unsupported source selections
+        run: |
+          set -euo pipefail
+          if gradle --no-daemon -PbookfetchProviders=litres help > "$RUNNER_TEMP/invalid-providers.txt" 2>&1; then
+            echo "Unimplemented provider was accepted"
+            exit 1
+          fi
+          grep -F 'Unsupported bookfetchProviders=' "$RUNNER_TEMP/invalid-providers.txt"
+      - name: Build and test the empty provider APK
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -PbookfetchProviders=empty :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          gradle --no-daemon -PbookfetchProviders=empty :app:dependencies --configuration debugRuntimeClasspath > "$RUNNER_TEMP/empty-dependencies.txt"
+          gradle --no-daemon -PbookfetchProviders=yandex :app:dependencies --configuration debugRuntimeClasspath > "$RUNNER_TEMP/yandex-dependencies.txt"
+          python3 scripts/verify_empty_providers.py app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/empty-dependencies.txt" "$RUNNER_TEMP/yandex-dependencies.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-empty-verification
+          path: |
+            ${{ runner.temp }}/empty-dependencies.txt
+            ${{ runner.temp }}/yandex-dependencies.txt
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
   publish-stable-1-1-0:
     needs: build
     if: >-

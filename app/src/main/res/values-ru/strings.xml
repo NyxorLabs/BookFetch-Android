@@ -56,7 +56,6 @@
     <string name="kind_serial">Сериал</string>
     <string name="series_open">Открыть серию</string>
     <string name="series_count">Позиций: %1$d</string>
-    <string name="series_auth">Для просмотра серии войдите в Яндекс Книги.</string>
     <string name="series_limited">Показана только часть серии (ограничение каталога).</string>
     <string name="series_select_all">Выбрать доступные</string>
     <string name="series_clear">Снять выбор</string>
@@ -86,7 +85,6 @@
     <string name="serial_close">Закрыть</string>
     <string name="serial_refresh">Обновить</string>
     <string name="kind_series">Серия</string>
-    <string name="open_source">Открыть в Яндекс Книгах</string>
     <string name="epub_download">Скачать EPUB</string>
     <string name="epub_confirm">Подтверждаю, что имею право экспортировать эту книгу в файл. Доступ к чтению сам по себе не является разрешением на экспорт. Поддерживаются только незашифрованные файлы.</string>
     <string name="epub_metadata">Проверка возможности экспорта</string>
@@ -96,7 +94,6 @@
     <string name="epub_saved">EPUB сохранён в выбранную папку.</string>
     <string name="epub_canceled">Загрузка отменена.</string>
     <string name="epub_folder">Не удалось записать файл. Проверьте доступ к папке загрузок в настройках.</string>
-    <string name="epub_auth">Нет действующего токена Яндекс ID. Войдите снова в «Каталоги → Яндекс Книги».</string>
     <string name="epub_denied">Экспорт не разрешён.</string>
     <string name="epub_unavailable">Нет явно разрешённого экспорта EPUB.</string>
     <string name="epub_protected">Защищённые EPUB не поддерживаются.</string>
@@ -168,8 +165,6 @@
     <string name="storage_probe_failed">Ошибка записи. Проверьте доступ к папке или свободное место.</string>
     <string name="storage_permission_missing">На Android 8–9 для общей папки загрузок требуется разрешение на запись.</string>
     <string name="storage_permission_grant">Разрешить доступ к хранилищу</string>
-    <string name="books_http_401">Яндекс Книги отклонили токен (HTTP 401). Возможно, зарегистрированный клиент не имеет доступа к API Книг.</string>
-    <string name="books_http_403">Яндекс Книги отказали в доступе (HTTP 403). Загрузка остановлена.</string>
     <string name="books_consent_required">Перед повтором подтвердите право на экспорт книги.</string>
     <string name="queue_failed_stage">Этап ошибки: %1$s</string>
     <string name="epub_limit">Превышен допустимый размер архива или количество файлов.</string>
@@ -355,7 +350,6 @@
     <string name="cbz_archive_connect_stage">Подключение к серверу архива комикса</string>
     <string name="cbz_archive_forbidden">Сервер архива отказал в доступе (HTTP 403). Загрузка остановлена.</string>
     <string name="cbz_confirm">Сохранить комикс отдельным файлом CBZ. Подтвердите, что имеете право на его экспорт.</string>
-    <string name="cbz_cdn_notice">Для архивов комиксов токен аккаунта может передаваться напрямую по HTTPS на comicbook.bookmate.ru. Другим серверам хранения он не передаётся.</string>
     <string name="comic_format">Формат комикса</string>
     <string name="comic_confirm">Сохранить комикс отдельным файлом. Подтвердите, что имеете право на его экспорт.</string>
     <string name="comic_download">Скачать комикс</string>

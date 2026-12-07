@@ -1,5 +1,5 @@
 package ru.nyxor.bookfetch
 
-/** Only this composition root names specific providers; build selection replaces it in D2. */
+/** Included only when the Yandex module is present in the Gradle project graph. */
 internal fun compiledProviders(services: ProviderServices): ProviderModuleRegistry =
     ProviderModuleRegistry(listOf(YandexModule.create(services)))

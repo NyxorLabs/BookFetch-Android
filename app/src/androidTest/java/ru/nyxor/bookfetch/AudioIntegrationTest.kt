@@ -118,7 +118,7 @@ class AudioIntegrationTest {
             val cacheRoot=File(dir,"checkpoints")
             val jobId=UUID.randomUUID().toString()
             val cache=AudioChapterCache(cacheRoot)
-            val owner=cache.prepare(jobId,"fixture","test-token",1)
+            val owner=cache.prepare(jobId,"b".repeat(64),1)
             val key="a".repeat(64)
             val input=cache.temporary(jobId).also { first.copyTo(it,overwrite=true) }
             val cachedSource=cache.commit(jobId,"01.m4a",key,input) {}
