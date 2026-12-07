@@ -4,7 +4,7 @@
 
 # BookFetch for Android
 
-**Books and audiobooks — directly on your Android device.**
+**Books, audiobooks and comics — directly on your Android device.**
 
 [![Android CI](https://github.com/NyxorLabs/BookFetch-Android/actions/workflows/android-ci.yml/badge.svg)](https://github.com/NyxorLabs/BookFetch-Android/actions/workflows/android-ci.yml)
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-7054dc)](LICENSE)
@@ -18,11 +18,9 @@ BookFetch is a standalone native Android application for downloading books and a
 
 ## Features
 
-> The comic features below are available in the 1.1.0 release candidate. The published stable version 1.0.0 does not include them yet.
-
 - Search the Yandex Books catalog, view covers and book details, and sign in with Yandex ID.
 - Export supported, authorized e-books in EPUB format, including combining selected text serial episodes into one EPUB.
-- Export supported, authorized comics as CBZ or PDF (1.1.0 candidate), excluding matched redundant previews while retaining original JPEG streams and page order. PNG PDF export has format and size limits.
+- Export supported, authorized comics as CBZ or PDF (1.1.0), excluding matched redundant previews while retaining original JPEG streams and page order. PNG PDF export has format and size limits.
 - Save audiobooks as chapter files or a supported merged audio file (M4A, M4B or MP3); use processing profiles for conversion.
 - Manage a persistent background download queue with progress, pause/resume, cancellation and up to four concurrent transfers.
 - Save to Downloads or a user-selected folder. Open completed books in your preferred reader or player.

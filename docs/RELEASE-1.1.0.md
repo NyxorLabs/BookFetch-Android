@@ -1,0 +1,7 @@
+# 1.1.0 release decision
+
+Owner authorized stable 1.1.0 publication on 2026-12-07: “Скачивание работает, выпускаем релиз”. RC.1 commit c360595ff7930b0e55d81b8035f74804fc71b78f passed CI run 47750374734. Prior phone and file checks are documented in COMICS-001.md and ROADMAP.md. This decision does not establish that all ten RC acceptance checks were performed. Physical regression of all formats and storage providers, F-Droid ABI selection and other architectures remain incompletely verified. Documented token audience and export terms remain unconfirmed; authorized content only.
+
+Stable 1.1.0 uses the unchanged RC.1 functional implementation, version codes 1140–1144, existing package ID and distribution certificate. No server, LitRes or OPDS changes. The owner previously approved the first-party license and LGPL interoperability terms for 1.0.0; license texts and dependency set remain unchanged. Exact corresponding source, LAME archive, license notices, instructions and complete checksums must accompany each release.
+
+Publication is a one-time CI job, gated on the explicit release commit message, successful build, exact artifact identity, checksums, and a verified draft release. No claim of completed publication is made in this record before the release job runs. A failed gate leaves the prior stable release intact (a draft may require inspection). Never replace an existing release or tag automatically.

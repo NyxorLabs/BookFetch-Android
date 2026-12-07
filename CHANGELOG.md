@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+- Stable release candidate authorized for publication on 2026-12-07 following successful RC.1 CI and the owner's confirmation that downloading works. Functional implementation unchanged from RC.1.
+- Authorized comics: CBZ/PDF, original page selection, redundant preview removal, original JPEG streams and metadata, progress and standard saved-file actions.
+- Safe duplicate names for CBZ/PDF/EPUB. Five signed standalone variants with distinct version codes 1140–1144. Existing application ID and signing certificate retained.
+- Exact stable CI and release asset verification are required before publication. Complete physical regression and F-Droid selection have not been independently confirmed. Server edition, LitRes and OPDS are out of scope.
+
 ## 1.1.0-rc.1
 - Release candidate for comic support: authorized CBZ and PDF export, shared original-page selection without redundant previews, format-specific progress and metadata, and safe duplicate filenames. Includes the alpha.9 implementation without new functional changes.
 - Alpha.9 CI [47746803163](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/47746803163) passed; owner reported normal saving on the phone after STORAGE-001. This is a targeted confirmation, not a complete storage-provider or format matrix.

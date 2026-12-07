@@ -4,11 +4,11 @@ Android Gradle Plugin ABI splits are opt-in through `-PbookfetchAbiApks=true`.
 The ordinary debug, instrumentation and local universal build path is unchanged.
 The signed main-branch CI assembles and verifies exactly five standalone APKs:
 
-- BookFetch-1.0.0-universal.apk
-- BookFetch-1.0.0-arm64-v8a.apk
-- BookFetch-1.0.0-armeabi-v7a.apk
-- BookFetch-1.0.0-x86_64.apk
-- BookFetch-1.0.0-x86.apk
+- BookFetch-1.1.0-universal.apk
+- BookFetch-1.1.0-arm64-v8a.apk
+- BookFetch-1.1.0-armeabi-v7a.apk
+- BookFetch-1.1.0-x86_64.apk
+- BookFetch-1.1.0-x86.apk
 
 Choose the matching ABI, or universal when unsure. Install only one APK.
 The released 1.0.0 APKs all have versionCode 103. They are unchanged.
@@ -23,7 +23,7 @@ application ID and distribution certificate but use different version codes:
 | x86 | 1043 | 3 |
 | x86_64 | 1044 | 4 |
 
-For each new candidate or release, increase the base by at least 10 (1.1.0-rc.1: 1130–1134; next: 1140).
+For each new candidate or release, increase the base by at least 10 (1.1.0: 1140–1144; next: 1150).
 All codes must exceed all previously distributed codes, including prereleases.
 Use the same base as the universal/debug versionCode. The verifier checks the
 exact mapping independently against both Gradle output metadata and APK
