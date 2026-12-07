@@ -4,6 +4,7 @@ import java.net.URI
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 
 /** Ordinary source-provided archives, including public HTTPS media origins.
@@ -73,6 +74,39 @@ internal object YandexComicExport {
         }
         parse(raw)
         return raw
+    }
+
+    /**
+     * Only used for a source-explicit export (allowed=true and a matching URL).
+     * Follow normal HTTPS redirects, not authentication challenges or denials.
+     * Never forward credentials across origins or a range to a new representation.
+     * The caller uses the DNS-filtered, TLS-verifying archive client.
+     */
+    fun followArchiveRedirects(initial: Request, proceed: (Request) -> Response): Response {
+        var request=initial
+        val visited=mutableSetOf(initial.url)
+        var hops=0
+        while(true) {
+            val response=proceed(request)
+            if(response.code !in setOf(301,302,303,307,308)) return response
+            try {
+                if(hops>=3) throw EpubFailure("cbz_redirect")
+                val location=response.header("Location") ?: throw EpubFailure("cbz_redirect")
+                if(location.length !in 1..8192 || location.any { it.code<=32 || it.code>=127 || it=='\\' })
+                    throw EpubFailure("cbz_redirect")
+                val next=try { parse(URI(request.url.toString()).resolve(URI(location)).toString()) }
+                    catch(_: Exception) { throw EpubFailure("cbz_redirect") }
+                if(!visited.add(next)) throw EpubFailure("cbz_redirect")
+                // No return from an uncredentialed media origin to the account API.
+                if(request.url.host!=HOST && next.host==HOST) throw EpubFailure("cbz_redirect")
+                request=request.newBuilder().url(next)
+                    .removeHeader("Range").removeHeader("If-Range")
+                    .removeHeader("Cookie").removeHeader("Authorization")
+                    .apply { if(next.host!=request.url.host) removeHeader("auth-token") }
+                    .build()
+                hops++
+            } finally { response.close() }
+        }
     }
 
     /** Request builder is separately tested; only the API origin gets auth-token. */

@@ -4,6 +4,10 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import java.net.InetAddress
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 class YandexComicExportTest {
     private val url="https://api.bookmate.yandex.net/assets/comic.zip"
@@ -46,6 +50,59 @@ class YandexComicExportTest {
         assertEquals("cbz_metadata_invalid",assertThrows(EpubFailure::class.java) {
             YandexComicExport.directArchive(root,"abc")
         }.code)
+    }
+
+    private fun response(request: Request, code: Int, location: String?=null): Response =
+        Response.Builder().request(request).protocol(Protocol.HTTP_2).code(code)
+            .message("fixture").body("".toResponseBody())
+            .apply { if(location!=null) header("Location",location) }.build()
+
+    @Test fun explicitExportRedirectDoesNotLeakCredentialsOrRanges() {
+        val requests=mutableListOf<Request>()
+        val initial=YandexComicExport.archiveRequest(url,"fixture-token").newBuilder()
+            .header("Range","bytes=100-").header("If-Range","fixture-etag").build()
+        YandexComicExport.followArchiveRedirects(initial) { req ->
+            requests.add(req)
+            if(requests.size==1) response(req,302,cdn) else response(req,200)
+        }.use { assertEquals(200,it.code) }
+        assertEquals(2,requests.size)
+        assertEquals("fixture-token",requests[0].header("auth-token"))
+        assertNull(requests[1].header("auth-token"))
+        assertNull(requests[1].header("Range"))
+        assertNull(requests[1].header("If-Range"))
+    }
+
+    @Test fun accessDenialIsTerminalEvenWithLocationHeader() {
+        for(code in listOf(401,403,429)) {
+            var calls=0
+            YandexComicExport.followArchiveRedirects(YandexComicExport.archiveRequest(cdn,"fixture-token")) { req ->
+                calls++
+                response(req,code,url)
+            }.use { assertEquals(code,it.code) }
+            assertEquals(1,calls)
+        }
+    }
+
+    @Test fun unsafeOrLoopingRedirectsAreNotFollowed() {
+        for(location in listOf("http://media.example.org/next.zip","https://127.0.0.1/x",
+                "https://user@media.example.org/x",cdn,url)) {
+            var calls=0
+            assertEquals("cbz_redirect",assertThrows(EpubFailure::class.java) {
+                YandexComicExport.followArchiveRedirects(YandexComicExport.archiveRequest(cdn,"fixture-token")) { req ->
+                    calls++
+                    response(req,302,location)
+                }
+            }.code)
+            assertEquals(1,calls)
+        }
+        var calls=0
+        assertEquals("cbz_redirect",assertThrows(EpubFailure::class.java) {
+            YandexComicExport.followArchiveRedirects(YandexComicExport.archiveRequest(cdn,"fixture-token")) { req ->
+                calls++
+                response(req,302,"/next"+calls+".zip")
+            }
+        }.code)
+        assertEquals(4,calls)
     }
 
     @Test fun rejectsDenialUnknownAccessProtectionAndMismatchedId() {

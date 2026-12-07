@@ -393,7 +393,7 @@
     <string name="cbz_metadata_missing">Метаданные архива комикса не найдены (HTTP 404).</string>
     <string name="cbz_metadata_invalid">Метаданные архива комикса некорректны или противоречивы.</string>
     <string name="cbz_file_missing">Архив не найден на сервере источника (HTTP 404).</string>
-    <string name="cbz_redirect">Сервер архива вернул перенаправление. Переход не выполнен.</string>
+    <string name="cbz_redirect">Перенаправление архива не разрешено или некорректно.</string>
     <string name="cbz_resource_stage">Получение информации о комиксе</string>
     <string name="cbz_archive_metadata_stage">Получение метаданных архива комикса</string>
     <string name="cbz_archive_connect_stage">Подключение к серверу архива комикса</string>
