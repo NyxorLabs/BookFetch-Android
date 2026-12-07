@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0-alpha.4
+- COMICS-001B: distinguish resource metadata, archive metadata and archive connection phases, including when HTTP 403 occurs before downloading bytes. Keep pause/cancel and safe rescheduling available in all three phases.
+- Physical alpha.3 test returned HTTP 403; the specific request was not identified. No change to access checks, network endpoints, credentials or export permissions. Diagnostic candidate only (1070–1074).
+
 ## 1.1.0-alpha.3
 - COMICS-001B: accept source-provided ordinary CBZ/ZIP archive links on public HTTPS media origins using the same address filtering and credential isolation as audiobook downloads. Prefer explicitly allowed export URLs when supplied; otherwise use the existing comic archive metadata.
 - Distinguish missing archive metadata, missing ZIP link, malformed/conflicting metadata, rejected origin, archive HTTP 404 and redirect. Resume identity binds to the exact archive URL without storing the URL or token.
