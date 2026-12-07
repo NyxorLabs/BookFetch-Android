@@ -41,7 +41,8 @@ data class DownloadJobEntity(
     val transcodeChapterPermille: Int? = null,
     val transcodeStartedAtMs: Long? = null,
     val transcodeAudioMs: Long? = null,
-    val transcodeReusedChapters: Int? = null
+    val transcodeReusedChapters: Int? = null,
+    val comicFormat: String? = null
 )
 
 @Dao
@@ -67,12 +68,17 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 11, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 12, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN comicFormat TEXT")
+            }
+        }
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN transcodeReusedChapters INTEGER")

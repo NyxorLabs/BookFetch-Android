@@ -32,7 +32,7 @@ class BookFetchApplication : Application() {
             else if (job.bookId.startsWith("TextSerial:")) serialDownloader.download(job,folder,progress)
             else {
                 val book = BookReference(job.providerId, job.bookId, job.title, kind = if(job.bookId.startsWith("ComicBook:")) "ComicBook" else "TextBook")
-                epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress)
+                epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress, job.comicFormat)
             }
         }), deleteOutput = downloadStorage::deleteSavedOutput,
             clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clearDownloadCaches(id,partials,audioCache,serialCache) } },
@@ -46,7 +46,7 @@ class BookFetchApplication : Application() {
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")
-            .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3, BookFetchDatabase.MIGRATION_3_4, BookFetchDatabase.MIGRATION_4_5, BookFetchDatabase.MIGRATION_5_6, BookFetchDatabase.MIGRATION_6_7, BookFetchDatabase.MIGRATION_7_8, BookFetchDatabase.MIGRATION_8_9, BookFetchDatabase.MIGRATION_9_10, BookFetchDatabase.MIGRATION_10_11).build()
+            .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3, BookFetchDatabase.MIGRATION_3_4, BookFetchDatabase.MIGRATION_4_5, BookFetchDatabase.MIGRATION_5_6, BookFetchDatabase.MIGRATION_6_7, BookFetchDatabase.MIGRATION_7_8, BookFetchDatabase.MIGRATION_8_9, BookFetchDatabase.MIGRATION_9_10, BookFetchDatabase.MIGRATION_10_11, BookFetchDatabase.MIGRATION_11_12).build()
     }
 }
 

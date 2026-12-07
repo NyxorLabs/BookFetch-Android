@@ -78,10 +78,11 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
             throw EpubFailure("invalid")
     }
 
-    suspend fun download(jobId: String, book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit): SavedEpub =
+    suspend fun download(jobId: String, book: BookReference, folder: String?, exportAuthorized: Boolean, progress: suspend (EpubProgress) -> Unit, comicFormat: String? = null): SavedEpub =
         withContext(Dispatchers.IO) {
             val ctx = currentCoroutineContext()
             val comic = book.kind == "ComicBook"
+            val pdf = comic && ComicFormat.fromStored(comicFormat)==ComicFormat.PDF
             val uid = book.id.removePrefix(book.kind + ":")
             if (book.providerId != "yandex" || book.kind !in setOf("TextBook","ComicBook") ||
                 !book.id.startsWith(book.kind + ":") || !uid.matches(Regex("[A-Za-z0-9_-]{1,160}")))
@@ -120,7 +121,11 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 ctx.ensureActive()
                 transfer(jobId, archive, token, binding, progress, comic, explicitArchive!=null, exportAuthorized)
                 progress(EpubProgress("validate", temp.length()))
-                val result = if(comic) {
+                val result = if(pdf) {
+                    ComicPdf.prepare(temp,details,book.title,{ ctx.ensureActive() },{ done,total ->
+                        progress(EpubProgress("comic_pdf",temp.length(),chaptersDone=done,chaptersTotal=total))
+                    },{ progress(EpubProgress("comic_pdf_verify",temp.length())) })
+                } else if(comic) {
                     CbzArchive.validate(temp) { ctx.ensureActive() }
                     progress(EpubProgress("prepare", temp.length()))
                     CbzArchive.prepare(temp,details,"https://books.yandex.ru/comicbooks/$uid",book.title) { ctx.ensureActive() }
@@ -132,7 +137,8 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 metadataFile = result.file
                 progress(EpubProgress("save", temp.length()))
                 ctx.ensureActive()
-                if(comic) storage.saveCbz(folder,result.fileStem,result.file,jobId) { ctx.ensureActive() }
+                if(pdf) storage.savePdf(folder,result.fileStem,result.file,jobId) { ctx.ensureActive() }
+                else if(comic) storage.saveCbz(folder,result.fileStem,result.file,jobId) { ctx.ensureActive() }
                 else storage.saveEpub(folder, result.fileStem, result.file, jobId = jobId) { ctx.ensureActive() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }

@@ -68,6 +68,8 @@ internal class EpubPartialCache(private val root: File) {
         val descriptor = meta(id)
         if (descriptor.exists() && !descriptor.delete()) throw EpubFailure("epub_prepare")
         val part = file(id)
+        val pdf = File(root, part.name+".pdf.part")
+        if (pdf.exists() && !pdf.delete()) throw EpubFailure("epub_prepare")
         if (part.exists() && !part.delete()) throw EpubFailure("epub_prepare")
     }
 }

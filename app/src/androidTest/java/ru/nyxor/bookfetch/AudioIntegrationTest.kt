@@ -242,7 +242,7 @@ class AudioIntegrationTest {
                     db.version=8
                 }
                 fun open()=Room.databaseBuilder(context,BookFetchDatabase::class.java,name)
-                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11).build()
+                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11,BookFetchDatabase.MIGRATION_11_12).build()
                 val migrated=open()
                 try {
                     val old=requireNotNull(migrated.downloads().find("old"))
@@ -253,6 +253,8 @@ class AudioIntegrationTest {
                     assertNull(old.transcodeStartedAtMs)
                     assertNull(old.transcodeAudioMs)
                     assertNull(old.transcodeReusedChapters)
+                    assertNull(old.comicFormat)
+                    migrated.downloads().upsert(old.copy(id="comic",bookId="ComicBook:new",audioContainer=null,audioQuality=null,mergeAudio=false,comicFormat="pdf"))
                     migrated.downloads().upsert(old.copy(id="new",bookId="AudioBook:new",audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000,transcodeReusedChapters=1))
                 } finally { migrated.close() }
                 val reopened=open()
@@ -265,6 +267,7 @@ class AudioIntegrationTest {
                     assertEquals(2000L,new.transcodeAudioMs)
                     assertEquals(1,new.transcodeReusedChapters)
                     assertNotNull(reopened.downloads().find("old"))
+                    assertEquals("pdf",reopened.downloads().find("comic")?.comicFormat)
                 } finally { reopened.close() }
             } finally { context.deleteDatabase(name) }
         }

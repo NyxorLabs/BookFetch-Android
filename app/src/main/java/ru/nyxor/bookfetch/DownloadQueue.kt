@@ -223,8 +223,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null, comicFormat: String? = null): Boolean {
         require(exportAuthorized)
+        require(comicFormat == null || (book.kind=="ComicBook" && comicFormat in setOf("cbz","pdf")))
         require(audioContainer == null || (book.kind == "AudioBook" &&
             ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
         require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
@@ -239,7 +240,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
-                audioContainer = audioContainer, audioEncoding = audioEncoding))
+                audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat))
             true
         }
         return inserted
@@ -481,5 +482,5 @@ internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARAL
 internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =
     if (reschedule && row.stage in setOf("metadata", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect",
             "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata", "audio_merge",
-            "audio_merge_finalize", "audio_merge_verify", "audio_transcode"))
+            "audio_merge_finalize", "audio_merge_verify", "audio_transcode", "comic_pdf", "comic_pdf_verify"))
         QueueStates.QUEUED else QueueStates.INTERRUPTED

@@ -129,6 +129,9 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             recordPublication(jobId,it)
         }
 
+    fun savePdf(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =
+        saveFile(folder,fileStem,file,".pdf","application/pdf",check).also { recordPublication(jobId,it) }
+
     private fun recordPublication(jobId: String?, output: SavedEpub) {
         if (publicationJournal != null) publicationJournal.record(requireNotNull(jobId),output)
     }
@@ -538,7 +541,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     val canonical = file.canonicalFile
                     // Refuse links, changed sizes, directories and non-output paths.
                     if (canonical != file.absoluteFile || canonical.parentFile != directory ||
-                        !(file.name.endsWith(".epub", ignoreCase = true) || file.name.endsWith(".cbz", ignoreCase = true) || file.name.endsWith(".zip", ignoreCase = true)) ||
+                        !(file.name.endsWith(".epub", ignoreCase = true) || file.name.endsWith(".cbz", ignoreCase = true) || file.name.endsWith(".pdf", ignoreCase = true) || file.name.endsWith(".zip", ignoreCase = true)) ||
                         !file.isFile || file.length() != expectedBytes || !file.delete())
                         throw EpubFailure("delete_file")
                 }

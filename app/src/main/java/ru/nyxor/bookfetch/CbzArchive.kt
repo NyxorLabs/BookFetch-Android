@@ -27,6 +27,8 @@ internal object CbzArchive {
     private fun media(name: String): String? =
         if(name.startsWith("__MACOSX/")) null else types[name.substringAfterLast('.', "").lowercase(Locale.ROOT)]
 
+    fun pageEntries(zip: ZipFile): List<ZipEntry> = zip.entries().asSequence().filter { !it.isDirectory && media(it.name)!=null }.toList()
+
     private fun image(zip: ZipFile, entry: ZipEntry, mime: String) {
         if(entry.size !in 1..MAX_IMAGE) throw EpubFailure("epub_limit")
         val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }

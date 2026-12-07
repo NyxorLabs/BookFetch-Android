@@ -30,6 +30,7 @@ internal object SavedBookAccess {
         when(name.substringAfterLast('.',"").lowercase(Locale.ROOT)) {
             "epub" -> if(!audio && !comic) "application/epub+zip" else null
             "cbz" -> if(!audio && comic) "application/vnd.comicbook+zip" else null
+            "pdf" -> if(!audio && comic) "application/pdf" else null
             "mp3" -> if(audio) "audio/mpeg" else null
             "m4a","m4b" -> if(audio) "audio/mp4" else null
             else -> null
@@ -109,7 +110,7 @@ internal object SavedBookAccess {
 
     fun viewIntent(member: SavedBookMember): Intent {
         require(member.uri.scheme=="content")
-        require(member.mime in setOf("application/epub+zip","application/vnd.comicbook+zip","audio/mpeg","audio/mp4"))
+        require(member.mime in setOf("application/epub+zip","application/vnd.comicbook+zip","application/pdf","audio/mpeg","audio/mp4"))
         return Intent(Intent.ACTION_VIEW).setDataAndType(member.uri,member.mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .apply { clipData=ClipData.newRawUri("BookFetch",member.uri) }
