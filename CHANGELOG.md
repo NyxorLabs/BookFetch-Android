@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-alpha.5
+- COMICS-001B: bounded HTTPS redirects (up to three) for explicitly authorized original archive export URLs; preserve TLS verification, public DNS filtering and same-origin credential isolation. Do not follow redirects on the legacy metadata-only path. HTTP 401/403/429 remain terminal.
+- Do not carry Range/If-Range to a redirected representation; interrupted redirected transfers start fresh. Synthetic redirect, credential isolation and terminal refusal tests. No change to source identity, API endpoints, EPUB/audio download rules, or public releases.
+- TrueNAS diagnostics confirmed metadata HTTP 200 and public CDN DNS/TLS success, but not permission to export or the reason for CDN HTTP 403. This candidate does not fix that refusal. Version codes 1080–1084.
+
 ## 1.1.0-alpha.4
 - COMICS-001B: distinguish resource metadata, archive metadata and archive connection phases, including when HTTP 403 occurs before downloading bytes. Keep pause/cancel and safe rescheduling available in all three phases.
 - Physical alpha.3 test returned HTTP 403; the specific request was not identified. No change to access checks, network endpoints, credentials or export permissions. Diagnostic candidate only (1070–1074).
