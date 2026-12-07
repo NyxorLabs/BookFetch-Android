@@ -400,4 +400,16 @@
     <string name="cbz_archive_forbidden">The archive server refused access (HTTP 403). Download stopped.</string>
     <string name="cbz_confirm">Download the comic as a separate CBZ file. Confirm that you have permission to export it.</string>
     <string name="cbz_cdn_notice">For comic archives the account token may be sent over HTTPS directly to comicbook.bookmate.ru. It is not sent to other media hosts.</string>
+    <string name="comic_format">Comic format</string>
+    <string name="comic_confirm">Save the comic as a separate file. Confirm that you have permission to export it.</string>
+    <string name="comic_download">Download comic</string>
+    <string name="comic_format_value">Format: %1$s</string>
+    <string name="comic_cbz_note">Original archive, preserving page files and their order.</string>
+    <string name="comic_pdf_note">JPEG pages are copied without recompression; PNG pages use lossless RGB on white (up to 8 megapixels). Other image formats require CBZ.</string>
+    <string name="comic_pdf_stage">Creating PDF</string>
+    <string name="comic_pdf_verify">Checking PDF</string>
+    <string name="comic_pdf_pages">PDF pages: %1$d / %2$d</string>
+    <string name="comic_pdf_saved">PDF saved to the selected folder.</string>
+    <string name="comic_pdf_invalid">Could not create or verify the PDF.</string>
+    <string name="comic_pdf_unsupported">This archive contains a page not supported by PDF export. Use CBZ.</string>
 </resources>

@@ -49,6 +49,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
     var pending by remember { mutableStateOf<BookReference?>(null) }
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
+    var selectedComicFormat by remember { mutableStateOf(ComicFormat.CBZ) }
     var enqueueBusy by searchState.enqueueBusy
     var serialBook by remember { mutableStateOf<BookReference?>(null) }
     var serialContents by remember { mutableStateOf<SerialContents?>(null) }
@@ -70,7 +71,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
-    fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality) {
+    fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat) {
         if (enqueueBusy != null || batchBusy) return
         enqueueBusy = book.id
         enqueueMessages.remove(book.id)
@@ -78,7 +79,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
             try {
                 val added = queue.enqueue(book, exportAuthorized = true, quality = quality, mergeAudio = selected.mode.merge,
                     audioContainer = selected.mode.container,
-                    audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes })
+                    audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes },
+                    comicFormat = comicFormat.stored.takeIf { book.kind=="ComicBook" })
                 enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
                 if (added) DownloadForegroundService.requestStart(context, queue)
             } catch (e: CancellationException) { throw e }
@@ -120,6 +122,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         seriesSelected=emptySet()
         batchResult=null
         selectedQuality=AudioQuality.MAX
+        selectedComicFormat=ComicFormat.CBZ
         selectedProfile=AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
         seriesBusy=true
         seriesJob=scope.launch {
@@ -132,7 +135,7 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
         }
     }
 
-    fun enqueueSeries(items: List<BookReference>, profile: AudioSelection, quality: AudioQuality) {
+    fun enqueueSeries(items: List<BookReference>, profile: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat) {
         if (batchBusy || items.isEmpty()) return
         val seriesId=seriesBook?.id ?: return
         batchBusy=true
@@ -147,7 +150,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                         if (queue.enqueue(book,exportAuthorized=true,quality=quality,
                                 mergeAudio=audio && profile.mode.merge,
                                 audioContainer=profile.mode.container.takeIf { audio },
-                                audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes })) added++
+                                audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes },
+                                comicFormat=comicFormat.stored.takeIf { book.kind=="ComicBook" })) added++
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { failedIds.add(book.id) }
                 }
@@ -295,13 +299,16 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                             AudioProfileSummary(selectedProfile.selection)
                         }
                         if(selection.isNotEmpty()) Text(stringResource(R.string.series_consent))
-                        if(selection.any { it.kind=="ComicBook" }) Text(stringResource(R.string.cbz_cdn_notice))
+                        if(selection.any { it.kind=="ComicBook" }) {
+                            ComicFormatPicker(selectedComicFormat,!batchBusy) { selectedComicFormat=it }
+                            Text(stringResource(R.string.cbz_cdn_notice))
+                        }
                         batchResult?.let { Text(stringResource(R.string.series_result,it.first,it.second)) }
                     }
                 }
             },
             confirmButton={TextButton(enabled=selection.isNotEmpty() && !batchBusy && !seriesBusy,
-                onClick={enqueueSeries(selection,selectedProfile.selection,selectedQuality)}) {
+                onClick={enqueueSeries(selection,selectedProfile.selection,selectedQuality,selectedComicFormat)}) {
                 Text(stringResource(R.string.series_download_selected,selection.size))
             }},
             dismissButton={TextButton(enabled=!batchBusy,onClick={seriesJob?.cancel();seriesBook=null}) {
@@ -318,10 +325,13 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                         "TextSerial" -> R.string.kind_serial
                         "ComicBook" -> R.string.kind_comic
                         else -> R.string.kind_text
-                    },when(book.kind) {"AudioBook" -> null; "ComicBook" -> "CBZ"; else -> "EPUB"},book.authors)
+                    },when(book.kind) {"AudioBook" -> null; "ComicBook" -> selectedComicFormat.label; else -> "EPUB"},book.authors)
                     BookEditionDetails(book)
-                    Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_confirm; "ComicBook" -> R.string.cbz_confirm; else -> R.string.epub_confirm}))
-                    if(book.kind=="ComicBook") Text(stringResource(R.string.cbz_cdn_notice))
+                    Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_confirm; "ComicBook" -> R.string.comic_confirm; else -> R.string.epub_confirm}))
+                    if(book.kind=="ComicBook") {
+                        ComicFormatPicker(selectedComicFormat) { selectedComicFormat=it }
+                        Text(stringResource(R.string.cbz_cdn_notice))
+                    }
                     if (book.kind == "AudioBook") {
                         AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }
                         Text(stringResource(R.string.audio_profile_title), style = MaterialTheme.typography.titleSmall)
@@ -333,8 +343,8 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                 }
             },
             confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection(),
-                if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX) }) {
-                Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.cbz_download; else -> R.string.epub_download}))
+                if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX, selectedComicFormat) }) {
+                Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.comic_download; else -> R.string.epub_download}))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.yandex_cancel)) } })
     }
@@ -437,10 +447,11 @@ internal fun YandexSearchScreen(provider: BookProvider, imageLoader: ImageLoader
                             } else {
                                 Button(enabled = enqueueBusy == null && !batchBusy, onClick = {
                                     selectedQuality = AudioQuality.MAX
+                                    selectedComicFormat = ComicFormat.CBZ
                                     selectedProfile = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
                                     pending = book
                                 }) {
-                                    Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.cbz_download; else -> R.string.epub_download}))
+                                    Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.comic_download; else -> R.string.epub_download}))
                                 }
                                 message?.let {
                                     Text(stringResource(it), style = MaterialTheme.typography.bodySmall,

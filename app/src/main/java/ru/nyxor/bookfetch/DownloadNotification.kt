@@ -33,6 +33,8 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "comic_resource" -> R.string.cbz_resource_stage
             "comic_archive_metadata" -> R.string.cbz_archive_metadata_stage
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
+            "comic_pdf" -> R.string.comic_pdf_stage
+            "comic_pdf_verify" -> R.string.comic_pdf_verify
             "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; job.bookId.startsWith("ComicBook:") -> R.string.cbz_transfer; else -> R.string.epub_transfer }
             "validate" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_validate else R.string.epub_validate
             "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.bookId.startsWith("ComicBook:") -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
@@ -45,6 +47,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
     val done = job.chapterBytes
     val percent = jobNotificationPercent(job)
     return when {
+        job.stage=="comic_pdf" && job.chaptersTotal!=null -> getString(R.string.comic_pdf_pages,job.chaptersDone ?: 0,job.chaptersTotal)
         job.stage == "audio_merge" && total != null && total in 1..AudioExport.MAX_CHAPTERS.toLong() && done != null && percent != null ->
             getString(R.string.audio_merge_progress, done.coerceIn(0L,total).toInt(),total.toInt(),percent)
         job.stage == "audio_transcode" && percent != null && job.currentChapter != null && job.chaptersTotal != null ->

@@ -35,6 +35,11 @@ EXPECTED |= {("ru.nyxor.bookfetch.CbzIntegrationTest", name) for name in (
     "rejectsUnsafeProtectedAndInvalidPages",
 )}
 
+EXPECTED |= {("ru.nyxor.bookfetch.ComicPdfIntegrationTest", name) for name in (
+    "jpegAndPngPreserveOrderAndJpegStream",
+    "rejectionAndCancellationNeverLeavePdf",
+)}
+
 
 def parse(raw):
     status = {}

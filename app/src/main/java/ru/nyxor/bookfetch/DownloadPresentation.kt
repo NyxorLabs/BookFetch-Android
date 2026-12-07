@@ -31,6 +31,7 @@ internal object DownloadPresentation {
         if(job.state!=QueueStates.RUNNING) return null
         return when(job.stage) {
             "audio_merge","audio_merge_verify","audio_transcode" -> mergeFraction(job)
+            "comic_pdf" -> chapterFraction(job)
             "download","audio_connect","audio_network_retry","audio_verify" ->
                 chapterFraction(job) ?: if(job.stage=="download") byteFraction(job) else null
             else -> null

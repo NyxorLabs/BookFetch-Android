@@ -400,4 +400,16 @@
     <string name="cbz_archive_forbidden">Сервер архива отказал в доступе (HTTP 403). Загрузка остановлена.</string>
     <string name="cbz_confirm">Сохранить комикс отдельным файлом CBZ. Подтвердите, что имеете право на его экспорт.</string>
     <string name="cbz_cdn_notice">Для архивов комиксов токен аккаунта может передаваться напрямую по HTTPS на comicbook.bookmate.ru. Другим серверам хранения он не передаётся.</string>
+    <string name="comic_format">Формат комикса</string>
+    <string name="comic_confirm">Сохранить комикс отдельным файлом. Подтвердите, что имеете право на его экспорт.</string>
+    <string name="comic_download">Скачать комикс</string>
+    <string name="comic_format_value">Формат: %1$s</string>
+    <string name="comic_cbz_note">Исходный архив с сохранением файлов и порядка страниц.</string>
+    <string name="comic_pdf_note">JPEG без перекодирования, PNG без потерь на белом фоне (до 8 Мп). Для других форматов изображений используйте CBZ.</string>
+    <string name="comic_pdf_stage">Создание PDF</string>
+    <string name="comic_pdf_verify">Проверка PDF</string>
+    <string name="comic_pdf_pages">Страницы PDF: %1$d / %2$d</string>
+    <string name="comic_pdf_saved">PDF сохранён в выбранную папку.</string>
+    <string name="comic_pdf_invalid">Не удалось создать или проверить PDF.</string>
+    <string name="comic_pdf_unsupported">Архив содержит страницу, не поддерживаемую экспортом PDF. Используйте CBZ.</string>
 </resources>
