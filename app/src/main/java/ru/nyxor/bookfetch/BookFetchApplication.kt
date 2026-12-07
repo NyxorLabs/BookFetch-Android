@@ -10,28 +10,27 @@ class BookFetchApplication : Application() {
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
-    val providers by lazy { ru.nyxor.bookfetch.provider.ProviderRegistry(
-        listOf(ru.nyxor.bookfetch.provider.YandexCatalogProvider(publicHttp) { yandexId.bookToken() })) }
     val coverLoader by lazy { coil.ImageLoader.Builder(this).okHttpClient(publicHttp).build() }
-    val yandexId by lazy { YandexIdAccount(this, publicHttp) }
-    val yandexVault by lazy { YandexTokenVault(this) }
-    internal val accountUis by lazy {
-        ProviderAccountRegistry(providers, listOf(YandexAccountUi(yandexId, yandexVault, coverLoader)))
-    }
+    val providers get() = modules.catalogs
+    internal val accountUis get() = modules.accounts
     val settings by lazy { SettingsRepository(this) }
     private val publicationJournal by lazy { PublicationJournal(java.io.File(noBackupFilesDir,"publication-receipts")) }
     val downloadStorage by lazy { DownloadStorage(this, settings, publicationJournal) }
     private val partials by lazy { EpubPartialCache(java.io.File(cacheDir, "epub-partials")) }
     private val audioCache by lazy { AudioChapterCache(java.io.File(cacheDir, "audio-chapters")) }
     private val serialCache by lazy { SerialEpisodeCache(java.io.File(cacheDir,"serial-episodes")) }
-    private val yandexDownloads by lazy {
-        YandexDownloads(this,yandexId,downloadStorage,partials,audioCache,serialCache,publicHttp,BuildConfig.MP3_NATIVE)
+    private val modules by lazy {
+        compiledProviders(ProviderServices(this,publicHttp,coverLoader,downloadStorage,
+            partials,audioCache,serialCache,BuildConfig.MP3_NATIVE))
     }
     val downloadQueue by lazy {
-        DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
-            val folder = settings.settings.first().folderUri
-            yandexDownloads.download(job.toProviderDownloadRequest(), folder, progress)
-        }), deleteOutput = downloadStorage::deleteSavedOutput,
+        val handlers = modules.transferIds.associateWith {
+            DownloadHandler { job, progress ->
+                val folder = settings.settings.first().folderUri
+                modules.download(job.toProviderDownloadRequest(), folder, progress)
+            }
+        }
+        DownloadQueue(database.downloads(), handlers, deleteOutput = downloadStorage::deleteSavedOutput,
             clearPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { clearDownloadCaches(id,partials,audioCache,serialCache) } },
             readPartial = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val part = partials.load(id)
