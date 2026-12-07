@@ -12,14 +12,14 @@ import javax.xml.transform.OutputKeys
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
 import org.w3c.dom.Element
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.CancellationException
 
 /** Fixed diagnostic fields only. Never include input text, paths, URLs,
  * credentials, identifiers or exception messages. Episode 0 is output/setup. */
-internal data class SerialMergeDiagnostic(val episode: Int,val stage: String,val reason: String,
+data class SerialMergeDiagnostic(val episode: Int,val stage: String,val reason: String,
     val item: Int=0,val kind: String="none",val referenced: Boolean=false,val caseMatch: Boolean=false)
 
-internal object SerialEpubMerge {
+object SerialEpubMerge {
     private const val OPF="http://www.idpf.org/2007/opf"
     private const val DC="http://purl.org/dc/elements/1.1/"
     private const val NCX="http://www.daisy.org/z3986/2005/ncx/"

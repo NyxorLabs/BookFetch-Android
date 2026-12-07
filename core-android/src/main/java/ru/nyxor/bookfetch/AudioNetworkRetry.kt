@@ -11,13 +11,13 @@ import kotlinx.coroutines.ensureActive
 
 /** Bounded retries of transient transport failures only. Never retry access denial,
  * invalid media, protection, or local storage/cache failures as network failures. */
-internal fun retryableAudioNetwork(error: Exception): Boolean = when (error) {
+fun retryableAudioNetwork(error: Exception): Boolean = when (error) {
     is EpubFailure -> error.code == "network"
     is UnknownHostException, is SocketException, is InterruptedIOException, is EOFException -> true
     else -> false
 }
 
-internal suspend fun <T> retryAudioNetwork(
+suspend fun <T> retryAudioNetwork(
     onRetry: suspend (Int) -> Unit = {},
     wait: suspend (Long) -> Unit = { delay(it) },
     action: suspend () -> T

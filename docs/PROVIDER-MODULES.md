@@ -67,3 +67,7 @@ SettingsRepository, DownloadStorage и PublicationJournal перенесены �
 ### C3c2a — общая аудиообработка
 
 AudioTags и AudioTagDiagnostics перенесены в :core; AudioCover, AudioMerge, M4aSampleVerification, MergedTagReadback, Mp3Transcoder и Java-обёртка LameEncoder — в :core-android. Пакеты, алгоритмы, параметры, проверка защищённых материалов и ABI JNI сохранены. Native stage/verify используют новый путь к исходнику LameEncoder.java, имя класса и упаковка .so не меняются. Тесты остаются в app. C3c2b завершит перенос CBZ/PDF, объединения EPUB и общего retry; затем C4 — модуль Яндекса. CI и физическая приёмка медиаобработки требуются. STORAGE-002/SERIAL-002 остаются отдельными задачами.
+
+### C3c2b — общая обработка комиксов, сериалов и повторов
+
+CbzArchive, ComicPdf и AudioNetworkRetry перенесены в :core-android, SerialEpubMerge и SerialMergeDiagnostic — в чистый :core. Межмодульные точки входа открыты, пакеты и алгоритмы не изменены. Kotlin JVM CancellationException заменён на эквивалентный JVM-тип java.util.concurrent.CancellationException для чистого core. Android-проверки изображений/PDF, ограничения архивов, диагностические коды и интервалы сетевых повторов сохранены. Новые внешние зависимости отсутствуют; прежние тесты app используются без перемещения. Это завершает данный подэтап общего ядра, но не отделяет SDK Яндекса. C4 — выделение Android-модуля провайдера и его интерфейса подключения; CI C3c2b и физическая приёмка ещё требуются.

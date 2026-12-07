@@ -16,7 +16,7 @@ import kotlinx.coroutines.CancellationException
 import org.w3c.dom.Element
 
 /** Preserve original page payloads, names and archive order; omit only verified preview variants. Never extract files. */
-internal object CbzArchive {
+object CbzArchive {
     private const val MAX_EXPANDED = 300L*1024*1024
     private const val MAX_IMAGE = 32L*1024*1024
     private const val MAX_PIXELS = 32_000_000L

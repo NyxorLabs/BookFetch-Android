@@ -19,7 +19,7 @@ import kotlinx.coroutines.CancellationException
 /** Local conversion of an ordinary, validated archive. No network, external tools or image extraction.
  * JPEG DCT streams are copied byte for byte; PNG pixels are encoded as lossless Flate RGB on white.
  * The ZIP's page order is preserved. Output remains private until structural readback succeeds. */
-internal object ComicPdf {
+object ComicPdf {
     private const val MAX_PNG_PIXELS = 8_000_000L
     private data class ImageSpec(val width: Int, val height: Int, val colors: Int, val jpeg: Boolean, val orientation: Int = 1)
 
