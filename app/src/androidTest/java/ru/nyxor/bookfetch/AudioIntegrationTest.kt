@@ -130,9 +130,16 @@ class AudioIntegrationTest {
             }
             media(working,44100,2,1800L..2300L)
             val checkpoint=cache.commitTranscoded(jobId,"01.mp3",identity,working,2L*1024*1024) {}
+            val checkpointHash=hash(checkpoint)
             val reopened=AudioChapterCache(cacheRoot)
-            reopened.prepare(jobId,"fixture","test-token",1)
-            assertArrayEquals(hash(checkpoint),hash(requireNotNull(reopened.loadTranscoded(jobId,"01.mp3",identity,2L*1024*1024) {})))
+            // Reopening the same job must use the exact same opaque owner key.
+            assertEquals(owner,reopened.prepare(jobId,owner,1))
+            assertTrue("Committed checkpoint must survive same-owner prepare",checkpoint.isFile)
+            assertArrayEquals(checkpointHash,hash(requireNotNull(reopened.loadTranscoded(jobId,"01.mp3",identity,2L*1024*1024) {})))
+            // A different owner must invalidate the old checkpoint.
+            reopened.prepare(jobId,"c".repeat(64),1)
+            assertFalse("Previous owner's checkpoint must not survive",checkpoint.exists())
+            assertNull(reopened.loadTranscoded(jobId,"01.mp3",identity,2L*1024*1024) {})
             reopened.clear(jobId)
             media(vbr,44100,2,3800L..4500L)
             assertTrue("CBR Info header",String(cbr.readBytes().take(4096).toByteArray(),Charsets.ISO_8859_1).contains("Info"))
