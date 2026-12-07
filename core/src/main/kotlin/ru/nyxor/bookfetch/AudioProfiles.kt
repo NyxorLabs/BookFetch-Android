@@ -9,9 +9,9 @@ data class AudioSelection(val mode: AudioSaveMode = AudioSaveMode.CHAPTERS,
 
 data class AudioProfile(val id: String, val name: String, val selection: AudioSelection)
 
-internal data class AudioProfileChoice(val id: String, val selection: AudioSelection)
+data class AudioProfileChoice(val id: String, val selection: AudioSelection)
 
-internal object AudioProfiles {
+object AudioProfiles {
     const val DEFAULT = "source"
     const val MAX_CUSTOM = 20
     private val idPattern = Regex("[A-Za-z0-9_-]{1,64}")

@@ -478,9 +478,6 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 }
 
-internal const val MAX_PARALLEL_DOWNLOADS = 4
-internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARALLEL_DOWNLOADS)
-
 /** A system-stopped transfer may return to the queue, but never automatically
  * repeat a potentially partially published final save. */
 internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =

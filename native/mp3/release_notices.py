@@ -36,7 +36,7 @@ def coordinates(graph):
             continue
         value = re.sub(r" \(\*\)$", "", value)
         # First-party module; still audit every external dependency below it.
-        if value in {"project :provider-api", "project :core"}:
+        if value in {"project :provider-api", "project :core", "project :core-android"}:
             continue
         parts = value.split(" -> ")
         require(len(parts) <= 2, "Unexpected dependency substitution: " + value)

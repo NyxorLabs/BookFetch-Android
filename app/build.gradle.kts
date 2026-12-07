@@ -102,6 +102,7 @@ ksp { arg("room.schemaLocation", "${projectDir}/schemas") }
 dependencies {
     implementation(project(":provider-api"))
     implementation(project(":core"))
+    implementation(project(":core-android"))
     implementation(platform("androidx.compose:compose-bom:2025.08.00"))
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
