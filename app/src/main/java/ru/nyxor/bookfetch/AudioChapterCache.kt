@@ -6,8 +6,6 @@ import java.util.UUID
 import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 
-data class AudioCacheProgress(val bytes: Long, val chaptersDone: Int, val chaptersTotal: Int)
-
 /** Fully received, media-validated chapters are committed separately from a single
  * in-progress chapter per job. Cache is app-private
  * and evictable. Neither credentials nor signed URLs are stored in plaintext. */

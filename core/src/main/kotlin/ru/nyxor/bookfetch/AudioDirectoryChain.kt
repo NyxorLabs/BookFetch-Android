@@ -3,7 +3,7 @@ package ru.nyxor.bookfetch
 import java.io.File
 
 /** An audio export contains author / optional series / book, below its root. */
-internal object AudioDirectoryChain {
+object AudioDirectoryChain {
     fun fromPath(path: List<String>, root: String, leaf: String, member: Boolean): List<String> {
         if (path.lastOrNull() != leaf || path.distinct().size != path.size) return emptyList()
         val index = path.indexOf(root)

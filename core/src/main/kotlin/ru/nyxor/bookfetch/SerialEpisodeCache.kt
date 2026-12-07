@@ -6,7 +6,7 @@ import java.util.UUID
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.SerialEpisode
 
-internal class SerialEpisodeCache(private val root: File) {
+class SerialEpisodeCache(private val root: File) {
     private val digestPattern=Regex("[0-9a-f]{64}")
     private fun dir(id: String): File {
         require(UUID.fromString(id).toString()==id)
@@ -104,7 +104,7 @@ internal class SerialEpisodeCache(private val root: File) {
         return AudioCacheProgress(bytes,done,count)
     }
     companion object {
-        internal fun etag(raw: String?): String? = raw?.takeIf {
+        fun etag(raw: String?): String? = raw?.takeIf {
             it.length in 2..256 && Regex("(?:W/)?\"[!#-~]*\"").matches(it)
         }
     }

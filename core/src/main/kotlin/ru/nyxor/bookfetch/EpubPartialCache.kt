@@ -5,8 +5,8 @@ import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONObject
 
-internal data class PartialTransfer(val bytes: Long, val total: Long, val etag: String)
-internal object ResumeProtocol {
+data class PartialTransfer(val bytes: Long, val total: Long, val etag: String)
+object ResumeProtocol {
     fun strongEtag(value: String?): String? = value?.takeIf {
         it.length in 2..512 && it.first() == '"' && it.last() == '"' &&
             it.substring(1, it.length - 1).all { c -> c.code in 33..126 && c != '"' }
@@ -22,7 +22,7 @@ internal object ResumeProtocol {
 }
 
 /** App-private, evictable partial cache. No raw account token or signed URL is saved. */
-internal class EpubPartialCache(private val root: File) {
+class EpubPartialCache(private val root: File) {
     private fun key(id: String): String {
         require(UUID.fromString(id).toString() == id)
         return id
