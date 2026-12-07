@@ -25,6 +25,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     private val app = context.applicationContext
     private val resolver = app.contentResolver
     private val audioPublishLock = Mutex()
+    private val singleFileCreateLock = Any()
 
     fun requiresLegacyPermission(folder: String?): Boolean =
         folder == null && Build.VERSION.SDK_INT <= 28 &&
@@ -39,13 +40,36 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     }
 
+    private fun visibleNames(uri: Uri, column: String, selection: String? = null,
+        selectionArgs: Array<String>? = null): Set<String> =
+        resolver.query(uri,arrayOf(column),selection,selectionArgs,null)?.use { cursor ->
+            val names=mutableSetOf<String>()
+            while(cursor.moveToNext()) cursor.getString(0)?.let { names.add(it) }
+            if(cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING,false) ||
+                cursor.extras.containsKey(DocumentsContract.EXTRA_ERROR)) throw EpubFailure("folder")
+            names
+        } ?: throw EpubFailure("folder")
+
+    private fun checkPublishedName(uri: Uri,requested: String) {
+        val actual=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use {
+            if(it.moveToFirst()) it.getString(0) else null
+        }
+        SingleFileNames.checkExtension(requested,actual)
+    }
+
     private fun writeDocument(folder: String, name: String, mime: String, keep: Boolean,
         write: (OutputStream) -> Unit): Uri {
         val parent = treeDirectory(folder)
-        val uri = publicationCreate { DocumentsContract.createDocument(resolver, parent, mime, name) }
+        val uri = synchronized(singleFileCreateLock) {
+            val children=DocumentsContract.buildChildDocumentsUriUsingTree(Uri.parse(folder),DocumentsContract.getDocumentId(parent))
+            val free=SingleFileNames.available(name,visibleNames(children,DocumentsContract.Document.COLUMN_DISPLAY_NAME))
+            publicationCreate { DocumentsContract.createDocument(resolver,parent,mime,free) }
+        }
         var success = false
         try {
+            checkPublishedName(uri,name)
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use(write)
+            if (keep) checkPublishedName(uri,name)
             if (!keep) {
                 if (!DocumentsContract.deleteDocument(resolver, uri)) throw EpubFailure("folder")
             }
@@ -59,19 +83,28 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     @RequiresApi(29)
     private fun writeDownloads(name: String, mime: String, keep: Boolean,
         write: (OutputStream) -> Unit): Uri {
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        val collection=MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val relative=Environment.DIRECTORY_DOWNLOADS + "/"
+        val uri=synchronized(singleFileCreateLock) {
+            val occupied=visibleNames(collection,MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.RELATIVE_PATH+"=?",arrayOf(relative))
+            val free=SingleFileNames.available(name,occupied)
+            val values=ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME,free)
+                put(MediaStore.MediaColumns.MIME_TYPE,mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH,relative)
+                put(MediaStore.MediaColumns.IS_PENDING,1)
+            }
+            publicationCreate { resolver.insert(collection,values) }
         }
-        val uri = publicationCreate { resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) }
         var success = false
         try {
+            checkPublishedName(uri,name)
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use(write)
             if (keep) {
                 val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                 if (resolver.update(uri, published, null, null) != 1) throw EpubFailure("folder")
+                checkPublishedName(uri,name)
             } else if (resolver.delete(uri, null, null) != 1) throw EpubFailure("folder")
             success = true
             return uri
@@ -85,14 +118,10 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         if (requiresLegacyPermission(null)) throw EpubFailure("folder")
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         if (!dir.isDirectory && !dir.mkdirs()) throw EpubFailure("folder")
-        val stem = name.substringBeforeLast('.')
-        val ext = name.substringAfterLast('.', "")
         var index = 0
         var file: File
         do {
-            val suffix = if (index == 0) "" else " ($index)"
-            file = File(dir, stem + suffix + if (ext.isEmpty()) "" else ".$ext")
-            if (++index > 10000) throw EpubFailure("folder")
+            file = File(dir,SingleFileNames.candidate(name,index++))
         } while (!publicationCreate { file.createNewFile() })
         var success = false
         try {

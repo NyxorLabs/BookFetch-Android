@@ -40,8 +40,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = 1110
-        versionName = "1.1.0-alpha.8"
+        versionCode = 1120
+        versionName = "1.1.0-alpha.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"

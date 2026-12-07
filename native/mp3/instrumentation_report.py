@@ -42,6 +42,8 @@ EXPECTED |= {("ru.nyxor.bookfetch.ComicPdfIntegrationTest", name) for name in (
     "rejectionAndCancellationNeverLeavePdf",
 )}
 
+EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "duplicateMediaStoreBooksKeepExtensionAndOriginalContents"))
+
 
 def parse(raw):
     status = {}

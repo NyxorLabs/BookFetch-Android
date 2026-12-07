@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-alpha.9
+- STORAGE-001: select an unused single-file name before creation in selected SAF folders and MediaStore Downloads, inserting the counter before the file extension (e.g. `Comic (1).cbz`). Legacy Downloads uses the same candidate rule with atomic file creation. Verify the actual provider display name before writing and after publication; roll back only the newly created file if the provider returns an invalid extension. Do not silently overwrite or rename existing files. Audio folders and saved references are unchanged.
+- Add naming unit tests and a MediaStore duplicate-save instrumentation test for CBZ, PDF and EPUB. SAF physical-device verification remains pending; providers can hide occupied names or reject operations, in which case publication fails safely rather than reporting a malformed file as saved.
+- Version codes 1120–1124; no server changes or stable release.
+
 ## 1.1.0-alpha.8
 - COMICS-002A: fix duplicate comic pages in CBZ and PDF. Real-device samples contained 153 original JPEGs and 153 smaller preview variants; all 306 PDF image streams matched archive payloads. Omit only exact paired `preview/pageNNNNNNNN_preview.jpeg` (or `.jpg`) entries with both dimensions smaller and matching aspect ratio within resize rounding. Keep orphan, ambiguous and unrelated images, including intentionally repeated originals. Preserve archive order and original JPEG bytes; validate all source entries including discarded previews. Update ComicInfo PageCount and PDF progress/page count to selected pages. Synthetic Android tests cover matched previews, ambiguous entries, repeated originals, invalid previews and PDF rendering. No user book or images committed.
 - Version codes 1110–1114; no changes to source transport, server repository or stable release. CI and phone acceptance pending.
