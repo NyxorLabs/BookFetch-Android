@@ -23,7 +23,7 @@ class NotificationProgressTest {
         val row = DownloadJobEntity("id","yandex","TextBook:book","Title",createdAt=1,
             state=QueueStates.RUNNING,stage="download",bytesDownloaded=650,totalBytes=1000)
         assertEquals(65,jobNotificationPercent(row))
-        assertEquals(25,jobNotificationPercent(row.copy(bookId="AudioBook:book",chaptersDone=2,
+        assertEquals(25,jobNotificationPercent(row.copy(bookId="AudioBook:book",bookKind="AudioBook",chaptersDone=2,
             chaptersTotal=10,chapterBytes=50,chapterTotalBytes=100)))
         assertNull(jobNotificationPercent(row.copy(stage="save")))
     }

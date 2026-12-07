@@ -14,6 +14,9 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     private val bookToken: suspend () -> String? = { null }) : BookProvider {
     override val id = "yandex"
     override fun publicCoverUrl(raw: String): String? = publicCover(raw)
+    override fun acceptsDownloadReference(book: BookReference): Boolean =
+        super<BookProvider>.acceptsDownloadReference(book) &&
+            book.id.startsWith(book.kind + ":") && validId(book.id.removePrefix(book.kind + ":"))
     override suspend fun acquisitions(bookId: String): List<Acquisition> = emptyList()
 
     override suspend fun search(query: String, cursor: String?): SearchPage {

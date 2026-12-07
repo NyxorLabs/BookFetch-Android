@@ -1,5 +1,16 @@
 package ru.nyxor.bookfetch.provider
 
+/** Stable book categories, independent of remote identifier syntax. */
+object BookKind {
+    const val TEXT = "TextBook"
+    const val AUDIO = "AudioBook"
+    const val SERIAL = "TextSerial"
+    const val COMIC = "ComicBook"
+    const val SERIES = "Series"
+    const val UNKNOWN = "unknown"
+    fun downloadable(kind: String): Boolean = kind in setOf(TEXT, AUDIO, SERIAL, COMIC)
+}
+
 data class BookReference(
     val providerId: String,
     val id: String,
@@ -27,6 +38,9 @@ interface BookProvider {
     val id: String
     /** Validate a public cover URL originating from this source. Unknown URLs are denied. */
     fun publicCoverUrl(raw: String): String? = null
+    /** Source-specific identifier validation; not an entitlement or export permission check. */
+    fun acceptsDownloadReference(book: BookReference): Boolean =
+        book.providerId == id && book.id.isNotBlank() && BookKind.downloadable(book.kind)
     suspend fun search(query: String, cursor: String? = null): SearchPage
     suspend fun acquisitions(bookId: String): List<Acquisition>
     suspend fun series(bookId: String): SeriesContents = throw CatalogFailure("unavailable")

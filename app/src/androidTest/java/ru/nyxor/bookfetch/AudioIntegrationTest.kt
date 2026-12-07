@@ -239,13 +239,20 @@ class AudioIntegrationTest {
                     db.execSQL("CREATE TABLE catalogs (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, endpoint TEXT NOT NULL, providerType TEXT NOT NULL, enabled INTEGER NOT NULL)")
                     db.execSQL("CREATE TABLE download_jobs (id TEXT NOT NULL PRIMARY KEY, providerId TEXT NOT NULL, bookId TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL, bytesDownloaded INTEGER NOT NULL, totalBytes INTEGER, createdAt INTEGER NOT NULL, stage TEXT, errorCode TEXT, outputUri TEXT, exportAuthorized INTEGER NOT NULL DEFAULT 0, coverUrl TEXT, chaptersDone INTEGER, chaptersTotal INTEGER, chapterBytes INTEGER, chapterTotalBytes INTEGER, currentChapter INTEGER, audioQuality TEXT, mergeAudio INTEGER NOT NULL DEFAULT 0, audioContainer TEXT)")
                     db.execSQL("INSERT INTO download_jobs(id,providerId,bookId,title,state,bytesDownloaded,createdAt,exportAuthorized,audioQuality,mergeAudio,audioContainer) VALUES ('old','yandex','AudioBook:old','Legacy','COMPLETED',1234,1,1,'min',1,'m4b')")
+                    db.execSQL("INSERT INTO download_jobs(id,providerId,bookId,title,state,bytesDownloaded,createdAt) VALUES ('old-text','yandex','TextBook:old','Text','PAUSED',0,2),('old-serial','yandex','TextSerial:old','Serial','FAILED',0,3),('old-comic','yandex','ComicBook:old','Comic','COMPLETED',0,4),('foreign','test','AudioBook:old','Foreign','PAUSED',0,5)")
                     db.version=8
                 }
                 fun open()=Room.databaseBuilder(context,BookFetchDatabase::class.java,name)
-                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11,BookFetchDatabase.MIGRATION_11_12).build()
+                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11,BookFetchDatabase.MIGRATION_11_12,BookFetchDatabase.MIGRATION_12_13).build()
                 val migrated=open()
                 try {
                     val old=requireNotNull(migrated.downloads().find("old"))
+                    assertEquals("AudioBook",old.bookKind)
+                    assertEquals("TextBook",migrated.downloads().find("old-text")?.bookKind)
+                    assertEquals("TextSerial",migrated.downloads().find("old-serial")?.bookKind)
+                    assertEquals("ComicBook",migrated.downloads().find("old-comic")?.bookKind)
+                    assertEquals("unknown",migrated.downloads().find("foreign")?.bookKind)
+                    assertEquals("AudioBook:old",old.bookId)
                     assertEquals(1234L,old.bytesDownloaded)
                     assertEquals(AudioSaveMode.M4B,AudioSaveMode.fromStored(old.mergeAudio,old.audioContainer))
                     assertNull(old.audioEncoding)
@@ -254,8 +261,8 @@ class AudioIntegrationTest {
                     assertNull(old.transcodeAudioMs)
                     assertNull(old.transcodeReusedChapters)
                     assertNull(old.comicFormat)
-                    migrated.downloads().upsert(old.copy(id="comic",bookId="ComicBook:new",audioContainer=null,audioQuality=null,mergeAudio=false,comicFormat="pdf"))
-                    migrated.downloads().upsert(old.copy(id="new",bookId="AudioBook:new",audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000,transcodeReusedChapters=1))
+                    migrated.downloads().upsert(old.copy(id="comic",bookId="ComicBook:new",bookKind="ComicBook",audioContainer=null,audioQuality=null,mergeAudio=false,comicFormat="pdf"))
+                    migrated.downloads().upsert(old.copy(id="new",bookId="AudioBook:new",bookKind="AudioBook",audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000,transcodeReusedChapters=1))
                 } finally { migrated.close() }
                 val reopened=open()
                 try {
@@ -268,6 +275,8 @@ class AudioIntegrationTest {
                     assertEquals(1,new.transcodeReusedChapters)
                     assertNotNull(reopened.downloads().find("old"))
                     assertEquals("pdf",reopened.downloads().find("comic")?.comicFormat)
+                    assertEquals("ComicBook",reopened.downloads().find("comic")?.bookKind)
+                    assertEquals("AudioBook",new.bookKind)
                 } finally { reopened.close() }
             } finally { context.deleteDatabase(name) }
         }

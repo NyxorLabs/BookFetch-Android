@@ -26,6 +26,31 @@ class ParallelQueueTest {
         }
     }
 
+    @Test fun opaqueIdsAndDifferentSourcesKeepIndependentKindsAndIdentity() = runBlocking {
+        withTimeout(10000) {
+            val dao = FakeDao()
+            val received = mutableMapOf<String, String>()
+            val handler = DownloadHandler { job, _ ->
+                received[job.providerId] = job.bookKind
+                SavedEpub("content://fixture/" + job.id, 100)
+            }
+            val queue = DownloadQueue(dao, mapOf("a" to handler, "b" to handler),
+                deleteOutput = { _, _ -> }, clearPartial = {}, readPartial = { 0L to null })
+            val id = "opaque-42"
+            val audio = BookReference("a", id, "Audio", kind = "AudioBook")
+            val text = BookReference("b", id, "Text", kind = "TextBook")
+            assertTrue(queue.enqueue(audio, true))
+            assertTrue(queue.enqueue(text, true))
+            assertFalse(queue.enqueue(audio, true))
+            assertTrue(QueueStates.usesChapterCache(requireNotNull(dao.findBook("a", id))))
+            assertFalse(QueueStates.usesChapterCache(requireNotNull(dao.findBook("b", id))))
+            queue.runUntilIdle()
+            assertEquals(mapOf("a" to "AudioBook", "b" to "TextBook"), received)
+            assertEquals(QueueStates.COMPLETED, dao.findBook("a", id)?.state)
+            assertEquals(QueueStates.COMPLETED, dao.findBook("b", id)?.state)
+        }
+    }
+
     @Test fun changingLimitAndPausingOneJobDoNotCancelOthers() = runBlocking {
         withTimeout(10000) {
             val dao = FakeDao()

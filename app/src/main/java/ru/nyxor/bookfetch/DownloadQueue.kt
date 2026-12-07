@@ -7,6 +7,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.provider.ProviderRegistry
 
 // Provider-specific adapters implement this; the queue never receives credentials or URLs.
@@ -28,18 +29,18 @@ internal object QueueStates {
     fun canRetry(state: String) = state in setOf(FAILED, CANCELED, INTERRUPTED)
     fun canRetry(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && canRetry(job.state)
     fun canResume(state: String) = state == PAUSED || state == INTERRUPTED
-    fun usesEpisodeCache(job: DownloadJobEntity) = job.bookId.startsWith("TextSerial:")
-    fun usesChapterCache(job: DownloadJobEntity) = job.bookId.startsWith("AudioBook:") || usesEpisodeCache(job)
+    fun usesEpisodeCache(job: DownloadJobEntity) = job.isSerial
+    fun usesChapterCache(job: DownloadJobEntity) = job.isAudio || usesEpisodeCache(job)
     fun retainsChapterCache(job: DownloadJobEntity, error: String?) =
         if (usesEpisodeCache(job)) error in setOf("network","rate","folder","serial_cache","epub_prepare","serial_merge")
-        else job.bookId.startsWith("AudioBook:") && retainsAudioCache(error)
+        else job.isAudio && retainsAudioCache(error)
     fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
     fun canResume(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && (canResume(job.state) ||
         (job.state == FAILED && usesChapterCache(job) && retainsChapterCache(job,job.errorCode) && job.bytesDownloaded > 0))
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
         (job.state == RUNNING && (job.stage in setOf("metadata", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify") ||
-            (job.stage == "audio_transcode" && job.bookId.startsWith("AudioBook:") &&
+            (job.stage == "audio_transcode" && job.isAudio &&
                 AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer) == AudioSaveMode.MP3_CHAPTERS)))
     fun canDeleteFile(job: DownloadJobEntity) = job.state == COMPLETED && !job.outputUri.isNullOrBlank()
     fun canCancel(job: DownloadJobEntity) = job.state in setOf(QUEUED, PAUSED) ||
@@ -232,12 +233,13 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
         require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
             else audioEncoding == null)
-        require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook", "TextSerial", "ComicBook") && book.id.startsWith(book.kind + ":"))
+        require(book.providerId in handlers && BookKind.downloadable(book.kind) && book.id.isNotBlank())
+        require(providers.get(book.providerId)?.acceptsDownloadReference(book) != false)
         val inserted = mutex.withLock {
             ensureInitializedLocked()
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
-                providerId = book.providerId, bookId = book.id, title = book.title,
+                providerId = book.providerId, bookId = book.id, title = book.title, bookKind = book.kind,
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
                 coverUrl = providers.coverUrl(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") quality.stored else null,

@@ -28,10 +28,10 @@ class BookFetchApplication : Application() {
     val downloadQueue by lazy {
         DownloadQueue(database.downloads(), mapOf("yandex" to DownloadHandler { job, progress ->
             val folder = settings.settings.first().folderUri
-            if (job.bookId.startsWith("AudioBook:")) audioDownloader.download(job, folder, progress)
-            else if (job.bookId.startsWith("TextSerial:")) serialDownloader.download(job,folder,progress)
+            if (job.isAudio) audioDownloader.download(job, folder, progress)
+            else if (job.isSerial) serialDownloader.download(job,folder,progress)
             else {
-                val book = BookReference(job.providerId, job.bookId, job.title, kind = if(job.bookId.startsWith("ComicBook:")) "ComicBook" else "TextBook")
+                val book = BookReference(job.providerId, job.bookId, job.title, kind = job.bookKind)
                 epubDownloader.download(job.id, book, folder, job.exportAuthorized, progress, job.comicFormat)
             }
         }), deleteOutput = downloadStorage::deleteSavedOutput,
@@ -46,7 +46,7 @@ class BookFetchApplication : Application() {
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")
-            .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3, BookFetchDatabase.MIGRATION_3_4, BookFetchDatabase.MIGRATION_4_5, BookFetchDatabase.MIGRATION_5_6, BookFetchDatabase.MIGRATION_6_7, BookFetchDatabase.MIGRATION_7_8, BookFetchDatabase.MIGRATION_8_9, BookFetchDatabase.MIGRATION_9_10, BookFetchDatabase.MIGRATION_10_11, BookFetchDatabase.MIGRATION_11_12).build()
+            .addMigrations(BookFetchDatabase.MIGRATION_1_2, BookFetchDatabase.MIGRATION_2_3, BookFetchDatabase.MIGRATION_3_4, BookFetchDatabase.MIGRATION_4_5, BookFetchDatabase.MIGRATION_5_6, BookFetchDatabase.MIGRATION_6_7, BookFetchDatabase.MIGRATION_7_8, BookFetchDatabase.MIGRATION_8_9, BookFetchDatabase.MIGRATION_9_10, BookFetchDatabase.MIGRATION_10_11, BookFetchDatabase.MIGRATION_11_12, BookFetchDatabase.MIGRATION_12_13).build()
     }
 }
 

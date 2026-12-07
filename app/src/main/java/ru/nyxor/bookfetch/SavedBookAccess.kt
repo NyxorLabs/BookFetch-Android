@@ -16,9 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal fun savedKindLabel(job: DownloadJobEntity): Int = when {
-    job.bookId.startsWith("AudioBook:") -> R.string.kind_audio
-    job.bookId.startsWith("TextSerial:") -> R.string.kind_serial
-    job.bookId.startsWith("ComicBook:") -> R.string.kind_comic
+    job.isAudio -> R.string.kind_audio
+    job.isSerial -> R.string.kind_serial
+    job.isComic -> R.string.kind_comic
     else -> R.string.kind_text
 }
 
@@ -41,7 +41,7 @@ internal object SavedBookAccess {
         val ref=requireNotNull(job.outputUri)
         require(ref.isNotBlank())
         return if(AudioOutput.isGroup(ref)) {
-            require(job.bookId.startsWith("AudioBook:"))
+            require(job.isAudio)
             AudioOutput.decode(ref,job.bytesDownloaded)
         } else listOf(AudioOutputFile(ref,job.bytesDownloaded))
     }
@@ -88,10 +88,10 @@ internal object SavedBookAccess {
     }
 
     suspend fun inspect(context: Context,job: DownloadJobEntity): SavedBookMembers=withContext(Dispatchers.IO) {
-        val audio=job.bookId.startsWith("AudioBook:")
+        val audio=job.isAudio
         var missing=false
         val files=recordedFiles(job).mapNotNull { entry ->
-            try { readMember(context,entry,audio,job.bookId.startsWith("ComicBook:")) }
+            try { readMember(context,entry,audio,job.isComic) }
             catch(e: CancellationException) { throw e }
             catch(_: Exception) { missing=true;null }
         }
