@@ -23,7 +23,7 @@ application ID and distribution certificate but use different version codes:
 | x86 | 1043 | 3 |
 | x86_64 | 1044 | 4 |
 
-For each new candidate or release, increase the base by at least 10 (alpha.5: 1080–1084; next: 1090).
+For each new candidate or release, increase the base by at least 10 (alpha.6: 1090–1094; next: 1100).
 All codes must exceed all previously distributed codes, including prereleases.
 Use the same base as the universal/debug versionCode. The verifier checks the
 exact mapping independently against both Gradle output metadata and APK

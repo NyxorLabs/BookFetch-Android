@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0-alpha.6
+- COMICS-001B: integrate the experimentally verified authenticated HTTP/1.1 GET for ordinary, authorized comic archives at the exact HTTPS host comicbook.bookmate.ru. Credentials remain isolated from all other media hosts. No redirects on this origin, no client spoofing, no TLS exceptions; existing access/protection checks and archive validation remain in force.
+- Explain comic export and CDN token usage in individual, series and retry confirmation dialogs. Add synthetic tests of host boundaries, credential scope, consent and terminal refusal. Real-device verification remains pending; the source's documented token audience and export terms have not been independently established.
+- DIAG-005 (owner's TrueNAS, 2026-12-07): received 27,922,342 bytes, ZIP CRC passed, 306 JPEG pages decoded, no protection markers or encrypted entries detected, temporary archive removed. This observation is not blanket export permission.
+- Version codes 1090–1094; stable release, EPUB/audio downloads and server repository unchanged.
+
 ## 1.1.0-alpha.5
 - COMICS-001B: bounded HTTPS redirects (up to three) for explicitly authorized original archive export URLs; preserve TLS verification, public DNS filtering and same-origin credential isolation. Do not follow redirects on the legacy metadata-only path. HTTP 401/403/429 remain terminal.
 - Do not carry Range/If-Range to a redirected representation; interrupted redirected transfers start fresh. Synthetic redirect, credential isolation and terminal refusal tests. No change to source identity, API endpoints, EPUB/audio download rules, or public releases.
