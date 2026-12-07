@@ -98,8 +98,15 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         dao.recoverInterrupted()
         // Repair the display after process death using actual cache inventory.
         for (row in dao.observeAll().first()) {
-            if (row.id in _removing.value || !QueueStates.usesChapterCache(row) ||
-                row.errorCode == "publication_uncertain") continue
+            if (row.id in _removing.value) continue
+            // A missing source is not a failed transfer. Preserve its cached bytes,
+            // options and history until the source is installed again.
+            if (!hasHandler(row.providerId)) {
+                if (row.state == QueueStates.QUEUED)
+                    dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null))
+                continue
+            }
+            if (!QueueStates.usesChapterCache(row) || row.errorCode == "publication_uncertain") continue
             if (row.state == QueueStates.CANCELED || row.state == QueueStates.COMPLETED ||
                 (row.state == QueueStates.FAILED && !QueueStates.retainsChapterCache(row,row.errorCode))) {
                 clearPartial(row.id)
@@ -113,6 +120,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val _engineError = MutableStateFlow(false)
     val engineError = _engineError.asStateFlow()
     val jobs = dao.observeAll()
+    fun hasHandler(providerId: String): Boolean = providerId in handlers
     private val _removing = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val removing = _removing.asStateFlow()
     private val _removalErrors = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -267,7 +275,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
-            if (id in _removing.value || !QueueStates.canRetry(row)) return@withLock
+            if (id in _removing.value || !hasHandler(row.providerId) || !QueueStates.canRetry(row)) return@withLock
             clearPartial(row.id)
             dao.upsert(QueueStates.reset(row).copy(exportAuthorized = exportAuthorized))
         }
@@ -292,7 +300,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
-            if (id in _removing.value || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
+            if (id in _removing.value || !hasHandler(row.providerId) || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
             dao.upsert(retained(row, QueueStates.QUEUED))
         }
     }
@@ -376,6 +384,11 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     ensureInitializedLocked()
                     while (active.size < limit.value) {
                         val row = dao.nextQueued() ?: break
+                        // Also guard a row inserted after initial recovery.
+                        if (!hasHandler(row.providerId)) {
+                            dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null))
+                            continue
+                        }
                         val running = row.copy(state = QueueStates.RUNNING, stage = "metadata",
                             bytesDownloaded = row.bytesDownloaded, totalBytes = row.totalBytes,
                             errorCode = null, outputUri = null,

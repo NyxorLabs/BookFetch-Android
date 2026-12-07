@@ -369,4 +369,5 @@
     <string name="search_comic_export_notice">Export only files you are authorized to download.</string>
     <string name="catalog_no_sources">No sources included in this build.</string>
     <string name="catalog_account_controls_unavailable">Account controls are not provided for this source.</string>
+    <string name="queue_source_missing">This source is not included in this build or has no download handler. Retained progress is kept; install a compatible build with the source to continue. You can still remove the record.</string>
 </resources>

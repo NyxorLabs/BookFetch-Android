@@ -96,7 +96,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             }
         )
     }
-    val retrying=jobs.firstOrNull { it.id==pendingRetry && QueueStates.canRetry(it) && it.id !in removing }
+    val retrying=jobs.firstOrNull { it.id==pendingRetry && queue.hasHandler(it.providerId) && QueueStates.canRetry(it) && it.id !in removing }
     LaunchedEffect(pendingRetry,retrying?.id) {
         if(pendingRetry!=null && retrying==null) pendingRetry=null
     }
@@ -174,7 +174,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             } })
     }
     val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
-    val queuedCount = jobs.count { it.state == QueueStates.QUEUED }
+    val queuedCount = jobs.count { it.state == QueueStates.QUEUED && queue.hasHandler(it.providerId) }
     val sections=remember(jobs) { downloadSections(jobs) }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -190,7 +190,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                         Text(stringResource(R.string.download_notifications_enable))
                     }
                 }
-                if (jobs.any { it.state == QueueStates.QUEUED }) {
+                if (queuedCount > 0) {
                     Button(onClick = { DownloadForegroundService.requestStart(context, queue) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.queue_start))
                     }
@@ -215,7 +215,11 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 Text(sourceName+" · "+stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
                             }
                         }
+                        val sourceAvailable = queue.hasHandler(job.providerId)
                         DownloadJobSummary(job)
+                        if (!sourceAvailable && job.state != QueueStates.COMPLETED) {
+                            Text(stringResource(R.string.queue_source_missing), style = MaterialTheme.typography.bodySmall)
+                        }
                         if(job.state==QueueStates.COMPLETED && job.id !in removing) SavedBookActions(job)
                         removalErrors[job.id]?.let { code ->
                             Text(stringResource(if (code == "delete_file") R.string.queue_delete_failed else R.string.queue_error), color = MaterialTheme.colorScheme.error)
@@ -225,8 +229,8 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                 Text(stringResource(if (removing[job.id] == true) R.string.queue_deleting_files else R.string.queue_deleting_record))
                             }
-                        } else if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
-                            QueueStates.canCancel(job) || QueueStates.canRetry(job) || QueueStates.canRemove(job.state)) {
+                        } else if (QueueStates.canPause(job) || (sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized) ||
+                            QueueStates.canCancel(job) || (sourceAvailable && QueueStates.canRetry(job)) || QueueStates.canRemove(job.state)) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -235,7 +239,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 if (QueueStates.canPause(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
                                     change(job.id) { queue.pause(job.id) }
                                 }) { Text(stringResource(R.string.queue_pause)) }
-                                if (QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
+                                if (sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
                                     change(job.id) {
                                         queue.resume(job.id)
                                         DownloadForegroundService.requestStart(context, queue)
@@ -244,7 +248,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
                                     pendingCancel=job.id
                                 },modifier=Modifier.testTag("cancel-job-"+job.id)) { Text(stringResource(R.string.queue_cancel_action)) }
-                                if (QueueStates.canRetry(job)) Button(enabled = !isBusy(job.id), onClick = {
+                                if (sourceAvailable && QueueStates.canRetry(job)) Button(enabled = !isBusy(job.id), onClick = {
                                     pendingRetry = job.id
                                 }) { Text(stringResource(R.string.queue_retry)) }
                                 if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {

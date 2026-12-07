@@ -369,4 +369,5 @@
     <string name="search_comic_export_notice">Экспортируйте только файлы, которые разрешено скачивать.</string>
     <string name="catalog_no_sources">В эту сборку не включены источники.</string>
     <string name="catalog_account_controls_unavailable">Для этого источника нет отдельного управления аккаунтом.</string>
+    <string name="queue_source_missing">Источник не включён в эту сборку или не поддерживает загрузку. Сохранённый прогресс не удаляется. Для продолжения установите совместимую сборку с этим источником. Запись можно удалить.</string>
 </resources>
