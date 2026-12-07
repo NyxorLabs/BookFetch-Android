@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0-rc.1
+- Release candidate for comic support: authorized CBZ and PDF export, shared original-page selection without redundant previews, format-specific progress and metadata, and safe duplicate filenames. Includes the alpha.9 implementation without new functional changes.
+- Alpha.9 CI [47746803163](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/47746803163) passed; owner reported normal saving on the phone after STORAGE-001. This is a targeted confirmation, not a complete storage-provider or format matrix.
+- Update bilingual README and add [1.1.0 acceptance checklist](docs/ACCEPTANCE-1.1.0-RC1.md). Final regression, device and F-Droid checks remain pending. Version codes 1130–1134. Candidate artifact only; no tag, release, or server change.
+
 ## 1.1.0-alpha.9
 - STORAGE-001: select an unused single-file name before creation in selected SAF folders and MediaStore Downloads, inserting the counter before the file extension (e.g. `Comic (1).cbz`). Legacy Downloads uses the same candidate rule with atomic file creation. Verify the actual provider display name before writing and after publication; roll back only the newly created file if the provider returns an invalid extension. Do not silently overwrite or rename existing files. Audio folders and saved references are unchanged.
 - Add naming unit tests and a MediaStore duplicate-save instrumentation test for CBZ, PDF and EPUB. SAF physical-device verification remains pending; providers can hide occupied names or reject operations, in which case publication fails safely rather than reporting a malformed file as saved.
