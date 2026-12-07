@@ -123,6 +123,28 @@ jobs:
             1.1.0 1140
       - name: Build independently linked replacement library and re-sign test APK
         run: bash native/mp3/verify-replacement.sh "$RUNNER_TEMP/bookfetch-mp3"
+      - name: Stage provider-switch APKs signed with the same debug key
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          dest="$RUNNER_TEMP/bookfetch-provider-switch"
+          mkdir -p "$dest"
+          app=app/build/outputs/apk/debug/app-debug.apk
+          testapk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          cp "$app" "$dest/yandex.apk"
+          cp "$testapk" "$dest/yandex-test.apk"
+          gradle --no-daemon -PbookfetchProviders=empty -PbookfetchMp3NativeDir="$root/jniLibs" \
+            -PbookfetchMp3NoticeDir="$root/assets" \
+            -PbookfetchTestFixtureDir="$RUNNER_TEMP/bookfetch-android-fixtures" \
+            :app:assembleDebug :app:assembleDebugAndroidTest
+          cp "$app" "$dest/empty.apk"
+          cp "$testapk" "$dest/empty-test.apk"
+          # Restore the exact original native candidate for the existing integration suite.
+          cp "$dest/yandex.apk" "$app"
+          cp "$dest/yandex-test.apk" "$testapk"
+          for file in "$dest/"*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file"
+          done
       - name: Free disk space for Android instrumentation
         run: |
           set -euo pipefail
@@ -166,6 +188,8 @@ jobs:
             ${{ runner.temp }}/bookfetch-emulator/instrumentation-summary.json
             ${{ runner.temp }}/bookfetch-emulator/replacement-instrumentation.txt
             ${{ runner.temp }}/bookfetch-emulator/replacement-instrumentation-summary.json
+            ${{ runner.temp }}/bookfetch-emulator/provider-switch-*.txt
+            ${{ runner.temp }}/bookfetch-emulator/provider-switch-*.json
           if-no-files-found: ignore
       - name: Report failed unit tests
         if: failure()

@@ -1,6 +1,6 @@
 import unittest
 
-from instrumentation_report import EXPECTED, parse
+from instrumentation_report import EXPECTED, SWITCH_TEST, parse
 
 
 def sample(items=None, fail=None, skip=None, omit=None, finish=True):
@@ -43,6 +43,12 @@ class InstrumentationReportTest(unittest.TestCase):
         self.assertFalse(parse(sample().replace("INSTRUMENTATION_CODE: -1",
                                                 "INSTRUMENTATION_CODE: 0"))["ok"])
         self.assertFalse(parse(sample().replace(f"numtests={len(EXPECTED)}", f"numtests={len(EXPECTED)+1}"))["ok"])
+
+    def test_targeted_provider_switch_requires_exact_test(self):
+        self.assertTrue(parse(sample(SWITCH_TEST), SWITCH_TEST, exact=True)["ok"])
+        self.assertFalse(parse(sample(), SWITCH_TEST, exact=True)["ok"])
+        self.assertFalse(parse(sample(SWITCH_TEST, fail="providerSwitch"), SWITCH_TEST, exact=True)["ok"])
+        self.assertFalse(parse(sample(SWITCH_TEST), EXPECTED)["ok"])
 
     def test_abort(self):
         self.assertFalse(parse(sample() + "\nINSTRUMENTATION_ABORTED: crash")["ok"])
