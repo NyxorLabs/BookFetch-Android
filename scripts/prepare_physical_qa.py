@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build-only QA overlay and strict manifest checks. No distribution credentials."""
+import os
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
@@ -9,7 +10,7 @@ ANDROID = "http://schemas.android.com/apk/res/android"
 TOOLS = "http://schemas.android.com/tools"
 A = "{" + ANDROID + "}"
 T = "{" + TOOLS + "}"
-PACKAGE = "ru.nyxor.bookfetch.qa"
+PACKAGE = "ru.nyxor.bookfetch.qa" + (".media" if os.environ.get("BOOKFETCH_PHYSICAL_QA_MODE") == "media" else "")
 ET.register_namespace("android", ANDROID)
 ET.register_namespace("tools", TOOLS)
 
@@ -62,7 +63,7 @@ def prepare(aar, gradle, overlay):
     anchor = '    val ciDebugKey = System.getenv("BOOKFETCH_CI_DEBUG_KEYSTORE")'
     require(data.count(anchor) == 1, "Gradle QA patch anchor missing")
     gradle.write_text(data.replace(anchor, '    buildTypes.getByName("debug") {\n'
-                                  '        applicationIdSuffix = ".qa"\n'
+                                  f'        applicationIdSuffix = "{PACKAGE.removeprefix("ru.nyxor.bookfetch")}"\n'
                                   '        versionNameSuffix = "-qa"\n'
                                   '    }\n' + anchor))
 
