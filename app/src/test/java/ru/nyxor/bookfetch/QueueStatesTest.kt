@@ -53,6 +53,16 @@ class QueueStatesTest {
         assertFalse(QueueStates.canResume(QueueStates.COMPLETED))
     }
 
+    @Test fun comicRequestStagesArePausableAndReschedulable() {
+        for(stage in listOf("comic_resource","comic_archive_metadata","comic_archive_connect")) {
+            val row=job(QueueStates.RUNNING,stage).copy(bookId="ComicBook:book")
+            assertTrue(QueueStates.canPause(row))
+            assertTrue(QueueStates.canCancel(row))
+            assertEquals(QueueStates.QUEUED,interruptedTransferState(row,true))
+            assertEquals(QueueStates.INTERRUPTED,interruptedTransferState(row,false))
+        }
+    }
+
     @Test fun mp3ProfileSnapshotSurvivesRetryAndProcessingFailure() {
         val original = job(QueueStates.FAILED).copy(bookId="AudioBook:book",
             mergeAudio=true,audioContainer="mp3",audioEncoding="vbr4")

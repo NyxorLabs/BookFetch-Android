@@ -394,4 +394,8 @@
     <string name="cbz_metadata_invalid">Comic archive metadata is invalid or inconsistent.</string>
     <string name="cbz_file_missing">The source archive was not found (HTTP 404).</string>
     <string name="cbz_redirect">The archive server returned a redirect. The link was not followed.</string>
+    <string name="cbz_resource_stage">Requesting comic information</string>
+    <string name="cbz_archive_metadata_stage">Requesting comic archive metadata</string>
+    <string name="cbz_archive_connect_stage">Connecting to the comic archive server</string>
+    <string name="cbz_archive_forbidden">The archive server refused access (HTTP 403). Download stopped.</string>
 </resources>

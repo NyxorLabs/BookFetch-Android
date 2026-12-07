@@ -416,6 +416,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
             "audio_transcode" -> R.string.audio_transcode_stage
+            "comic_resource" -> R.string.cbz_resource_stage
+            "comic_archive_metadata" -> R.string.cbz_archive_metadata_stage
+            "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; job.bookId.startsWith("ComicBook:") -> R.string.cbz_transfer; else -> R.string.epub_transfer }
             "validate" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_validate else R.string.epub_validate
             "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.bookId.startsWith("ComicBook:") -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
@@ -550,6 +553,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
             "audio_transcode" -> R.string.audio_transcode_stage
+            "comic_resource" -> R.string.cbz_resource_stage
+            "comic_archive_metadata" -> R.string.cbz_archive_metadata_stage
+            "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; job.bookId.startsWith("ComicBook:") -> R.string.cbz_transfer; else -> R.string.epub_transfer }
             "validate" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_validate else R.string.epub_validate
             "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.bookId.startsWith("ComicBook:") -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
@@ -573,6 +579,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "cbz_metadata_missing" -> R.string.cbz_metadata_missing
         "cbz_metadata_invalid" -> R.string.cbz_metadata_invalid
         "cbz_file_missing" -> R.string.cbz_file_missing
+        "cbz_archive_forbidden" -> R.string.cbz_archive_forbidden
         "cbz_redirect" -> R.string.cbz_redirect
         "protected" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_protected else R.string.epub_protected
         "epub_limit" -> R.string.epub_limit

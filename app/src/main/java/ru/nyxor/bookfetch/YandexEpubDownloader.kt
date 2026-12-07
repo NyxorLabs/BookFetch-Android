@@ -83,11 +83,12 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
             var prepared = temp
             var metadataFile: File? = null
             try {
-                progress(EpubProgress("metadata"))
+                progress(EpubProgress(if(comic) "comic_resource" else "metadata"))
                 val base = "https://api.bookmate.yandex.net/api/v5/" + (if(comic) "comicbooks/" else "books/") + uid
                 val resource = fetchMetadata(base,token)
                 val archive = if(comic) {
                     YandexComicExport.directArchive(resource,uid) ?: run {
+                        progress(EpubProgress("comic_archive_metadata"))
                         val metadata=try { fetchMetadata(base+"/metadata.json",token) }
                         catch(e: EpubFailure) {
                             if(e.code=="unavailable") throw EpubFailure("cbz_metadata_missing")
@@ -103,7 +104,7 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                 // The cache identity is hashed by EpubPartialCache; no URL/token on disk.
                 val binding = partials.identity(if(comic) "comic:"+uid+":"+archive else uid,token)
                 val details = EpubMetadata.fromYandex(resource)
-                progress(EpubProgress("metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
+                progress(EpubProgress(if(comic) "comic_archive_connect" else "metadata", coverUrl = DownloadPresentation.sourceCover(resource)))
                 ctx.ensureActive()
                 transfer(jobId, archive, token, binding, progress, comic)
                 progress(EpubProgress("validate", temp.length()))
@@ -176,11 +177,13 @@ internal class YandexEpubDownloader(context: Context, private val account: Yande
                     header("If-Range", saved.etag)
                 }
             }.build()
+            if(comic) progress(EpubProgress("comic_archive_connect",saved?.bytes ?: 0L,saved?.total))
             val finished = executeCancellable((if(comic) comicClient else client).newCall(req)) { response ->
                 ctx.ensureActive()
                 if (saved != null && response.code == 416) return@executeCancellable false
                 val append = saved != null && response.code == 206
                 if(comic) when(response.code) {
+                    403 -> throw EpubFailure("cbz_archive_forbidden")
                     404 -> throw EpubFailure("cbz_file_missing")
                     in 300..399 -> throw EpubFailure("cbz_redirect")
                 }
