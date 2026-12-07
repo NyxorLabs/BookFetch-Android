@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "BookFetch-Android"
-include(":app", ":provider-api")
+include(":app", ":provider-api", ":core")

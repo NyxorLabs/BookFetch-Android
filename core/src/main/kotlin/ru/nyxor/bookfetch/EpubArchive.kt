@@ -38,7 +38,7 @@ object EpubArchive {
     private const val CONTAINER = "urn:oasis:names:tc:opendocument:xmlns:container"
     private const val OPF = "http://www.idpf.org/2007/opf"
 
-    internal fun xml(zip: ZipFile, path: String): Element {
+    fun xml(zip: ZipFile, path: String): Element {
         if (!safeName(path)) throw EpubFailure("epub_package")
         val entry = zip.getEntry(path) ?: throw EpubFailure("epub_package")
         if (entry.isDirectory || entry.size !in 1..1048576) throw EpubFailure("epub_package")
@@ -57,7 +57,7 @@ object EpubArchive {
         return document.documentElement ?: throw EpubFailure("epub_package")
     }
 
-    internal fun children(root: Element, ns: String, name: String): List<Element> =
+    fun children(root: Element, ns: String, name: String): List<Element> =
         (0 until root.childNodes.length).mapNotNull { root.childNodes.item(it) as? Element }
             .filter { it.namespaceURI == ns && it.localName == name }
 
@@ -85,7 +85,7 @@ object EpubArchive {
             if (items.isEmpty() || refs.isEmpty() || refs.any { it.getAttribute("idref") !in ids })
                 throw EpubFailure("epub_package")
         } catch (e: EpubFailure) { throw e }
-        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: java.util.concurrent.CancellationException) { throw e }
         catch (_: Exception) { throw EpubFailure("epub_package") }
     }
 
@@ -147,7 +147,7 @@ object EpubArchive {
                 return repair
             }
         } catch (e: EpubFailure) { throw e }
-        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: java.util.concurrent.CancellationException) { throw e }
         catch (_: Exception) { throw EpubFailure("epub_zip") }
     }
 
@@ -195,7 +195,7 @@ object EpubArchive {
             success = true
             return temp
         } catch (e: EpubFailure) { throw e }
-        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: java.util.concurrent.CancellationException) { throw e }
         catch (_: Exception) { throw EpubFailure("epub_prepare") }
         finally { if (!success) temp.delete() }
     }

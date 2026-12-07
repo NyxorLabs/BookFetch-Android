@@ -17,14 +17,6 @@ enum class AudioSaveMode(val merge: Boolean, val container: String?) {
     }
 }
 
-internal fun audioSaveModeLabel(mode: AudioSaveMode): Int = when(mode) {
-    AudioSaveMode.CHAPTERS -> R.string.audio_separate
-    AudioSaveMode.M4A -> R.string.audio_merge_option
-    AudioSaveMode.M4B -> R.string.audio_merge_m4b
-    AudioSaveMode.MP3_CHAPTERS -> R.string.audio_mp3_chapters
-    AudioSaveMode.MP3_BOOK -> R.string.audio_mp3_book
-}
-
 enum class Mp3Encoding(val stored: String, val kbps: Int, val vbr: Int) {
     CBR64("cbr64",64,-1), CBR96("cbr96",96,-1), CBR128("cbr128",128,-1),
     VBR2("vbr2",0,2), VBR4("vbr4",0,4), VBR6("vbr6",0,6), VBR8("vbr8",0,8);

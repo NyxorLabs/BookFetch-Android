@@ -5,11 +5,11 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
-internal enum class DownloadSizeUnit { BYTE, KB, MB, GB, TB, PB, EB }
-internal data class FormattedDownloadSize(val number: String, val unit: DownloadSizeUnit)
+enum class DownloadSizeUnit { BYTE, KB, MB, GB, TB, PB, EB }
+data class FormattedDownloadSize(val number: String, val unit: DownloadSizeUnit)
 
 /** Decimal storage units (1 KB = 1000 bytes); persisted values remain exact bytes. */
-internal fun formatDownloadSize(bytes: Long, locale: Locale): FormattedDownloadSize {
+fun formatDownloadSize(bytes: Long, locale: Locale): FormattedDownloadSize {
     var value = BigDecimal.valueOf(bytes.coerceAtLeast(0))
     val base = BigDecimal.valueOf(1000)
     var unit = 0

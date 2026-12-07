@@ -4,7 +4,7 @@ import java.util.Locale
 
 /** Reserve the counter before the extension ourselves. Providers may not know
  * the MIME-to-extension mapping of CBZ and can otherwise append it at the end. */
-internal object SingleFileNames {
+object SingleFileNames {
     private const val MAX_INDEX = 9999
     private fun split(name: String): Pair<String,String> {
         val dot=name.lastIndexOf('.')
