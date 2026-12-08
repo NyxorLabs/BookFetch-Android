@@ -1,0 +1,8 @@
+<resources>
+    <string name="series_auth">Sign in to the source to view the series.</string>
+    <string name="open_source">Open at source</string>
+    <string name="epub_auth">No valid source credentials. Sign in again in Catalogs.</string>
+    <string name="books_http_401">The source rejected the credentials (HTTP 401).</string>
+    <string name="books_http_403">The source denied access (HTTP 403). Download stopped.</string>
+    <string name="cbz_cdn_notice">Account credentials may be used for authorized original-file export from the source.</string>
+</resources>

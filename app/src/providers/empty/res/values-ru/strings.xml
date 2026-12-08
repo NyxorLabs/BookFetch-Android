@@ -1,0 +1,8 @@
+<resources>
+    <string name="series_auth">Для просмотра серии войдите в аккаунт источника.</string>
+    <string name="open_source">Открыть в источнике</string>
+    <string name="epub_auth">Нет действующих данных входа. Войдите снова в разделе «Каталоги».</string>
+    <string name="books_http_401">Источник отклонил данные входа (HTTP 401).</string>
+    <string name="books_http_403">Источник отказал в доступе (HTTP 403). Загрузка остановлена.</string>
+    <string name="cbz_cdn_notice">Данные аккаунта могут использоваться для разрешённого экспорта исходного файла из источника.</string>
+</resources>

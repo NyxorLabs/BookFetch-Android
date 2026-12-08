@@ -1,0 +1,5 @@
+<resources>
+    <string name="action_keep">Оставить без изменений</string>
+    <string name="audio_unknown_author">Неизвестный автор</string>
+    <string name="audio_unknown_title">Без названия</string>
+</resources>

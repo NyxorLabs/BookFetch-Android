@@ -21,6 +21,26 @@ class AudioNetworkRetryTest {
         assertEquals(listOf(5000L,15000L),waits)
     }
 
+    @Test fun metadataTransportFailuresRetryWithoutRepeatingCompletedRequests() = runBlocking {
+        var attempts=0
+        val waits=mutableListOf<Long>()
+        val result=retryAudioMetadata(wait={waits.add(it)}) {
+            if(++attempts<3) throw IOException("synthetic transport")
+            "metadata"
+        }
+        assertEquals("metadata",result)
+        assertEquals(3,attempts)
+        assertEquals(listOf(5000L,15000L),waits)
+        for(code in listOf("books_401","books_403","protected","audio_limit","rate")) {
+            var count=0
+            try {
+                retryAudioMetadata(wait={}) { count++; throw EpubFailure(code) }
+                fail("Expected provider failure")
+            } catch(e:EpubFailure) { assertEquals(code,e.code) }
+            assertEquals(1,count)
+        }
+    }
+
     @Test fun stopsAfterBoundedRetries() = runBlocking {
         var attempts = 0
         try {

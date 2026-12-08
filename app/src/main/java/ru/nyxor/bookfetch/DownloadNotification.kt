@@ -22,6 +22,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
@@ -35,10 +36,10 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "comic_pdf" -> R.string.comic_pdf_stage
             "comic_pdf_verify" -> R.string.comic_pdf_verify
-            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; job.bookId.startsWith("ComicBook:") -> R.string.cbz_transfer; else -> R.string.epub_transfer }
-            "validate" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_validate else R.string.epub_validate
-            "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.bookId.startsWith("ComicBook:") -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
-            "save" -> if (job.bookId.startsWith("AudioBook:") == true) R.string.audio_save else R.string.epub_save
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; else -> R.string.epub_transfer }
+            "validate" -> if(job.isComic) R.string.cbz_validate else R.string.epub_validate
+            "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.isComic -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
+            "save" -> if (job.isAudio == true) R.string.audio_save else R.string.epub_save
             else -> R.string.download_notification_start
         }
     }
@@ -48,7 +49,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
     val percent = jobNotificationPercent(job)
     return when {
         job.stage=="comic_pdf" && job.chaptersTotal!=null -> getString(R.string.comic_pdf_pages,job.chaptersDone ?: 0,job.chaptersTotal)
-        job.stage == "audio_merge" && total != null && total in 1..AudioExport.MAX_CHAPTERS.toLong() && done != null && percent != null ->
+        job.stage == "audio_merge" && total != null && total in 1..AudioLimits.MAX_CHAPTERS.toLong() && done != null && percent != null ->
             getString(R.string.audio_merge_progress, done.coerceIn(0L,total).toInt(),total.toInt(),percent)
         job.stage == "audio_transcode" && percent != null && job.currentChapter != null && job.chaptersTotal != null ->
             getString(R.string.audio_transcode_notification,job.currentChapter,job.chaptersTotal,percent)
@@ -63,9 +64,16 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
     }
 }
 
-internal fun notificationChapterPercent(job: DownloadJobEntity): Int? =
-    if (job.state == QueueStates.RUNNING && job.stage == "audio_transcode")
-        job.transcodeChapterPermille?.coerceIn(0,1000)?.div(10) else null
+internal fun notificationChapterPercent(job: DownloadJobEntity): Int? {
+    if (job.state != QueueStates.RUNNING) return null
+    return when (job.stage) {
+        "audio_transcode" -> job.transcodeChapterPermille?.coerceIn(0,1000)?.div(10)
+        "download","audio_connect","audio_network_retry","audio_verify" ->
+            if (job.currentChapter != null && job.chaptersTotal != null)
+                notificationPercent(job.chapterBytes ?: 0L,job.chapterTotalBytes) else null
+        else -> null
+    }
+}
 
 internal data class NotificationSnapshot(val active: List<DownloadJobEntity>, val pending: Int) {
     // Includes chapter and action eligibility: publish boundaries immediately.
@@ -130,6 +138,21 @@ internal suspend fun observeDownloadNotifications(jobs: Flow<List<DownloadJobEnt
 private fun Context.withPending(text: String, pending: Int): String =
     if (pending > 0) getString(R.string.download_notification_status,text,pending) else text
 
+/** Both single-job notification views own their progress bars. Never add
+ * native builder progress on top of them. */
+internal fun notificationHasChapterProgress(job: DownloadJobEntity): Boolean =
+    job.state == QueueStates.RUNNING &&
+        job.stage in setOf("audio_transcode","download","audio_connect","audio_network_retry","audio_verify") &&
+        job.currentChapter != null && job.chaptersTotal != null
+
+private fun RemoteViews.bindCompactProgress(job: DownloadJobEntity) {
+    val part = notificationChapterPercent(job)
+    val overall = jobNotificationPercent(job)
+    setViewVisibility(R.id.notify_chapter_bar,if (notificationHasChapterProgress(job)) View.VISIBLE else View.GONE)
+    setProgressBar(R.id.notify_chapter_bar,100,part ?: 0,part == null)
+    setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+}
+
 /** Keep the collapsed layout below Android's smallest supported height.
  * The expanded version uses system text appearances and two real progress bars. */
 internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: Int,
@@ -146,7 +169,7 @@ internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: 
     if (!expanded) return RemoteViews(packageName,R.layout.notification_transcode_compact).apply {
         setTextViewText(R.id.notify_title,job.title)
         setTextViewText(R.id.notify_stage,stage)
-        setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+        bindCompactProgress(job)
     }
     return RemoteViews(packageName,R.layout.notification_transcode_expanded).apply {
         setTextViewText(R.id.notify_title,job.title)
@@ -157,6 +180,7 @@ internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: 
                 (part?.let { " · $it%" } ?: "")
         } else getString(R.string.audio_transcode_cache_check)
         setTextViewText(R.id.notify_chapter,chapterLabel)
+        setViewVisibility(R.id.notify_chapter_bar,if (notificationHasChapterProgress(job)) View.VISIBLE else View.GONE)
         setProgressBar(R.id.notify_chapter_bar,100,part ?: 0,part == null)
         setTextViewText(R.id.notify_overall,overall?.let { getString(R.string.download_notification_overall,it) }
             ?: getString(R.string.audio_transcode_stage))
@@ -174,6 +198,40 @@ internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: 
         })
         setTextViewText(R.id.notify_pending,if (pending > 0) getString(R.string.download_notification_queued,pending) else "")
         setViewVisibility(R.id.notify_pending,if (pending > 0) View.VISIBLE else View.GONE)
+    }
+}
+
+/** Use the same compact/expanded layout as conversion. Transfer progress
+ * has no conversion ETA: show only the measurements actually available. */
+internal fun Context.transferNotificationView(job: DownloadJobEntity,pending: Int,expanded: Boolean): RemoteViews {
+    val overall=jobNotificationPercent(job)
+    val part=notificationChapterPercent(job)
+    val chapter=job.currentChapter
+    val count=job.chaptersTotal
+    val stage=notificationStageText(job)
+    if (!expanded) return RemoteViews(packageName,R.layout.notification_transcode_compact).apply {
+        setTextViewText(R.id.notify_title,job.title)
+        setTextViewText(R.id.notify_stage,stage)
+        bindCompactProgress(job)
+    }
+    val chapterVisible=notificationHasChapterProgress(job)
+    return RemoteViews(packageName,R.layout.notification_transcode_expanded).apply {
+        setTextViewText(R.id.notify_title,job.title)
+        setTextViewText(R.id.notify_stage,stage)
+        val label=if(chapterVisible) getString(
+            if(QueueStates.usesEpisodeCache(job)) R.string.download_notification_episode else R.string.download_notification_chapter,
+            chapter,count)+(part?.let { " · $it%" } ?: "") else ""
+        setTextViewText(R.id.notify_chapter,label)
+        setViewVisibility(R.id.notify_chapter,if(chapterVisible) View.VISIBLE else View.GONE)
+        setViewVisibility(R.id.notify_chapter_bar,if(chapterVisible) View.VISIBLE else View.GONE)
+        setProgressBar(R.id.notify_chapter_bar,100,part ?: 0,part == null)
+        setTextViewText(R.id.notify_overall,overall?.let { getString(R.string.download_notification_overall,it) } ?: "")
+        setViewVisibility(R.id.notify_overall,if(overall==null) View.GONE else View.VISIBLE)
+        setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+        setViewVisibility(R.id.notify_elapsed,View.GONE)
+        setViewVisibility(R.id.notify_eta,View.GONE)
+        setTextViewText(R.id.notify_pending,if(pending>0) getString(R.string.download_notification_queued,pending) else "")
+        setViewVisibility(R.id.notify_pending,if(pending>0) View.VISIBLE else View.GONE)
     }
 }
 
@@ -201,9 +259,13 @@ internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pendi
         .setOnlyAlertOnce(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setCategory(Notification.CATEGORY_PROGRESS)
-    val percent = if (job != null) jobNotificationPercent(job) else aggregateNotificationPercent(active)
-    if (percent != null) builder.setProgress(100,percent,false)
-    else builder.setProgress(0,0,true)
+    // The single-job RemoteViews already render chapter and overall progress.
+    // Native progress is retained only for the aggregate/starting notification.
+    if (job == null) {
+        val percent = aggregateNotificationPercent(active)
+        if (percent != null) builder.setProgress(100,percent,false)
+        else builder.setProgress(0,0,true)
+    }
     if (active.size > 1) {
         val style = Notification.InboxStyle()
         active.forEach { row ->
@@ -221,7 +283,11 @@ internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pendi
             builder.setCustomContentView(transcodeNotificationView(job,pending,timing,false))
                 .setCustomBigContentView(transcodeNotificationView(job,pending,timing,true))
                 .setStyle(Notification.DecoratedCustomViewStyle())
-        } else builder.setStyle(Notification.BigTextStyle().bigText(withPending(stage,pending)))
+        } else {
+            builder.setCustomContentView(transferNotificationView(job,pending,false))
+                .setCustomBigContentView(transferNotificationView(job,pending,true))
+                .setStyle(Notification.DecoratedCustomViewStyle())
+        }
         if (job.state == QueueStates.RUNNING && QueueStates.canPause(job)) {
             val pause = DownloadNotificationActionReceiver.pauseIntent(this,job.id)
             builder.addAction(Notification.Action.Builder(null,getString(R.string.queue_pause),pause).build())

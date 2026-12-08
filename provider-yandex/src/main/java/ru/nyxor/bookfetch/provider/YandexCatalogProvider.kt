@@ -1,0 +1,333 @@
+package ru.nyxor.bookfetch.provider
+
+import java.io.IOException
+import java.net.URI
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+class YandexCatalogProvider(private val client: OkHttpClient,
+    private val bookToken: suspend () -> String? = { null }) : BookProvider {
+    override val id = "yandex"
+    override fun displayName(language: String) = if (language == "ru") "Яндекс Книги" else "Yandex Books"
+    override val publicSearch = true
+    override val supportsSeries = true
+    override val supportsSerial = true
+    override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC, BookKind.SERIES)
+    override val downloadKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC)
+    override fun displayBookId(book: BookReference) = book.id.substringAfter(':')
+    override fun publicSourceUrl(book: BookReference): String? {
+        if (book.providerId != id || !book.id.startsWith(book.kind + ":")) return null
+        val uid = book.id.removePrefix(book.kind + ":")
+        val path = paths[book.kind] ?: return null
+        if (!validId(uid)) return null
+        val expected = "https://books.yandex.ru/$path/$uid"
+        return book.sourceUrl?.takeIf { it == expected }
+    }
+    override fun publicCoverUrl(raw: String): String? = publicCover(raw)
+    override fun acceptsDownloadReference(book: BookReference): Boolean =
+        super<BookProvider>.acceptsDownloadReference(book) &&
+            book.id.startsWith(book.kind + ":") && validId(book.id.removePrefix(book.kind + ":"))
+    override suspend fun acquisitions(bookId: String): List<Acquisition> = emptyList()
+
+    override suspend fun search(query: String, cursor: String?): SearchPage {
+        val text = query.trim()
+        require(text.length in 1..200 && (cursor?.length ?: 0) <= 4096)
+        val payload = JSONObject().put("operationName", "Search").put("query", QUERY)
+            .put("variables", JSONObject().put("query", JSONObject().put("query", text)
+                .put("cursor", cursor ?: "").put("noMisspell", false).put("types", org.json.JSONArray())))
+        val request = Request.Builder().url("https://api-gateway.bookmate.yandex.net/graphql")
+            .header("Accept", "application/json").header("User-Agent", "BookFetch-Android/1")
+            .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        return fetchJson(request,::normalize)
+    }
+
+    override suspend fun series(bookId: String): SeriesContents {
+        val uid = bookId.removePrefix("Series:")
+        if (!bookId.startsWith("Series:") || !validId(uid)) throw CatalogFailure("invalid")
+        val token = bookToken() ?: throw CatalogFailure("auth")
+        val first = okhttp3.HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+            .addPathSegments("api/v5/series").addPathSegment(uid).addPathSegment("parts")
+            .addQueryParameter("per_page","50").build()
+        var url = first
+        val visited = mutableSetOf<String>()
+        val items = linkedMapOf<String,BookReference>()
+        var ordinal = 0
+        repeat(5) { page ->
+            if (!visited.add(url.toString())) return SeriesContents(items.values.toList(),true)
+            val request = Request.Builder().url(url).header("Accept","application/json")
+                .header("User-Agent","BookFetch-Android/1").header("auth-token",token).build()
+            val root = fetchJson(request,{ it })
+            val rows = root.optJSONArray("parts") ?: throw CatalogFailure("invalid")
+            if (rows.length() > 200) throw CatalogFailure("invalid")
+            for (i in 0 until rows.length()) {
+                ordinal++
+                val item = normalizeSeriesItem(rows.optJSONObject(i) ?: continue,ordinal) ?: continue
+                if (item.id !in items && items.size == 200) return SeriesContents(items.values.toList(),true)
+                items.putIfAbsent(item.id,item)
+            }
+            val next = (root.opt("next_page") as? String)?.takeIf { it.isNotBlank() }
+                ?: (root.opt("next") as? String)?.takeIf { it.isNotBlank() }
+            if (rows.length() == 0) return SeriesContents(items.values.toList(),false)
+            if (next != null) {
+                val candidate = if (next.startsWith("?")) url.resolve(next)
+                    else first.resolve("/api/v5/")?.resolve(next)
+                url = candidate?.takeIf { validSeriesPage(first,it) } ?: throw CatalogFailure("invalid")
+            } else if (rows.length() >= 50) {
+                url = first.newBuilder().setQueryParameter("page",(page+2).toString()).build()
+            } else return SeriesContents(items.values.toList(),false)
+            if (items.size >= 200) return SeriesContents(items.values.toList(),true)
+        }
+        return SeriesContents(items.values.toList(),true)
+    }
+
+    /** Read metadata only; never request episode contents from the catalogue. */
+    override suspend fun serial(bookId: String): SerialContents {
+        val token=bookToken() ?: throw CatalogFailure("auth")
+        return inspectSerial(bookId,token).first
+    }
+
+    suspend fun inspectSerial(bookId: String, token: String): Pair<SerialContents,JSONObject> {
+        val uid=bookId.removePrefix("TextSerial:")
+        if (!bookId.startsWith("TextSerial:") || !validId(uid)) throw CatalogFailure("invalid")
+        val base=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+            .addPathSegments("api/v5/books").addPathSegment(uid).build()
+        fun request(url: HttpUrl) = Request.Builder().url(url)
+            .header("Accept","application/json").header("User-Agent","BookFetch-Android/1")
+            .header("auth-token",token).build()
+        val book=fetchJson(request(base)) { root ->
+            val resource=root.optJSONObject("book") ?: root
+            if (resource.optString("source_type")!="serial" ||
+                resource.optString("uuid",uid)!=uid) throw CatalogFailure("invalid")
+            root
+        }
+        val resource=book.optJSONObject("book") ?: book
+        val access=resource.opt("can_be_read") as? Boolean
+        val total=(resource.opt("episodes_count") as? Int)?.takeIf { it>=0 }
+        // Unknown/denied parent access is metadata only, as on the server.
+        if (access!=true) return SerialContents(total,access,emptyList()) to book
+        if (total==null || total>200) throw CatalogFailure("serial_limit")
+        if (total==0) return SerialContents(0,true,emptyList()) to book
+        val episodes=mutableListOf<SerialEpisode>()
+        val ids=mutableSetOf<String>()
+        val positions=mutableSetOf<Int>()
+        for (page in 1..4) {
+            val url=base.newBuilder().addPathSegment("episodes").addQueryParameter("per_page","50")
+                .addQueryParameter("page",page.toString()).build()
+            val rows=fetchJson(request(url)) { root -> normalizeSerialPage(root,uid,total) }
+            for (row in rows) {
+                if (!ids.add(row.id) || !positions.add(row.position)) throw CatalogFailure("serial_incomplete")
+                episodes.add(row)
+            }
+            if (episodes.size==total) return SerialContents(total,true,episodes.sortedBy { it.position }) to book
+            if (episodes.size>total || rows.size<50) throw CatalogFailure("serial_incomplete")
+        }
+        throw CatalogFailure("serial_incomplete")
+    }
+
+    private suspend fun <T> fetchJson(request: Request, parse: (JSONObject)->T): T =
+        suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) continuation.resumeWithException(CatalogFailure("network"))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val page = response.use { r ->
+                            if (r.code == 429) throw CatalogFailure("rate")
+                            if (r.code == 401 || r.code == 403) throw CatalogFailure("auth")
+                            if (!r.isSuccessful) throw CatalogFailure("unavailable")
+                            val body = r.body ?: throw CatalogFailure("invalid")
+                            if (body.contentType()?.subtype != "json") throw CatalogFailure("invalid")
+                            if (body.contentLength() > MAX_BYTES) throw CatalogFailure("invalid")
+                            val out = java.io.ByteArrayOutputStream()
+                            body.byteStream().use { input ->
+                                val buffer = ByteArray(8192)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    if (out.size() + count > MAX_BYTES) throw CatalogFailure("invalid")
+                                    out.write(buffer, 0, count)
+                                }
+                            }
+                            parse(JSONObject(out.toString("UTF-8")))
+                        }
+                        if (continuation.isActive) continuation.resume(page)
+                    } catch (e: Exception) {
+                        if (continuation.isActive) continuation.resumeWithException(
+                            if (e is CatalogFailure) e else CatalogFailure("invalid"))
+                    }
+                }
+            })
+        }
+
+    companion object {
+        private const val MAX_BYTES = 2 * 1024 * 1024
+        private val paths = mapOf("TextBook" to "books", "AudioBook" to "audiobooks",
+            "ComicBook" to "comicbooks", "TextSerial" to "serials", "Series" to "series")
+
+        fun publicCover(raw: String): String? = try {
+            val u = URI(raw)
+            raw.takeIf { raw.length in 1..2048 && raw.all { it.code in 33..126 } &&
+                u.scheme == "https" && u.host in setOf("api.bookmate.ru", "api.bookmate.yandex.net") &&
+                u.port == -1 && u.rawUserInfo == null && u.rawFragment == null &&
+                u.rawPath.matches(Regex("/assets/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_.-]+[.](?:png|jpe?g|webp|gif)", RegexOption.IGNORE_CASE)) &&
+                (u.rawQuery == null || u.rawQuery.matches(Regex("image_hash=[a-fA-F0-9]{16,128}"))) }
+        } catch (_: Exception) { null }
+
+        private fun clean(s: String) = s.filter { !it.isISOControl() }.trim().take(500)
+        private fun personNames(rows: org.json.JSONArray?): List<String> =
+            (0 until minOf(rows?.length() ?: 0,30)).mapNotNull { i ->
+                (rows?.optJSONObject(i)?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
+            }.distinct()
+        private fun publisherName(resource: JSONObject): String? =
+            (resource.optJSONObject("publisher")?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
+        private fun validId(s: String) = s.matches(Regex("[A-Za-z0-9_-]{1,160}"))
+
+        fun validSeriesPage(first: HttpUrl, next: HttpUrl): Boolean =
+            next.isHttps && next.host == first.host && next.port == 443 &&
+                next.username.isEmpty() && next.password.isEmpty() && next.fragment == null &&
+                next.encodedPath == first.encodedPath && next.toString().length <= 4096
+
+        fun normalizeSerialPage(root: JSONObject, uid: String, total: Int): List<SerialEpisode> {
+            if (!validId(uid) || total !in 1..200) throw CatalogFailure("serial_incomplete")
+            val rows=root.optJSONArray("episodes") ?: throw CatalogFailure("serial_incomplete")
+            if (rows.length() !in 1..50) throw CatalogFailure("serial_incomplete")
+            val ids=mutableSetOf<String>()
+            val positions=mutableSetOf<Int>()
+            return (0 until rows.length()).map { i ->
+                val row=rows.optJSONObject(i) ?: throw CatalogFailure("serial_incomplete")
+                val id=row.opt("uuid") as? String ?: throw CatalogFailure("serial_incomplete")
+                val position=row.opt("position") as? Int ?: throw CatalogFailure("serial_incomplete")
+                if (row.opt("source_type")!="serial_episode" || row.opt("parent_uuid")!=uid ||
+                    !validId(id) || position !in 1..total || !ids.add(id) || !positions.add(position))
+                    throw CatalogFailure("serial_incomplete")
+                SerialEpisode(id,position,clean((row.opt("title") as? String).orEmpty()),
+                    row.opt("can_be_read") as? Boolean,
+                    row.opt("can_be_downloaded")==false || row.opt("encrypted")==true || row.opt("drm")==true ||
+                        row.optJSONObject("export")?.let { it.opt("allowed")==false || it.opt("encrypted")==true ||
+                            it.opt("drm")==true || it.has("url") && it.opt("url")!="https://api.bookmate.yandex.net/api/v5/books/$id/content/v4" }==true)
+            }
+        }
+
+        fun normalizeSeriesItem(row: JSONObject, ordinal: Int): BookReference? {
+            val resource = row.optJSONObject("resource") ?: row.optJSONObject("book")
+                ?: row.optJSONObject("audiobook") ?: row.optJSONObject("comicbook") ?: row
+            val type = (row.opt("resource_type") as? String)?.takeIf { it.isNotBlank() }
+                ?: listOf("book","audiobook","comicbook").firstOrNull { row.optJSONObject(it) != null }
+                ?: "book"
+            val kind = when(type) {
+                "book" -> if (resource.optString("source_type") == "serial") "TextSerial" else "TextBook"
+                "audiobook" -> "AudioBook"
+                "comicbook" -> "ComicBook"
+                else -> return null
+            }
+            val uid = resource.optString("uuid")
+            if (!validId(uid)) return null
+            val title = clean(resource.optString("title")).ifBlank { clean(resource.optString("name")) }.ifBlank { uid }
+            val position = sequenceOf(row.opt("position_label"),row.opt("position"))
+                .mapNotNull { when(it) { is String -> clean(it); is Number -> it.toString(); else -> null } }
+                .firstOrNull { it.isNotBlank() } ?: ordinal.toString()
+            val authors = resource.optJSONArray("authors")
+            val names = (0 until minOf(authors?.length() ?: 0,30)).mapNotNull {
+                authors?.optJSONObject(it)?.let { author -> clean(author.optString("name")).takeIf(String::isNotBlank) }
+            }.distinct()
+            val cover = resource.optJSONObject("cover")?.optString("url")?.let(::publicCover)
+            return BookReference("yandex","$kind:$uid",title,names,cover,kind,
+                "https://books.yandex.ru/${paths.getValue(kind)}/$uid",position,
+                publisher=publisherName(resource),translators=personNames(resource.optJSONArray("translators")),
+                narrators=personNames(resource.optJSONArray("narrators") ?: row.optJSONArray("narrators")))
+        }
+
+        fun normalize(root: JSONObject): SearchPage {
+            if (root.optJSONArray("errors")?.length()?.let { it > 0 } == true) throw CatalogFailure("unavailable")
+            val result = root.optJSONObject("data")?.optJSONObject("search") ?: throw CatalogFailure("invalid")
+            val entries = result.optJSONArray("page") ?: throw CatalogFailure("invalid")
+            val books = LinkedHashMap<String, BookReference>()
+            for (i in 0 until minOf(entries.length(), 100)) {
+                val entry = entries.optJSONObject(i) ?: continue
+                val kind = entry.optString("__typename")
+                val path = paths[kind] ?: continue
+                val book = if (kind == "Series") entry else entry.optJSONObject("book") ?: continue
+                val uid = book.optString("uuid")
+                val title = clean(book.optString("name"))
+                if (!uid.matches(Regex("[A-Za-z0-9_-]{1,160}")) || title.isBlank()) continue
+                val id = "$kind:$uid"
+                val authors = book.optJSONArray("authors")
+                val names = (0 until minOf(authors?.length() ?: 0, 30))
+                    .mapNotNull { authors?.optJSONObject(it)?.optString("name")?.let(::clean)?.takeIf(String::isNotBlank) }.distinct()
+                val cover = book.optJSONObject("cover")?.optString("url")?.let(::publicCover)
+                val itemCount = when(kind) {
+                    "Series" -> entry.optJSONObject("items")?.optInt("total",-1)
+                    "TextSerial" -> entry.optJSONObject("episodes")?.optInt("total",-1)
+                    else -> null
+                }?.takeIf { it >= 0 }
+                books.putIfAbsent(id, BookReference("yandex",id,title,names,cover,kind,"https://books.yandex.ru/$path/$uid",
+                    itemCount=itemCount,publisher=publisherName(book),translators=personNames(book.optJSONArray("translators")),
+                    narrators=if(kind=="AudioBook") personNames(entry.optJSONArray("narrators")) else emptyList()))
+            }
+            val cursor = (result.opt("cursor") as? String)?.takeIf { it.isNotBlank() && it.length <= 4096 }
+            return SearchPage(books.values.toList(), cursor)
+        }
+
+        // Search document adapted from stepan163s/yandex-book-api (MIT).
+        // Original notice bundled in assets/licenses/yandex-book-api.txt.
+        private val QUERY = """
+query Search(${'$'}query: SearchParamsInput!) {
+    search(query: ${'$'}query) {
+        page {
+            __typename
+            ...searchSnippetAudioBookFragment
+            ...searchSnippetTextBookFragment
+            ...searchSnippetComicBookFragment
+            ...searchSnippetTextSerialFragment
+            ...bookshelfFragment
+            ...personFragment
+            ...publisherFragment
+            ...seriesFragment
+            ...topicFragment
+            ...userFragment
+        }
+        cursor
+        rankedFilter { filterType }
+        misspell { correctedText correctionType }
+    }
+}
+fragment coverFragment on Cover { url ratio backgroundColorHex }
+fragment personFragment on Person { avatar { __typename ...coverFragment } name uuid worksCount roles }
+fragment bookFragment on Book { annotation name cover { __typename ...coverFragment } uuid authors { __typename ...personFragment } ageRestriction editorAnnotation }
+fragment publisherFragment on Publisher { avatar { __typename ...coverFragment } name uuid worksCount }
+fragment publisherBookFragment on Book { publisher { __typename ...publisherFragment } }
+fragment translatorsBookFragment on Book { translators { __typename ...personFragment } }
+fragment topicsBookFragment on Book { topics { name totalBook uuid } }
+fragment subscriptionLevelsFragment on Book { subscriptionLevels }
+fragment snippetBookFragment on Book { __typename ...bookFragment ...publisherBookFragment ...translatorsBookFragment ...topicsBookFragment ...subscriptionLevelsFragment }
+fragment bookTagFragment on Tag { name value }
+fragment narratorsAudioBookFragment on AudioBook { narrators { __typename ...personFragment } }
+fragment progressFragment on Progress { finished inLibrary progress isPublic }
+fragment progressAudioBookFragment on AudioBook { progress { __typename ...progressFragment } }
+fragment listenersCountAudioBookFragment on AudioBook { listenersCount }
+fragment searchSnippetAudioBookFragment on AudioBook { __typename book { __typename ...snippetBookFragment tags { __typename ...bookTagFragment } } ...narratorsAudioBookFragment ...progressAudioBookFragment ...listenersCountAudioBookFragment }
+fragment progressTextBookFragment on TextBook { progress { __typename ...progressFragment } }
+fragment readersCountTextBookFragment on TextBook { readersCount }
+fragment searchSnippetTextBookFragment on TextBook { __typename book { __typename ...snippetBookFragment tags { __typename ...bookTagFragment } } ...progressTextBookFragment ...readersCountTextBookFragment }
+fragment progressComicBookFragment on ComicBook { progress { __typename ...progressFragment } }
+fragment readersCountComicBookFragment on ComicBook { readersCount }
+fragment searchSnippetComicBookFragment on ComicBook { __typename book { __typename ...snippetBookFragment tags { __typename ...bookTagFragment } } ...progressComicBookFragment ...readersCountComicBookFragment }
+fragment textSerialFragment on TextSerial { book { __typename ...bookFragment } }
+fragment episodesTextSerialFragment on TextSerial { episodes { total } }
+fragment readersCountTextSerialFragment on TextSerial { readersCount }
+fragment searchSnippetTextSerialFragment on TextSerial { __typename book { __typename ...snippetBookFragment tags { __typename ...bookTagFragment } } ...textSerialFragment ...episodesTextSerialFragment ...readersCountTextSerialFragment }
+fragment userFragment on User { avatar { __typename ...coverFragment } name uuid followersCount login }
+fragment bookshelfFragment on Bookshelf { cover { __typename ...coverFragment } name uuid user { __typename ...userFragment } posts { total } followersCount description }
+fragment seriesFragment on Series { authors { __typename ...personFragment } cover { __typename ...coverFragment } name uuid items { followersCount total } }
+fragment topicFragment on Topic { name slug totalBook uuid parent { name slug totalBook uuid } }
+"""
+    }
+}

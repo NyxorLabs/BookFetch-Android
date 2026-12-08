@@ -7,6 +7,13 @@ echo "$HASH  $WORK/lame-3.100.tar.gz" | sha256sum --check
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
 VERSION="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"$/\1/p' "$ROOT/app/build.gradle.kts")"
 test -n "$VERSION"
+SOURCE_URL="https://github.com/NyxorLabs/BookFetch-Android/releases/tag/v$VERSION"
+if [[ "$VERSION" == *-rc.* || "$VERSION" == *-alpha.* || "$VERSION" == *-beta.* ]]; then
+    SOURCE_URL="https://github.com/NyxorLabs/BookFetch-Android/tree/$COMMIT"
+    if [[ -n "${GITHUB_RUN_ID:-}" ]]; then
+        SOURCE_URL="https://github.com/NyxorLabs/BookFetch-Android/actions/runs/$GITHUB_RUN_ID"
+    fi
+fi
 for abi in arm64-v8a armeabi-v7a x86_64 x86; do
     mkdir -p "$WORK/jniLibs/$abi"
     for lib in libmp3lame.so libbookfetch_lame_jni.so; do
@@ -32,7 +39,7 @@ Upstream: https://lame.sourceforge.io/
 Project: https://github.com/NyxorLabs/BookFetch-Android
 Build source commit: $COMMIT
 Upstream archive SHA-256: $HASH
-Corresponding source and notices: https://github.com/NyxorLabs/BookFetch-Android/releases/tag/v$VERSION
+Corresponding source and notices: $SOURCE_URL
 Candidate CI artifact: LAME-3.100-corresponding-source
 Build and replacement instructions:
 https://github.com/NyxorLabs/BookFetch-Android/blob/$COMMIT/native/mp3/DISTRIBUTION.md
@@ -41,7 +48,7 @@ cp "$WORK/lame-3.100.tar.gz" "$SOURCE/"
 cp "$NOTICE/"* "$SOURCE/"
 cp "$ROOT/native/mp3/verify.sh" "$ROOT/native/mp3/stage.sh" \
     "$ROOT/native/mp3/lame_jni.c" "$ROOT/native/mp3/DISTRIBUTION.md" "$SOURCE/"
-cp "$ROOT/app/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$SOURCE/"
+cp "$ROOT/core-android/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$SOURCE/"
 # Include the exact checked-in application/build sources, without worktree
 # files, credentials, build outputs or signing material.
 git -C "$ROOT" archive --format=tar.gz --prefix=BookFetch-Android/ HEAD > "$SOURCE/BookFetch-Android-source.tar.gz"

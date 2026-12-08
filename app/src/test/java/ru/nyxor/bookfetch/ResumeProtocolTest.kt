@@ -31,6 +31,22 @@ class ResumeProtocolTest {
             assertFalse(cache.file(id).exists())
         } finally { dir.deleteRecursively() }
     }
+    @Test fun largeTransferRetainsExactLongLengthAndRange() {
+        val dir = Files.createTempDirectory("large-partials").toFile()
+        try {
+            val cache = EpubPartialCache(dir)
+            val id = UUID.randomUUID().toString()
+            val binding = cache.identity("book","fixture")
+            val total = 6L*1024*1024*1024
+            cache.begin(id,binding,"\"v1\"",total)
+            cache.file(id).writeBytes(ByteArray(100))
+            val saved = requireNotNull(cache.load(id,binding))
+            assertEquals(PartialTransfer(100,total,"\"v1\""),saved)
+            assertTrue(ResumeProtocol.validRange(saved,"\"v1\"","bytes 100-${total-1}/$total",total-100))
+            assertFalse(ResumeProtocol.validRange(saved,"\"v1\"","bytes 100-${total-2}/$total",total-100))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun weakOrMissingValidatorsCannotBeResumed() {
         val dir = Files.createTempDirectory("partials").toFile()
         try {

@@ -7,6 +7,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.BookKind
+import ru.nyxor.bookfetch.provider.ProviderRegistry
 
 // Provider-specific adapters implement this; the queue never receives credentials or URLs.
 fun interface DownloadHandler {
@@ -27,18 +29,18 @@ internal object QueueStates {
     fun canRetry(state: String) = state in setOf(FAILED, CANCELED, INTERRUPTED)
     fun canRetry(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && canRetry(job.state)
     fun canResume(state: String) = state == PAUSED || state == INTERRUPTED
-    fun usesEpisodeCache(job: DownloadJobEntity) = job.bookId.startsWith("TextSerial:")
-    fun usesChapterCache(job: DownloadJobEntity) = job.bookId.startsWith("AudioBook:") || usesEpisodeCache(job)
+    fun usesEpisodeCache(job: DownloadJobEntity) = job.isSerial
+    fun usesChapterCache(job: DownloadJobEntity) = job.isAudio || usesEpisodeCache(job)
     fun retainsChapterCache(job: DownloadJobEntity, error: String?) =
-        if (usesEpisodeCache(job)) error in setOf("network","rate","folder","serial_cache","epub_prepare","serial_merge")
-        else job.bookId.startsWith("AudioBook:") && retainsAudioCache(error)
-    fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
+        if (usesEpisodeCache(job)) error in setOf("network","rate","folder","storage_full","serial_cache","epub_prepare","serial_merge")
+        else job.isAudio && retainsAudioCache(error)
+    fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "storage_full", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
     fun canResume(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && (canResume(job.state) ||
         (job.state == FAILED && usesChapterCache(job) && retainsChapterCache(job,job.errorCode) && job.bytesDownloaded > 0))
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
-        (job.state == RUNNING && (job.stage in setOf("metadata", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify") ||
-            (job.stage == "audio_transcode" && job.bookId.startsWith("AudioBook:") &&
+        (job.state == RUNNING && (job.stage in setOf("metadata", "metadata_network_retry", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify") ||
+            (job.stage == "audio_transcode" && job.isAudio &&
                 AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer) == AudioSaveMode.MP3_CHAPTERS)))
     fun canDeleteFile(job: DownloadJobEntity) = job.state == COMPLETED && !job.outputUri.isNullOrBlank()
     fun canCancel(job: DownloadJobEntity) = job.state in setOf(QUEUED, PAUSED) ||
@@ -57,7 +59,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val parallelism: Flow<Int> = flowOf(1),
     private val readAudioCache: suspend (String) -> AudioCacheProgress? = { null },
     private val readSerialCache: suspend (String) -> AudioCacheProgress? = { null },
-    private val publicationJournal: PublicationJournal? = null) {
+    private val publicationJournal: PublicationJournal? = null,
+    private val providers: ProviderRegistry = ProviderRegistry()) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     // One lock for recovery, state changes and final removal.
@@ -95,8 +98,15 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         dao.recoverInterrupted()
         // Repair the display after process death using actual cache inventory.
         for (row in dao.observeAll().first()) {
-            if (row.id in _removing.value || !QueueStates.usesChapterCache(row) ||
-                row.errorCode == "publication_uncertain") continue
+            if (row.id in _removing.value) continue
+            // A missing source is not a failed transfer. Preserve its cached bytes,
+            // options and history until the source is installed again.
+            if (!hasHandler(row.providerId)) {
+                if (row.state == QueueStates.QUEUED)
+                    dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null))
+                continue
+            }
+            if (!QueueStates.usesChapterCache(row) || row.errorCode == "publication_uncertain") continue
             if (row.state == QueueStates.CANCELED || row.state == QueueStates.COMPLETED ||
                 (row.state == QueueStates.FAILED && !QueueStates.retainsChapterCache(row,row.errorCode))) {
                 clearPartial(row.id)
@@ -110,6 +120,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val _engineError = MutableStateFlow(false)
     val engineError = _engineError.asStateFlow()
     val jobs = dao.observeAll()
+    fun hasHandler(providerId: String): Boolean = providerId in handlers
     private val _removing = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val removing = _removing.asStateFlow()
     private val _removalErrors = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -230,14 +241,15 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
         require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
             else audioEncoding == null)
-        require(book.providerId in handlers && book.kind in setOf("TextBook", "AudioBook", "TextSerial", "ComicBook") && book.id.startsWith(book.kind + ":"))
+        require(book.providerId in handlers && BookKind.downloadable(book.kind) && book.id.isNotBlank())
+        require(providers.get(book.providerId)?.acceptsDownloadReference(book) != false)
         val inserted = mutex.withLock {
             ensureInitializedLocked()
             if (dao.findBook(book.providerId, book.id) != null) return@withLock false
             dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
-                providerId = book.providerId, bookId = book.id, title = book.title,
+                providerId = book.providerId, bookId = book.id, title = book.title, bookKind = book.kind,
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
-                coverUrl = DownloadPresentation.cover(book.providerId, book.coverUrl),
+                coverUrl = providers.coverUrl(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
                 audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat))
@@ -251,7 +263,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             ensureInitializedLocked()
             for (book in books) {
-                val url = DownloadPresentation.cover(book.providerId, book.coverUrl) ?: continue
+                val url = providers.coverUrl(book.providerId, book.coverUrl) ?: continue
                 val row = dao.findBook(book.providerId, book.id) ?: continue
                 if (row.coverUrl == null) dao.upsert(row.copy(coverUrl = url))
             }
@@ -263,7 +275,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
-            if (id in _removing.value || !QueueStates.canRetry(row)) return@withLock
+            if (id in _removing.value || !hasHandler(row.providerId) || !QueueStates.canRetry(row)) return@withLock
             clearPartial(row.id)
             dao.upsert(QueueStates.reset(row).copy(exportAuthorized = exportAuthorized))
         }
@@ -288,7 +300,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         mutex.withLock {
             ensureInitializedLocked()
             val row = dao.find(id) ?: return@withLock
-            if (id in _removing.value || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
+            if (id in _removing.value || !hasHandler(row.providerId) || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
             dao.upsert(retained(row, QueueStates.QUEUED))
         }
     }
@@ -372,6 +384,11 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     ensureInitializedLocked()
                     while (active.size < limit.value) {
                         val row = dao.nextQueued() ?: break
+                        // Also guard a row inserted after initial recovery.
+                        if (!hasHandler(row.providerId)) {
+                            dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null))
+                            continue
+                        }
                         val running = row.copy(state = QueueStates.RUNNING, stage = "metadata",
                             bytesDownloaded = row.bytesDownloaded, totalBytes = row.totalBytes,
                             errorCode = null, outputUri = null,
@@ -389,7 +406,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                                         bytesDownloaded = progress.bytes,
                                         totalBytes = if (progress.stage == "download") progress.total
                                             else progress.total ?: latest.totalBytes,
-                                        coverUrl = latest.coverUrl ?: DownloadPresentation.cover(latest.providerId, progress.coverUrl),
+                                        coverUrl = latest.coverUrl ?: providers.coverUrl(latest.providerId, progress.coverUrl),
                                         chaptersDone = progress.chaptersDone ?: latest.chaptersDone,
                                         chaptersTotal = progress.chaptersTotal ?: latest.chaptersTotal,
                                         chapterBytes = progress.chapterBytes,
@@ -474,13 +491,10 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 }
 
-internal const val MAX_PARALLEL_DOWNLOADS = 4
-internal fun normalizeParallelism(value: Int): Int = value.coerceIn(1, MAX_PARALLEL_DOWNLOADS)
-
 /** A system-stopped transfer may return to the queue, but never automatically
  * repeat a potentially partially published final save. */
 internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =
-    if (reschedule && row.stage in setOf("metadata", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect",
+    if (reschedule && row.stage in setOf("metadata", "metadata_network_retry", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect",
             "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata", "audio_merge",
             "audio_merge_finalize", "audio_merge_verify", "audio_transcode", "comic_pdf", "comic_pdf_verify"))
         QueueStates.QUEUED else QueueStates.INTERRUPTED

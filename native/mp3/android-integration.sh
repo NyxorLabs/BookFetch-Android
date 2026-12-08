@@ -203,4 +203,26 @@ timeout 480 "$ADB" shell am instrument -w -r \
     ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
     | tee "$OUT/replacement-instrumentation.txt"
 python3 native/mp3/instrumentation_report.py "$OUT/replacement-instrumentation.txt" "$OUT/replacement-instrumentation-summary.json"
-echo "Original and independently re-linked replacement APKs passed all five integration tests."
+echo "Original and independently re-linked replacement APKs passed the integration suite."
+# Actual package updates, never uninstall or clear app data between phases.
+# The same debug signature and applicationId are required by Android.
+SWITCH="$RUNNER_TEMP/bookfetch-provider-switch"
+for name in yandex yandex-test empty empty-test; do test -s "$SWITCH/$name.apk"; done
+run_provider_phase() {
+    local phase="$1"
+    timeout 180 "$ADB" shell am instrument -w -r \
+        -e class 'ru.nyxor.bookfetch.ProviderSwitchIntegrationTest#providerSwitch' \
+        -e providerPhase "$phase" \
+        ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
+        | tee "$OUT/provider-switch-$phase.txt"
+    python3 native/mp3/instrumentation_report.py "$OUT/provider-switch-$phase.txt" \
+        "$OUT/provider-switch-$phase.json" provider-switch
+}
+run_provider_phase seed
+timeout 120 "$ADB" install -r -t "$SWITCH/empty.apk"
+timeout 120 "$ADB" install -r -t "$SWITCH/empty-test.apk"
+run_provider_phase empty
+timeout 120 "$ADB" install -r -t "$SWITCH/yandex.apk"
+timeout 120 "$ADB" install -r -t "$SWITCH/yandex-test.apk"
+run_provider_phase restored
+echo "PASS: Yandex -> empty -> Yandex package updates preserved local data."

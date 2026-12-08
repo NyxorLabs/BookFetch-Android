@@ -1,20 +1,6 @@
 package ru.nyxor.bookfetch
 
-import org.json.JSONObject
-import ru.nyxor.bookfetch.provider.YandexCatalogProvider
-
 internal object DownloadPresentation {
-    fun cover(provider: String, raw: String?): String? =
-        if (provider == "yandex" && raw != null) YandexCatalogProvider.publicCover(raw) else null
-
-    fun sourceCover(root: JSONObject): String? {
-        val resource = root.optJSONObject("book") ?: root.optJSONObject("audiobook") ?: root.optJSONObject("comicbook") ?: root
-        val artwork = resource.optJSONObject("cover") ?: return null
-        return listOf("large", "medium", "small", "url").firstNotNullOfOrNull {
-            cover("yandex", artwork.opt(it) as? String)
-        }
-    }
-
     fun isMergeStage(stage: String?): Boolean =
         stage in setOf("audio_merge","audio_merge_finalize","audio_merge_verify","audio_transcode")
 

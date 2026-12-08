@@ -27,6 +27,25 @@ class FoundationTest {
         assertNull(registry.get("missing"))
         assertEquals(1, registry.all().size)
     }
+    @Test fun coverValidationUsesOnlyOwningProvider() {
+        val a = object : BookProvider by provider("a") {
+            override fun publicCoverUrl(raw: String) = raw.takeIf { it == "https://a.example/cover.jpg" }
+        }
+        val b = object : BookProvider by provider("b") {
+            override fun publicCoverUrl(raw: String) = raw.takeIf { it == "https://b.example/cover.jpg" }
+        }
+        val registry = ProviderRegistry(listOf(a, b, provider("no-cover")))
+        val urlA = "https://a.example/cover.jpg"
+        val urlB = "https://b.example/cover.jpg"
+        assertEquals(urlA, registry.coverUrl("a", urlA))
+        assertEquals(urlB, registry.coverUrl("b", urlB))
+        assertNull(registry.coverUrl("a", urlB))
+        assertNull(registry.coverUrl("b", urlA))
+        assertNull(registry.coverUrl("missing", urlA))
+        assertNull(registry.coverUrl("no-cover", urlA))
+        assertNull(registry.coverUrl("a", null))
+        assertNull(ProviderRegistry().coverUrl("a", urlA))
+    }
     @Test(expected = IllegalArgumentException::class)
     fun duplicateProviderIdsAreRejected() {
         ProviderRegistry(listOf(provider("opds"), provider("opds")))

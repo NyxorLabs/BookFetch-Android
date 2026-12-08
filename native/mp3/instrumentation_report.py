@@ -45,7 +45,20 @@ EXPECTED |= {("ru.nyxor.bookfetch.ComicPdfIntegrationTest", name) for name in (
 EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "duplicateMediaStoreBooksKeepExtensionAndOriginalContents"))
 
 
-def parse(raw):
+EXPECTED |= {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in (
+    "shareChooserGrantsOnlyOneRecordedContentUriForSupportedTypes",
+    "shareRejectsRawUrisAndUnsupportedTypes",
+)}
+
+SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
+EXPECTED |= SWITCH_TEST
+EXPECTED |= {("ru.nyxor.bookfetch.SearchCategoryIntegrationTest", name) for name in (
+    "filterAndPaginationPreserveIndependentProviderSessions",
+    "shortNarrowViewportKeepsFilterReachable",
+)}
+
+
+def parse(raw, expected=EXPECTED, exact=False):
     status = {}
     started = set()
     passed = set()
@@ -79,8 +92,10 @@ def parse(raw):
             failures.append(line)
     if final != [-1]:
         failures.append(f"Missing or invalid final instrumentation code: {final}")
-    if not EXPECTED <= passed:
-        failures.append(f"Missing required passes: {sorted(EXPECTED - passed)}")
+    if not expected <= passed:
+        failures.append(f"Missing required passes: {sorted(expected - passed)}")
+    if exact and passed != expected:
+        failures.append(f"Unexpected targeted tests: {sorted(passed - expected)}")
     if started != passed:
         failures.append(f"Unfinished tests: {sorted(started - passed)}")
     if declared_counts != {len(passed)}:
@@ -88,11 +103,17 @@ def parse(raw):
     if not re.search(r"(?m)^\s*OK \(" + str(len(passed)) + r" tests?\)\s*$", raw):
         failures.append("JUnit success summary absent or inconsistent")
     return {"ok": not failures, "started": sorted(started), "passed": sorted(passed),
-            "expected": sorted(EXPECTED), "failures": failures}
+            "expected": sorted(expected), "failures": failures}
 
 
 def main():
-    report = parse(Path(sys.argv[1]).read_text(errors="replace"))
+    raw = Path(sys.argv[1]).read_text(errors="replace")
+    if len(sys.argv) == 4 and sys.argv[3] == "provider-switch":
+        report = parse(raw, SWITCH_TEST, exact=True)
+    elif len(sys.argv) == 3:
+        report = parse(raw)
+    else:
+        raise ValueError("Invalid instrumentation report arguments")
     Path(sys.argv[2]).write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
     return 0 if report["ok"] else 1

@@ -164,14 +164,14 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
                 confirmButton={TextButton(enabled=valid,onClick={editing=null;onSave(profile.copy(name=name.trim(),selection=selection))}) {
                     Text(stringResource(R.string.audio_profile_save))
                 }},
-                dismissButton={TextButton(onClick={editing=null}){Text(stringResource(R.string.yandex_cancel))}})
+                dismissButton={TextButton(onClick={editing=null}){Text(stringResource(R.string.search_cancel_action))}})
         }
     }
     removing?.let { profile ->
         AlertDialog(onDismissRequest={removing=null},title={Text(stringResource(R.string.audio_profile_delete))},
             text={Text(stringResource(R.string.audio_profile_delete_note,profile.name))},
             confirmButton={TextButton(onClick={removing=null;onDelete(profile.id)}){Text(stringResource(R.string.audio_profile_delete))}},
-            dismissButton={TextButton(onClick={removing=null}){Text(stringResource(R.string.yandex_cancel))}})
+            dismissButton={TextButton(onClick={removing=null}){Text(stringResource(R.string.search_cancel_action))}})
     }
 }
 

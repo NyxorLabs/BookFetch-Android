@@ -4,6 +4,7 @@ import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import ru.nyxor.bookfetch.provider.BookKind
 
 @Entity(tableName = "catalogs")
 data class CatalogEntity(
@@ -42,8 +43,29 @@ data class DownloadJobEntity(
     val transcodeStartedAtMs: Long? = null,
     val transcodeAudioMs: Long? = null,
     val transcodeReusedChapters: Int? = null,
-    val comicFormat: String? = null
+    val comicFormat: String? = null,
+    @ColumnInfo(defaultValue = "'unknown'") val bookKind: String = legacyBookKind(providerId, bookId)
 )
+
+/** Copy only transfer inputs; providers cannot access or mutate persisted queue state. */
+internal fun DownloadJobEntity.toProviderDownloadRequest() = ProviderDownloadRequest(
+    id = id, providerId = providerId, bookId = bookId, title = title, bookKind = bookKind,
+    exportAuthorized = exportAuthorized, coverUrl = coverUrl, bytesDownloaded = bytesDownloaded,
+    chaptersDone = chaptersDone, chaptersTotal = chaptersTotal, audioQuality = audioQuality,
+    mergeAudio = mergeAudio, audioContainer = audioContainer, audioEncoding = audioEncoding,
+    comicFormat = comicFormat
+)
+
+// Compatibility for legacy callers/fixtures constructing pre-v13 Yandex records.
+ // Persisted records are backfilled once by MIGRATION_12_13; normal enqueue always supplies the kind.
+internal fun legacyBookKind(providerId: String, bookId: String): String =
+    if (providerId == "yandex") bookId.substringBefore(':', "").takeIf {
+        BookKind.downloadable(it)
+    } ?: BookKind.UNKNOWN else BookKind.UNKNOWN
+
+internal val DownloadJobEntity.isAudio: Boolean get() = bookKind == BookKind.AUDIO
+internal val DownloadJobEntity.isSerial: Boolean get() = bookKind == BookKind.SERIAL
+internal val DownloadJobEntity.isComic: Boolean get() = bookKind == BookKind.COMIC
 
 @Dao
 interface CatalogDao {
@@ -68,12 +90,24 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 12, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 13, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN bookKind TEXT NOT NULL DEFAULT 'unknown'")
+                // Only legacy Yandex records used type-prefixed identifiers.
+                db.execSQL("""UPDATE download_jobs SET bookKind = CASE
+                    WHEN substr(bookId,1,9) = 'TextBook:' THEN 'TextBook'
+                    WHEN substr(bookId,1,10) = 'AudioBook:' THEN 'AudioBook'
+                    WHEN substr(bookId,1,11) = 'TextSerial:' THEN 'TextSerial'
+                    WHEN substr(bookId,1,10) = 'ComicBook:' THEN 'ComicBook'
+                    ELSE 'unknown' END WHERE providerId = 'yandex'""")
+            }
+        }
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN comicFormat TEXT")

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_test_apk:
-        description: 'Publish signed phone-test package for this manual run (see native/mp3/DISTRIBUTION.md)'
+        description: 'Owner approval: upload signed phone-test package to public Actions artifacts (not a release)'
         type: boolean
         default: false
 permissions:
@@ -98,7 +98,9 @@ jobs:
                   print(f'Verified {path}')
           PY
       - name: Build and verify five signed candidates without publishing
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: >-
+          (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+          (github.ref == 'refs/heads/feature/provider-modules' && github.event_name == 'workflow_dispatch' && inputs.publish_test_apk)
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           BOOKFETCH_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -120,9 +122,31 @@ jobs:
             -PbookfetchMp3NoticeDir="$root/assets" -PbookfetchAbiApks=true :app:assembleRelease
           python3 native/mp3/verify_abi_apks.py \
             app/build/outputs/apk/release "$root" "$ANDROID_HOME/build-tools/35.0.0" \
-            1.1.0 1140
+            1.1.1 1190
       - name: Build independently linked replacement library and re-sign test APK
         run: bash native/mp3/verify-replacement.sh "$RUNNER_TEMP/bookfetch-mp3"
+      - name: Stage provider-switch APKs signed with the same debug key
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          dest="$RUNNER_TEMP/bookfetch-provider-switch"
+          mkdir -p "$dest"
+          app=app/build/outputs/apk/debug/app-debug.apk
+          testapk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          cp "$app" "$dest/yandex.apk"
+          cp "$testapk" "$dest/yandex-test.apk"
+          gradle --no-daemon -PbookfetchProviders=empty -PbookfetchMp3NativeDir="$root/jniLibs" \
+            -PbookfetchMp3NoticeDir="$root/assets" \
+            -PbookfetchTestFixtureDir="$RUNNER_TEMP/bookfetch-android-fixtures" \
+            :app:assembleDebug :app:assembleDebugAndroidTest
+          cp "$app" "$dest/empty.apk"
+          cp "$testapk" "$dest/empty-test.apk"
+          # Restore the exact original native candidate for the existing integration suite.
+          cp "$dest/yandex.apk" "$app"
+          cp "$dest/yandex-test.apk" "$testapk"
+          for file in "$dest/"*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file"
+          done
       - name: Free disk space for Android instrumentation
         run: |
           set -euo pipefail
@@ -166,6 +190,8 @@ jobs:
             ${{ runner.temp }}/bookfetch-emulator/instrumentation-summary.json
             ${{ runner.temp }}/bookfetch-emulator/replacement-instrumentation.txt
             ${{ runner.temp }}/bookfetch-emulator/replacement-instrumentation-summary.json
+            ${{ runner.temp }}/bookfetch-emulator/provider-switch-*.txt
+            ${{ runner.temp }}/bookfetch-emulator/provider-switch-*.json
           if-no-files-found: ignore
       - name: Report failed unit tests
         if: failure()
@@ -202,7 +228,10 @@ jobs:
           path: ${{ runner.temp }}/bookfetch-mp3/corresponding-source/
           if-no-files-found: error
       - name: Prepare owner-approved signed phone-test package
-        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))
+        if: >-
+          success() &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))) ||
+          (github.ref == 'refs/heads/feature/provider-modules' && github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))
         run: |
           set -euo pipefail
           root="$RUNNER_TEMP/bookfetch-mp3"
@@ -212,70 +241,130 @@ jobs:
           cp -a "$root/corresponding-source/." "$dest/"
           (cd "$dest"; sha256sum --check SHA256SUMS; sha256sum --check candidate-apk.sha256)
       - name: Upload signed phone-test APK with exact corresponding source
-        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))
+        if: >-
+          success() &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))) ||
+          (github.ref == 'refs/heads/feature/provider-modules' && github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.1.0-phone-test
+          name: BookFetch-Android-1.1.1-phone-test
           path: ${{ runner.temp }}/bookfetch-phone-test/
           if-no-files-found: error
       # This is a verified candidate artifact. Owner-authorized publication
       # is performed separately after successful CI and bundle verification.
 
-  publish-stable-1-1-0:
-    needs: build
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'Release 1.1.0: owner-approved stable publication (workflow fix)'
+  provider-empty:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Reject unsupported source selections
+        run: |
+          set -euo pipefail
+          if gradle --no-daemon -PbookfetchProviders=litres help > "$RUNNER_TEMP/invalid-providers.txt" 2>&1; then
+            echo "Unimplemented provider was accepted"
+            exit 1
+          fi
+          grep -F 'Unsupported bookfetchProviders=' "$RUNNER_TEMP/invalid-providers.txt"
+      - name: Build and test the empty provider APK
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -PbookfetchProviders=empty :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          gradle --no-daemon -PbookfetchProviders=empty :app:dependencies --configuration debugRuntimeClasspath > "$RUNNER_TEMP/empty-dependencies.txt"
+          gradle --no-daemon -PbookfetchProviders=yandex :app:dependencies --configuration debugRuntimeClasspath > "$RUNNER_TEMP/yandex-dependencies.txt"
+          python3 scripts/verify_empty_providers.py app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/empty-dependencies.txt" "$RUNNER_TEMP/yandex-dependencies.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provider-empty-verification
+          path: |
+            ${{ runner.temp }}/empty-dependencies.txt
+            ${{ runner.temp }}/yandex-dependencies.txt
+            app/build/test-results/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
+  # Synthetic phone-only fixture: never use the distribution signing key.
+  physical-qa:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/provider-modules') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/provider-modules')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
-      - uses: actions/download-artifact@v4
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
         with:
-          name: BookFetch-Android-1.1.0-phone-test
-          path: candidate
-      - name: Verify and publish the exact 1.1.0 release once
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Build and verify isolated physical QA fixtures
+        run: bash scripts/build_physical_qa.sh "$RUNNER_TEMP/bookfetch-physical-qa"
+      - name: Upload isolated physical QA fixture bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: BookFetch-physical-QA
+          path: ${{ runner.temp }}/bookfetch-physical-qa/
+          if-no-files-found: error
+
+  # Dedicated native media fixture, separate from the already installed switch fixture.
+  physical-media-qa:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/provider-modules') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/provider-modules')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK and pinned NDK
+        run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+      - name: Install host audio tools
         run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 61fc2d2e91e8004a26168ea787dc55587ec13fae
-          grep -Fx '        versionName = "1.1.0"' app/build.gradle.kts
-          grep -Fx '        versionCode = 1140' app/build.gradle.kts
-          # Never replace an existing release or tag, including drafts.
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            echo "Release already exists; inspect it rather than replacing it"
-            exit 1
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          test -z "$(git ls-remote --tags origin refs/tags/v1.1.0)"
-          grep -Fx "Build source commit: $GITHUB_SHA" candidate/SOURCE.txt
-          (cd candidate; sha256sum --check SHA256SUMS; sha256sum --check candidate-apk.sha256)
-          mkdir release-assets verify-download
-          for abi in universal arm64-v8a armeabi-v7a x86 x86_64; do
-            name="BookFetch-1.1.0-$abi.apk"
-            test -s "candidate/$name"
-            cp "candidate/$name" release-assets/
-          done
-          test "$(find candidate -maxdepth 1 -name '*.apk' | wc -l)" -eq 5
-          for name in BookFetch-Android-source.tar.gz lame-3.100.tar.gz BUILD.md DISTRIBUTION.md SOURCE.txt dependencies.json THIRD_PARTY_NOTICES.txt; do
-            test -s "candidate/$name"
-            cp "candidate/$name" release-assets/
-          done
-          cmp LICENSE candidate/BOOKFETCH-LICENSE.txt
-          cmp NOTICE.md candidate/BOOKFETCH-NOTICE.md
-          cp LICENSE NOTICE.md release-assets/
-          (cd release-assets; sha256sum * > SHA256SUMS; sha256sum --check SHA256SUMS)
-          cp docs/RELEASE-NOTES-1.1.0.md release-notes.md
-          printf '\nSource commit: `%s`\n\nVerified Android CI: %s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release-notes.md
-          gh release create v1.1.0 release-assets/* --target "$GITHUB_SHA" --draft --title "BookFetch Android 1.1.0" --notes-file release-notes.md
-          gh release download v1.1.0 --dir verify-download --pattern '*'
-          diff -qr release-assets verify-download
-          (cd verify-download; sha256sum --check SHA256SUMS)
-          gh release edit v1.1.0 --draft=false --latest
-          gh release view v1.1.0 --json tagName,isDraft,isPrerelease,url
+      - name: Build and verify isolated native media fixtures
+        run: bash scripts/build_physical_qa.sh "$RUNNER_TEMP/bookfetch-physical-media-qa" media
+      - name: Upload isolated native media fixtures and corresponding source
+        uses: actions/upload-artifact@v4
+        with:
+          name: BookFetch-physical-media-QA
+          path: ${{ runner.temp }}/bookfetch-physical-media-qa/
+          if-no-files-found: error
+
+  # Stable 1.1.1 publication is deliberately not part of Android CI.
+  # The verified candidate can be published separately only after owner approval.

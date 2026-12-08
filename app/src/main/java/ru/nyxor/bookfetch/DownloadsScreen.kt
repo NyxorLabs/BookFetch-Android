@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
 import coil.ImageLoader
+import ru.nyxor.bookfetch.provider.ProviderRegistry
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -47,10 +48,11 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<DownloadJobEntity>,
-    scroll: LazyListState,modifier: Modifier) {
+    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry()) {
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val language = LocalConfiguration.current.locales[0].language
     var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationGranted = it }
     var error by remember { mutableStateOf(false) }
@@ -94,7 +96,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             }
         )
     }
-    val retrying=jobs.firstOrNull { it.id==pendingRetry && QueueStates.canRetry(it) && it.id !in removing }
+    val retrying=jobs.firstOrNull { it.id==pendingRetry && queue.hasHandler(it.providerId) && QueueStates.canRetry(it) && it.id !in removing }
     LaunchedEffect(pendingRetry,retrying?.id) {
         if(pendingRetry!=null && retrying==null) pendingRetry=null
     }
@@ -104,11 +106,11 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             title = { Text(stringResource(R.string.queue_retry)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DownloadConfirmationIdentity(row.title,savedKindLabel(row),when { row.bookId.startsWith("AudioBook:") -> null; row.bookId.startsWith("ComicBook:") -> comicFormatLabel(row); else -> "EPUB" })
+                    DownloadConfirmationIdentity(row.title,savedKindLabel(row),when { row.isAudio -> null; row.isComic -> comicFormatLabel(row); else -> "EPUB" })
                     Text(stringResource(R.string.queue_retry_warning))
-                    Text(stringResource(when {row.bookId.startsWith("AudioBook:") -> R.string.audio_confirm; row.bookId.startsWith("ComicBook:") -> R.string.comic_confirm; else -> R.string.epub_confirm}))
-                    if(row.bookId.startsWith("ComicBook:")) Text(stringResource(R.string.cbz_cdn_notice))
-                    if (row.bookId.startsWith("AudioBook:")) {
+                    Text(stringResource(when {row.isAudio -> R.string.audio_confirm; row.isComic -> R.string.comic_confirm; else -> R.string.epub_confirm}))
+                    if(row.isComic) Text(stringResource(R.string.cbz_cdn_notice))
+                    if (row.isAudio) {
                         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
                         Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(row.mergeAudio,row.audioContainer))))
                     }
@@ -122,7 +124,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 }
             }) { Text(stringResource(R.string.queue_retry)) } },
             dismissButton = { TextButton(onClick = { pendingRetry = null }) {
-                Text(stringResource(R.string.yandex_cancel))
+                Text(stringResource(R.string.search_cancel_action))
             } })
     }
     val deleting = jobs.firstOrNull { it.id == pendingDelete && QueueStates.canRemove(it.state) && it.id !in removing }
@@ -168,11 +170,11 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                     color=MaterialTheme.colorScheme.error)
             } },
             dismissButton = { TextButton(onClick = { pendingDelete = null; deleteFiles = false }) {
-                Text(stringResource(R.string.yandex_cancel))
+                Text(stringResource(R.string.search_cancel_action))
             } })
     }
     val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
-    val queuedCount = jobs.count { it.state == QueueStates.QUEUED }
+    val queuedCount = jobs.count { it.state == QueueStates.QUEUED && queue.hasHandler(it.providerId) }
     val sections=remember(jobs) { downloadSections(jobs) }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -188,7 +190,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                         Text(stringResource(R.string.download_notifications_enable))
                     }
                 }
-                if (jobs.any { it.state == QueueStates.QUEUED }) {
+                if (queuedCount > 0) {
                     Button(onClick = { DownloadForegroundService.requestStart(context, queue) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.queue_start))
                     }
@@ -206,14 +208,18 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            DownloadCover(job, imageLoader)
+                            DownloadCover(job, imageLoader, providers)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(job.title, style = MaterialTheme.typography.titleMedium)
-                                Text(if(job.providerId=="yandex") stringResource(R.string.yandex_search_title)+" · "+
-                                    stringResource(savedKindLabel(job)) else job.providerId,style=MaterialTheme.typography.bodySmall)
+                                val sourceName = providers.get(job.providerId)?.displayName(language) ?: job.providerId
+                                Text(sourceName+" · "+stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
                             }
                         }
+                        val sourceAvailable = queue.hasHandler(job.providerId)
                         DownloadJobSummary(job)
+                        if (!sourceAvailable && job.state != QueueStates.COMPLETED) {
+                            Text(stringResource(R.string.queue_source_missing), style = MaterialTheme.typography.bodySmall)
+                        }
                         if(job.state==QueueStates.COMPLETED && job.id !in removing) SavedBookActions(job)
                         removalErrors[job.id]?.let { code ->
                             Text(stringResource(if (code == "delete_file") R.string.queue_delete_failed else R.string.queue_error), color = MaterialTheme.colorScheme.error)
@@ -223,8 +229,8 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                 Text(stringResource(if (removing[job.id] == true) R.string.queue_deleting_files else R.string.queue_deleting_record))
                             }
-                        } else if (QueueStates.canPause(job) || QueueStates.canResume(job) && job.exportAuthorized ||
-                            QueueStates.canCancel(job) || QueueStates.canRetry(job) || QueueStates.canRemove(job.state)) {
+                        } else if (QueueStates.canPause(job) || (sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized) ||
+                            QueueStates.canCancel(job) || (sourceAvailable && QueueStates.canRetry(job)) || QueueStates.canRemove(job.state)) {
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -233,7 +239,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 if (QueueStates.canPause(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
                                     change(job.id) { queue.pause(job.id) }
                                 }) { Text(stringResource(R.string.queue_pause)) }
-                                if (QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
+                                if (sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
                                     change(job.id) {
                                         queue.resume(job.id)
                                         DownloadForegroundService.requestStart(context, queue)
@@ -242,7 +248,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                                 if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
                                     pendingCancel=job.id
                                 },modifier=Modifier.testTag("cancel-job-"+job.id)) { Text(stringResource(R.string.queue_cancel_action)) }
-                                if (QueueStates.canRetry(job)) Button(enabled = !isBusy(job.id), onClick = {
+                                if (sourceAvailable && QueueStates.canRetry(job)) Button(enabled = !isBusy(job.id), onClick = {
                                     pendingRetry = job.id
                                 }) { Text(stringResource(R.string.queue_retry)) }
                                 if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {
@@ -269,7 +275,7 @@ internal fun downloadSections(jobs: List<DownloadJobEntity>): List<Pair<Int,List
 
 @Composable
 internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
-    scroll: LazyListState,modifier: Modifier,onDownloads: ()->Unit) {
+    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry(),onDownloads: ()->Unit) {
     val completed=remember(jobs) { jobs.filter { it.state==QueueStates.COMPLETED } }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -284,7 +290,7 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        DownloadCover(job,imageLoader)
+                        DownloadCover(job,imageLoader,providers)
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             Text(job.title,style=MaterialTheme.typography.titleMedium)
                             Text(stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
@@ -302,8 +308,8 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
 }
 
 @Composable
-private fun DownloadCover(job: DownloadJobEntity, imageLoader: ImageLoader) {
-    val url = remember(job.providerId, job.coverUrl) { DownloadPresentation.cover(job.providerId, job.coverUrl) }
+private fun DownloadCover(job: DownloadJobEntity, imageLoader: ImageLoader, providers: ProviderRegistry) {
+    val url = remember(providers, job.providerId, job.coverUrl) { providers.coverUrl(job.providerId, job.coverUrl) }
     var loaded by remember(url) { mutableStateOf(false) }
     Box(Modifier.width(64.dp).height(90.dp).clip(RoundedCornerShape(6.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
@@ -410,6 +416,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
@@ -422,16 +429,16 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "comic_pdf" -> R.string.comic_pdf_stage
             "comic_pdf_verify" -> R.string.comic_pdf_verify
-            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; job.bookId.startsWith("ComicBook:") -> R.string.cbz_transfer; else -> R.string.epub_transfer }
-            "validate" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_validate else R.string.epub_validate
-            "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.bookId.startsWith("ComicBook:") -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
-            "save" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_save else R.string.epub_save
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; else -> R.string.epub_transfer }
+            "validate" -> if(job.isComic) R.string.cbz_validate else R.string.epub_validate
+            "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.isComic -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
+            "save" -> if (job.isAudio) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
         }
         QueueStates.CANCELLING -> R.string.queue_cancelling
         QueueStates.PAUSING -> R.string.queue_pausing
         QueueStates.PAUSED -> R.string.queue_paused
-        QueueStates.COMPLETED -> when { job.bookId.startsWith("AudioBook:") -> R.string.audio_saved_ready; job.bookId.startsWith("ComicBook:") -> comicSavedLabel(job); else -> R.string.epub_saved }
+        QueueStates.COMPLETED -> when { job.isAudio -> R.string.audio_saved_ready; job.isComic -> comicSavedLabel(job); else -> R.string.epub_saved }
         QueueStates.FAILED -> R.string.queue_failed
         QueueStates.CANCELED -> R.string.epub_canceled
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
@@ -439,7 +446,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     })
     if (stable) Text(status, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     else Text(status)
-    if (job.bookId.startsWith("AudioBook:")) {
+    if (job.isAudio) {
         Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
         if (job.mergeAudio || outputMode.transcodes) Text(stringResource(audioSaveModeLabel(outputMode)), style = MaterialTheme.typography.bodySmall)
@@ -447,7 +454,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             Text(mp3EncodingLabel(it),style = MaterialTheme.typography.bodySmall)
         }
     }
-    if(job.bookId.startsWith("ComicBook:")) Text(stringResource(R.string.comic_format_value,comicFormatLabel(job)),style=MaterialTheme.typography.bodySmall)
+    if(job.isComic) Text(stringResource(R.string.comic_format_value,comicFormatLabel(job)),style=MaterialTheme.typography.bodySmall)
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
     val merging = DownloadPresentation.isMergeStage(job.stage) && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)
@@ -472,7 +479,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (stable) {
         if (QueueStates.usesEpisodeCache(job) && chapters!=null)
             Text(stringResource(R.string.serial_downloaded_count,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodySmall)
-        if (job.bookId.startsWith("AudioBook:")) {
+        if (job.isAudio) {
             Text(if (chapters != null) stringResource(R.string.audio_transcode_downloaded, job.chaptersDone ?: 0, chapters)
                 else stringResource(R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -491,7 +498,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         return
     }
-    if(chapters!=null && !job.bookId.startsWith("ComicBook:")) Text(stringResource(transferredLabel,job.chaptersDone ?: 0,chapters),
+    if(chapters!=null && !job.isComic) Text(stringResource(transferredLabel,job.chaptersDone ?: 0,chapters),
         style=MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
         if (merging) {
@@ -508,6 +515,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         Text(stringResource(R.string.audio_stage_chapter, stringResource(when(job.stage) {
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "metadata_network_retry" -> R.string.metadata_network_retry
             else -> R.string.audio_verify
         }), job.currentChapter, chapters), style = MaterialTheme.typography.bodySmall)
     }
@@ -557,6 +565,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
@@ -569,22 +578,23 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "comic_pdf" -> R.string.comic_pdf_stage
             "comic_pdf_verify" -> R.string.comic_pdf_verify
-            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.bookId.startsWith("AudioBook:") -> R.string.audio_transfer; job.bookId.startsWith("ComicBook:") -> R.string.cbz_transfer; else -> R.string.epub_transfer }
-            "validate" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_validate else R.string.epub_validate
-            "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.bookId.startsWith("ComicBook:") -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
-            "save" -> if (job.bookId.startsWith("AudioBook:")) R.string.audio_save else R.string.epub_save
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; else -> R.string.epub_transfer }
+            "validate" -> if(job.isComic) R.string.cbz_validate else R.string.epub_validate
+            "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.isComic -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
+            "save" -> if (job.isAudio) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
         })), style = MaterialTheme.typography.bodySmall)
     }
     if (job.state == QueueStates.FAILED) Text(stringResource(when(job.errorCode) {
         "publication_uncertain" -> R.string.queue_publication_uncertain
         "folder" -> R.string.epub_folder
+        "storage_full" -> R.string.storage_full
         "auth" -> R.string.epub_auth
         "books_401" -> R.string.books_http_401
         "books_403" -> R.string.books_http_403
         "consent" -> R.string.books_consent_required
         "denied" -> R.string.epub_denied
-        "unavailable" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_unavailable else R.string.epub_unavailable
+        "unavailable" -> if(job.isComic) R.string.cbz_unavailable else R.string.epub_unavailable
         "cbz_invalid" -> R.string.cbz_invalid
         "pdf_invalid" -> R.string.comic_pdf_invalid
         "pdf_unsupported" -> R.string.comic_pdf_unsupported
@@ -596,7 +606,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "cbz_file_missing" -> R.string.cbz_file_missing
         "cbz_archive_forbidden" -> R.string.cbz_archive_forbidden
         "cbz_redirect" -> R.string.cbz_redirect
-        "protected" -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_protected else R.string.epub_protected
+        "protected" -> if(job.isComic) R.string.cbz_protected else R.string.epub_protected
         "epub_limit" -> R.string.epub_limit
         "epub_unsafe" -> R.string.epub_unsafe
         "epub_crc" -> R.string.epub_crc
@@ -621,7 +631,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_transcode_limit" -> R.string.audio_limit
         "rate" -> R.string.search_rate
         "network" -> R.string.search_network
-        else -> if(job.bookId.startsWith("ComicBook:")) R.string.cbz_invalid else R.string.epub_invalid
+        else -> if(job.isComic) R.string.cbz_invalid else R.string.epub_invalid
     }), color = MaterialTheme.colorScheme.error)
 
 }

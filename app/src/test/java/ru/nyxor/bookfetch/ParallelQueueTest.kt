@@ -26,6 +26,89 @@ class ParallelQueueTest {
         }
     }
 
+    @Test fun opaqueIdsAndDifferentSourcesKeepIndependentKindsAndIdentity() = runBlocking {
+        withTimeout(10000) {
+            val dao = FakeDao()
+            val received = mutableMapOf<String, String>()
+            val handler = DownloadHandler { job, _ ->
+                received[job.providerId] = job.bookKind
+                SavedEpub("content://fixture/" + job.id, 100)
+            }
+            val queue = DownloadQueue(dao, mapOf("a" to handler, "b" to handler),
+                deleteOutput = { _, _ -> }, clearPartial = {}, readPartial = { 0L to null })
+            val id = "opaque-42"
+            val audio = BookReference("a", id, "Audio", kind = "AudioBook")
+            val text = BookReference("b", id, "Text", kind = "TextBook")
+            assertTrue(queue.enqueue(audio, true))
+            assertTrue(queue.enqueue(text, true))
+            assertFalse(queue.enqueue(audio, true))
+            assertTrue(QueueStates.usesChapterCache(requireNotNull(dao.findBook("a", id))))
+            assertFalse(QueueStates.usesChapterCache(requireNotNull(dao.findBook("b", id))))
+            queue.runUntilIdle()
+            assertEquals(mapOf("a" to "AudioBook", "b" to "TextBook"), received)
+            assertEquals(QueueStates.COMPLETED, dao.findBook("a", id)?.state)
+            assertEquals(QueueStates.COMPLETED, dao.findBook("b", id)?.state)
+        }
+    }
+
+    @Test fun absentSourcePreservesJobsAndNeverBlocksAnotherSource() = runBlocking {
+        withTimeout(10000) {
+            val dao = FakeDao()
+            val old = DownloadJobEntity("old","missing","opaque","Old audio",createdAt=1,
+                state=QueueStates.QUEUED,bytesDownloaded=321,chaptersDone=2,chaptersTotal=4,
+                exportAuthorized=true,audioQuality="min",audioContainer="mp3",audioEncoding="vbr4",
+                bookKind="AudioBook")
+            val paused = old.copy(id="paused",bookId="paused-id",state=QueueStates.PAUSED)
+            val failed = old.copy(id="failed",bookId="failed-id",state=QueueStates.FAILED,errorCode="denied")
+            val ready = old.copy(id="ready",bookId="ready-id",state=QueueStates.COMPLETED,
+                outputUri="content://fixture/ready",totalBytes=321)
+            for (row in listOf(old,paused,failed,ready)) dao.upsert(row)
+            val cleared = mutableListOf<String>()
+            val queue = DownloadQueue(dao,mapOf("other" to DownloadHandler { job,_ ->
+                assertEquals("other",job.providerId)
+                SavedEpub("content://fixture/new",50)
+            }),deleteOutput={_,_->error("Unexpected output deletion")},
+                clearPartial={cleared.add(it)},readPartial={0L to null},
+                readAudioCache={id->error("Unexpected cache inspection: "+id)})
+            assertFalse(queue.hasHandler("missing"))
+            assertTrue(queue.hasHandler("other"))
+            assertTrue(queue.enqueue(BookReference("other","opaque","New",kind="TextBook"),true))
+            queue.runUntilIdle()
+            assertEquals(old.copy(state=QueueStates.PAUSED),dao.find("old"))
+            assertEquals(paused,dao.find("paused"))
+            assertEquals(failed,dao.find("failed"))
+            assertEquals(ready,dao.find("ready"))
+            assertEquals(QueueStates.COMPLETED,dao.findBook("other","opaque")?.state)
+            queue.resume("old")
+            queue.retry("failed",true)
+            assertEquals(old.copy(state=QueueStates.PAUSED),dao.find("old"))
+            assertEquals(failed,dao.find("failed"))
+            assertEquals(listOf(dao.findBook("other","opaque")?.id),cleared)
+            // Even a job appearing after initialization is parked without transfer.
+            val late=old.copy(id="late",bookId="late-id")
+            dao.upsert(late)
+            queue.runUntilIdle()
+            assertEquals(late.copy(state=QueueStates.PAUSED),dao.find("late"))
+            // A compatible build with the source can resume from retained inventory.
+            var transferred=false
+            val restored=DownloadQueue(dao,mapOf("missing" to DownloadHandler { job,_ ->
+                assertEquals(old.id,job.id)
+                assertEquals(321L,job.bytesDownloaded)
+                assertEquals("vbr4",job.audioEncoding)
+                transferred=true
+                SavedEpub("content://fixture/restored",500)
+            }),deleteOutput={_,_->error("Unexpected output deletion")},clearPartial={},
+                readPartial={0L to null},readAudioCache={AudioCacheProgress(321,2,4)})
+            restored.runUntilIdle()
+            assertFalse(transferred)
+            restored.resume("old")
+            restored.runUntilIdle()
+            assertTrue(transferred)
+            assertEquals(QueueStates.COMPLETED,dao.find("old")?.state)
+            assertEquals(ready,dao.find("ready"))
+        }
+    }
+
     @Test fun changingLimitAndPausingOneJobDoNotCancelOthers() = runBlocking {
         withTimeout(10000) {
             val dao = FakeDao()
@@ -70,7 +153,7 @@ class ParallelQueueTest {
                 val dao = FakeDao()
                 val cache = AudioChapterCache(root)
                 val id = java.util.UUID.randomUUID().toString()
-                val owner = cache.prepare(id,"fixture","fixture-token",2)
+                val owner = cache.prepare(id,"b".repeat(64),2)
                 val inputKey = "a".repeat(64)
                 val input = cache.temporary(id).apply { writeBytes(byteArrayOf(1,2,3)) }
                 val source = cache.commit(id,"01.m4a",inputKey,input) {}

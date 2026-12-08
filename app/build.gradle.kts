@@ -6,11 +6,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+// The settings project graph is the single source of truth for enabled modules.
+val withYandex = findProject(":provider-yandex") != null
+val providerSet = if (withYandex) "yandex" else "empty"
 val mp3NativeDir = providers.gradleProperty("bookfetchMp3NativeDir").orNull
 val mp3NoticeDir = providers.gradleProperty("bookfetchMp3NoticeDir").orNull
 val testFixtureDir = providers.gradleProperty("bookfetchTestFixtureDir").orNull
 // Opt in only for distribution assembly; debug/instrumentation stays universal.
 val abiApks = providers.gradleProperty("bookfetchAbiApks").orNull == "true"
+require(withYandex || !abiApks) { "Empty provider builds are debug-only" }
 require(!abiApks || mp3NativeDir != null) {
     "ABI APKs require the complete staged native libraries"
 }
@@ -18,6 +22,9 @@ require(mp3NativeDir == null || mp3NoticeDir != null) {
     "Native MP3 builds require the corresponding LAME notice assets"
 }
 android {
+    sourceSets.getByName("main").java.srcDir("src/providers/$providerSet/java")
+    sourceSets.getByName("main").res.srcDir("src/providers/$providerSet/res")
+    if (withYandex) sourceSets.getByName("test").java.srcDir("src/providers/yandex/test")
     if (mp3NativeDir != null) {
         sourceSets.getByName("main").jniLibs.srcDir(mp3NativeDir)
         sourceSets.getByName("main").assets.srcDir(requireNotNull(mp3NoticeDir))
@@ -40,12 +47,11 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = 1140
-        versionName = "1.1.0"
+        versionCode = 1190
+        versionName = "1.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
-        manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
-        buildConfigField("String", "YANDEX_CLIENT_ID", "\"93bce4cd1e4945d38dd7566b66bd3d3e\"")
+        if (withYandex) manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
     }
     val ciDebugKey = System.getenv("BOOKFETCH_CI_DEBUG_KEYSTORE")
     if (!ciDebugKey.isNullOrBlank()) {
@@ -84,6 +90,8 @@ val abiVersionOffsets = mapOf(
     "x86_64" to 4,
 )
 androidComponents {
+    // The empty APK is an internal debug fixture, not a distribution channel.
+    if (!withYandex) beforeVariants(selector().withBuildType("release")) { it.enable = false }
     onVariants { variant ->
         variant.outputs.forEach { output ->
             val base = output.versionCode.get()
@@ -100,6 +108,10 @@ androidComponents {
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "${projectDir}/schemas") }
 dependencies {
+    implementation(project(":provider-api"))
+    implementation(project(":core"))
+    implementation(project(":core-android"))
+    if (withYandex) implementation(project(":provider-yandex"))
     implementation(platform("androidx.compose:compose-bom:2025.08.00"))
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
@@ -113,7 +125,6 @@ dependencies {
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("androidx.room:room-ktx:2.8.4")
     ksp("androidx.room:room-compiler:2.8.4")
-    implementation("com.yandex.android:authsdk:3.1.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     testImplementation("org.json:json:20240303")

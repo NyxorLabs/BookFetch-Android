@@ -38,12 +38,12 @@ class QueueStatesTest {
         assertTrue(QueueStates.canPause(job(QueueStates.RUNNING, "download")))
         assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "prepare")))
         for (stage in listOf("audio_cover","audio_metadata","audio_merge","audio_merge_finalize","audio_merge_verify","audio_transcode")) {
-            val processing = job(QueueStates.RUNNING,stage).copy(bookId = "AudioBook:book")
+            val processing = job(QueueStates.RUNNING,stage).copy(bookId = "AudioBook:book",bookKind="AudioBook")
             assertFalse(QueueStates.canPause(processing))
             assertTrue(QueueStates.canCancel(processing))
             assertEquals(QueueStates.QUEUED,interruptedTransferState(processing,true))
         }
-        val separateMp3 = job(QueueStates.RUNNING,"audio_transcode").copy(bookId="AudioBook:book",audioContainer="mp3",audioEncoding="vbr4")
+        val separateMp3 = job(QueueStates.RUNNING,"audio_transcode").copy(bookId="AudioBook:book",bookKind="AudioBook",audioContainer="mp3",audioEncoding="vbr4")
         assertTrue(QueueStates.canPause(separateMp3))
         assertFalse(QueueStates.canPause(separateMp3.copy(mergeAudio=true)))
         assertFalse(QueueStates.canPause(job(QueueStates.RUNNING, "save")))
@@ -55,7 +55,7 @@ class QueueStatesTest {
 
     @Test fun comicRequestStagesArePausableAndReschedulable() {
         for(stage in listOf("comic_resource","comic_archive_metadata","comic_archive_connect")) {
-            val row=job(QueueStates.RUNNING,stage).copy(bookId="ComicBook:book")
+            val row=job(QueueStates.RUNNING,stage).copy(bookId="ComicBook:book",bookKind="ComicBook")
             assertTrue(QueueStates.canPause(row))
             assertTrue(QueueStates.canCancel(row))
             assertEquals(QueueStates.QUEUED,interruptedTransferState(row,true))
@@ -64,7 +64,7 @@ class QueueStatesTest {
     }
 
     @Test fun mp3ProfileSnapshotSurvivesRetryAndProcessingFailure() {
-        val original = job(QueueStates.FAILED).copy(bookId="AudioBook:book",
+        val original = job(QueueStates.FAILED).copy(bookId="AudioBook:book",bookKind="AudioBook",
             mergeAudio=true,audioContainer="mp3",audioEncoding="vbr4")
         val reset = QueueStates.reset(original)
         assertEquals(AudioSaveMode.MP3_BOOK,AudioSaveMode.fromStored(reset.mergeAudio,reset.audioContainer))
@@ -74,7 +74,7 @@ class QueueStatesTest {
     }
 
     @Test fun retryRetainsM4bOutputChoice() {
-        val original = job(QueueStates.FAILED).copy(bookId="AudioBook:book",mergeAudio=true,audioContainer="m4b")
+        val original = job(QueueStates.FAILED).copy(bookId="AudioBook:book",bookKind="AudioBook",mergeAudio=true,audioContainer="m4b")
         val reset = QueueStates.reset(original)
         assertEquals(AudioSaveMode.M4B,AudioSaveMode.fromStored(reset.mergeAudio,reset.audioContainer))
     }

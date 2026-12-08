@@ -113,14 +113,14 @@ class DownloadNavigationTest {
                 val density=LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density,1.5f)) {
                     Box(Modifier.width(320.dp).fillMaxHeight()) {
-                        val search=remember { YandexSearchState().apply {
+                        val search=remember { ProviderSearchState().apply {
                             results=SearchResults(activeQuery="fixture",status=SearchStatus.SUCCESS,
                                 books=(1..500).map { BookReference("yandex","TextBook:fixture-"+it,
                                     "QA search "+it,authors=listOf("Long fixture author name"),kind="TextBook") })
                         } }
                         val scope=rememberCoroutineScope()
                         val scroll=remember { LazyListState() }
-                        YandexSearchScreen(provider,app.coverLoader,queue,AppSettings(),search,scope,scroll,
+                        ProviderSearchScreen(provider,app.coverLoader,queue,AppSettings(),search,scope,scroll,
                             "fixture",{},emptyList(),Modifier.testTag("large-font-search")) {}
                     }
                 }

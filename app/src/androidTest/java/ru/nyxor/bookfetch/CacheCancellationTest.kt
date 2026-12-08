@@ -29,7 +29,7 @@ class CacheCancellationTest {
                 fun seed(key: String) {
                     epub.begin(key,epub.identity("fixture","fixture-credential"),"\"fixture\"",100)
                     epub.file(key).writeBytes(byteArrayOf(1,2,3))
-                    audio.prepare(key,"fixture","fixture-credential",2)
+                    audio.prepare(key,"b".repeat(64),2)
                     audio.temporary(key).writeBytes(byteArrayOf(4,5,6))
                     serial.prepare(key,"fixture","fixture-credential",listOf(SerialEpisode("episode",1,"Fixture",true)))
                     serial.temporary(key).writeBytes(byteArrayOf(7,8,9))

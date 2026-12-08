@@ -71,7 +71,7 @@ build_one() {
 
 build_one host "$(command -v cc)" "$(command -v ar)" "$(command -v ranlib)" "$(command -v nm)" "$(command -v strip)" ""
 mkdir "$WORK/classes"
-javac --release 17 -d "$WORK/classes" "$ROOT/../../app/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$ROOT/java/ru/nyxor/bookfetch/mp3/EncoderSmoke.java"
+javac --release 17 -d "$WORK/classes" "$ROOT/../../core-android/src/main/java/ru/nyxor/bookfetch/mp3/LameEncoder.java" "$ROOT/java/ru/nyxor/bookfetch/mp3/EncoderSmoke.java"
 java -Djava.library.path="$WORK/host" -cp "$WORK/classes" ru.nyxor.bookfetch.mp3.EncoderSmoke "$WORK"
 python3 - "$WORK" <<'PY'
 import json, pathlib, subprocess, sys

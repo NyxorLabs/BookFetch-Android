@@ -1,0 +1,86 @@
+package ru.nyxor.bookfetch
+
+import androidx.compose.runtime.*
+import kotlinx.coroutines.Job
+import androidx.compose.foundation.lazy.LazyListState
+import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.BookKind
+import ru.nyxor.bookfetch.provider.SearchPage
+
+internal enum class SearchStatus { IDLE, LOADING, SUCCESS, CANCELLED, ERROR }
+
+/** Local projection of loaded pages, never a request parameter. */
+internal enum class SearchCategory(private val kinds: Set<String>) {
+    ALL(emptySet()),
+    TEXT_ALL(setOf(BookKind.TEXT,BookKind.SERIAL)),
+    TEXT(setOf(BookKind.TEXT)),
+    SERIAL(setOf(BookKind.SERIAL)),
+    AUDIO(setOf(BookKind.AUDIO)),
+    COMIC(setOf(BookKind.COMIC)),
+    SERIES(setOf(BookKind.SERIES));
+
+    fun matches(book: BookReference): Boolean = this == ALL || book.kind in kinds
+    fun supportedBy(searchKinds: Set<String>): Boolean = this == ALL || searchKinds.containsAll(kinds)
+
+    companion object {
+        fun options(searchKinds: Set<String>): List<SearchCategory> =
+            entries.filter { it.supportedBy(searchKinds) }
+    }
+}
+
+/** One immutable search context; editing the input never re-labels its results. */
+internal data class SearchResults(
+    val activeQuery: String="",
+    val books: List<BookReference> = emptyList(),
+    val cursor: String?=null,
+    val status: SearchStatus=SearchStatus.IDLE,
+    val error: String?=null,
+    val append: Boolean=false
+) {
+    val isEmptySuccess: Boolean get()=status==SearchStatus.SUCCESS && books.isEmpty()
+    fun visible(category: SearchCategory): List<BookReference> =
+        if(category==SearchCategory.ALL) books else books.filter(category::matches)
+    fun count(category: SearchCategory): Int =
+        if(category==SearchCategory.ALL) books.size else books.count(category::matches)
+    fun noCategoryMatches(category: SearchCategory): Boolean =
+        category!=SearchCategory.ALL && books.isNotEmpty() && count(category)==0
+    fun begin(input: String,more: Boolean): SearchResults? {
+        val term=input.trim()
+        if(status==SearchStatus.LOADING || term.isBlank() || term.length>200) return null
+        if(more) {
+            if(term!=activeQuery || cursor==null || books.size>=500) return null
+            return copy(status=SearchStatus.LOADING,error=null,append=true)
+        }
+        return SearchResults(activeQuery=term,status=SearchStatus.LOADING)
+    }
+    fun complete(page: SearchPage): SearchResults {
+        check(status==SearchStatus.LOADING)
+        val combined=(if(append) books+page.books else page.books).distinctBy { it.providerId to it.id }.take(500)
+        val next=page.nextCursor?.takeIf { it.isNotBlank() && it!=cursor && combined.size<500 }
+        return copy(books=combined,cursor=next,status=SearchStatus.SUCCESS,error=null,append=false)
+    }
+    fun cancel()=copy(status=SearchStatus.CANCELLED,error=null,append=false)
+    fun fail(code: String)=copy(status=SearchStatus.ERROR,error=code,append=false)
+}
+
+/** Retained by BookFetchApp while tabs enter and leave composition. Search and
+ * batch enqueue work use the parent composition's scope, not the tab's scope.
+ * Dialogs remain local to the visible screen. No result or token is persisted. */
+internal class ProviderSearchState {
+    val scroll = LazyListState()
+    var results by mutableStateOf(SearchResults())
+    var category by mutableStateOf(SearchCategory.ALL)
+    fun effectiveCategory(searchKinds: Set<String>): SearchCategory =
+        category.takeIf { it.supportedBy(searchKinds) } ?: SearchCategory.ALL
+    var job: Job?=null
+    val enqueueBusy=mutableStateOf<String?>(null)
+    val batchBusy=mutableStateOf(false)
+    val enqueueMessages=mutableStateMapOf<String,Int>()
+    val seriesResults=mutableStateMapOf<String,Pair<Int,Int>>()
+}
+
+/** Each provider owns its own result, cursor, category, scroll, and running request. */
+internal class ProviderSearchSessions {
+    private val sessions = mutableMapOf<String, ProviderSearchState>()
+    fun forProvider(id: String): ProviderSearchState = sessions.getOrPut(id) { ProviderSearchState() }
+}

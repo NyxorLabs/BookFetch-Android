@@ -1,0 +1,8 @@
+<resources>
+    <string name="series_auth">Sign in to Yandex Books to view the series.</string>
+    <string name="open_source">Open in Yandex Books</string>
+    <string name="epub_auth">No valid Yandex ID token. Sign in again in Catalogs → Yandex Books.</string>
+    <string name="books_http_401">Yandex Books rejected the token (HTTP 401). The registered client may not have Books API access.</string>
+    <string name="books_http_403">Yandex Books denied access (HTTP 403). Download stopped.</string>
+    <string name="cbz_cdn_notice">For comic archives the account token may be sent over HTTPS directly to comicbook.bookmate.ru. It is not sent to other media hosts.</string>
+</resources>
