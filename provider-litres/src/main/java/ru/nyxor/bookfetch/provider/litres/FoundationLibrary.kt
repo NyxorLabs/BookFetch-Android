@@ -1,0 +1,103 @@
+package ru.nyxor.bookfetch.provider.litres
+
+import org.json.JSONObject
+import ru.nyxor.bookfetch.provider.BookKind
+import ru.nyxor.bookfetch.provider.BookReference
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+/** Query settings must be obtained from the successful Linux library test. */
+internal class FoundationLibraryQuery(
+    val artGroups: String,
+    val inProgressLimit: Int,
+    val libraryLimit: Int
+) {
+    init {
+        require(artGroups.matches(Regex("[A-Za-z0-9_,. -]{1,128}")))
+        require(inProgressLimit > 0 && libraryLimit > 0)
+    }
+}
+
+internal class FoundationLibraryPage(
+    val books: List<BookReference>,
+    val hasNextPage: Boolean?
+)
+
+internal class FoundationLibrary(
+    val inProgress: FoundationLibraryPage,
+    val library: FoundationLibraryPage
+) {
+    val books: List<BookReference> get() = (inProgress.books + library.books).distinctBy { it.id }
+    val complete: Boolean get() = inProgress.hasNextPage == false && library.hasNextPage == false
+}
+
+internal sealed interface FoundationLibraryResult {
+    class Loaded(val session: FoundationSession, val library: FoundationLibrary) : FoundationLibraryResult
+    data class Refused(val reason: FoundationAuthResult) : FoundationLibraryResult
+    data object NoSession : FoundationLibraryResult
+    data object StorageFailure : FoundationLibraryResult
+}
+
+internal object FoundationLibraryProtocol {
+    private val idPattern = Regex("[1-9][0-9]{0,17}")
+
+    private fun clean(raw: Any?): String? = (raw as? String)
+        ?.filterNot { it.isISOControl() }?.trim()?.takeIf { it.isNotBlank() }
+
+    /** Only public metadata, never reader or signed file addresses. */
+    fun cover(raw: String): String? {
+        val url = raw.toHttpUrlOrNull() ?: return null
+        return raw.takeIf {
+            url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
+                url.query == null && url.fragment == null &&
+                (url.host == "cdn.litres.ru" || url.host.matches(Regex("cv[0-9]\\.litres\\.ru"))) &&
+                url.encodedPath.matches(Regex("/pub/c/cover(?:_[0-9]+)?/[1-9][0-9]{0,17}\\.(?:jpg|jpeg|png|webp)"))
+        }
+    }
+
+    private fun publicSource(raw: String): String? {
+        val url = if (raw.startsWith("/") && !raw.startsWith("//"))
+            ("https://www.litres.ru" + raw).toHttpUrlOrNull() else raw.toHttpUrlOrNull()
+        return url?.takeIf {
+            it.isHttps && it.port == 443 && it.host in setOf("www.litres.ru", "litres.ru") &&
+                it.username.isEmpty() && it.password.isEmpty() && it.query == null && it.fragment == null &&
+                it.encodedPath.matches(Regex("/(?:book|audiobook|comic|comics)/[^/?#]+/[^/?#]+/?"))
+        }?.toString()
+    }
+
+    fun normalize(payload: JSONObject): FoundationLibraryPage {
+        val rows = payload.getJSONArray("data")
+        val books = linkedMapOf<String, BookReference>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val rawId = row.get("id")
+            require(rawId is Int || rawId is Long)
+            val id = rawId.toString()
+            require(idPattern.matches(id))
+            val title = clean(row.get("title")) ?: throw IllegalArgumentException("Invalid title")
+            val type = row.get("art_type")
+            require(type is Int)
+            val source = clean(row.opt("url"))?.let(::publicSource)
+            // art_type 4 alone is not proof of a comic. Preserve unknown types.
+            val kind = when (type) {
+                0 -> BookKind.TEXT
+                1 -> BookKind.AUDIO
+                4 -> if (source?.toHttpUrlOrNull()?.pathSegments?.firstOrNull() in setOf("comic", "comics"))
+                    BookKind.COMIC else BookKind.UNKNOWN
+                else -> BookKind.UNKNOWN
+            }
+            val people = row.optJSONArray("persons")
+            fun names(role: String): List<String> = (0 until (people?.length() ?: 0)).mapNotNull { n ->
+                val person = people?.optJSONObject(n) ?: return@mapNotNull null
+                if (person.opt("role") != role) null else clean(person.opt("full_name"))
+            }.distinct()
+            books.putIfAbsent(id, BookReference("litres", id, title,
+                authors = names("author"), coverUrl = clean(row.opt("cover_url"))?.let(::cover),
+                kind = kind, sourceUrl = source, publisher = names("publisher").firstOrNull(),
+                translators = names("translator"), narrators = names("reader")))
+        }
+        val pagination = payload.optJSONObject("pagination")
+        val next = if (pagination == null || !pagination.has("next_page")) null
+            else if (pagination.isNull("next_page")) false else true
+        return FoundationLibraryPage(books.values.toList(), next)
+    }
+}

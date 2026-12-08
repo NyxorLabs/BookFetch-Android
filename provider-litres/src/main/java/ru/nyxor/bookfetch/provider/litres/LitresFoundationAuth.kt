@@ -46,7 +46,9 @@ internal class LitresFoundationAuth(
         GUEST("https://api.litres.ru/foundation/api/auth/socials".toHttpUrl()),
         AVAILABLE("https://api.litres.ru/foundation/api/auth/login-available".toHttpUrl()),
         LOGIN("https://api.litres.ru/foundation/api/auth/login".toHttpUrl()),
-        PROFILE("https://api.litres.ru/foundation/api/users/me".toHttpUrl())
+        PROFILE("https://api.litres.ru/foundation/api/users/me".toHttpUrl()),
+        LIBRARY("https://api.litres.ru/foundation/api/users/me/arts".toHttpUrl()),
+        IN_PROGRESS("https://api.litres.ru/foundation/api/users/me/arts/in-progress".toHttpUrl())
     }
 
     private class State {
@@ -115,6 +117,39 @@ internal class LitresFoundationAuth(
         }
     }
 
+    /** Read the first page of each personal collection using a verified account session.
+     * A non-null next_page marks an incomplete collection; never follow an arbitrary URL.
+     */
+    fun library(session: FoundationSession, query: FoundationLibraryQuery): FoundationLibraryResult {
+        if (!validAppId()) return FoundationLibraryResult.Refused(FoundationAuthResult.ConfigurationRequired)
+        if (session.appId != appId || session.accountId <= 0 ||
+            !headerValue(session.sid) || !headerValue(session.supersid))
+            return FoundationLibraryResult.Refused(FoundationAuthResult.InvalidInput)
+        return try {
+            val state = State()
+            state.sid = session.sid
+            state.supersid = session.supersid
+            state.cookies.addAll(session.cookies.filter {
+                it.domain in allowedDomains && it.expiresAt > System.currentTimeMillis()
+            })
+            if (profile(state) != session.accountId) invalid()
+            val progress = FoundationLibraryProtocol.normalize(apiPayload(request(state, Endpoint.IN_PROGRESS,
+                query = listOf("art_groups" to query.artGroups, "limit" to query.inProgressLimit.toString()))))
+            val owned = FoundationLibraryProtocol.normalize(apiPayload(request(state, Endpoint.LIBRARY,
+                query = listOf("limit" to query.libraryLimit.toString()))))
+            FoundationLibraryResult.Loaded(verified(state, session.accountId).session,
+                FoundationLibrary(progress, owned))
+        } catch (e: ProtocolError) {
+            FoundationLibraryResult.Refused(e.result)
+        } catch (_: IOException) {
+            FoundationLibraryResult.Refused(FoundationAuthResult.TransportFailure)
+        } catch (_: JSONException) {
+            FoundationLibraryResult.Refused(FoundationAuthResult.InvalidResponse)
+        } catch (_: IllegalArgumentException) {
+            FoundationLibraryResult.Refused(FoundationAuthResult.InvalidResponse)
+        }
+    }
+
     private fun profile(state: State): Long {
         val raw = data(request(state, Endpoint.PROFILE)).opt("id")
         val id = when (raw) {
@@ -130,8 +165,12 @@ internal class LitresFoundationAuth(
         FoundationAuthResult.Verified(FoundationSession(appId, state.sid, state.supersid,
             uid, state.cookies.filter { it.expiresAt > System.currentTimeMillis() }))
 
-    private fun request(state: State, endpoint: Endpoint, payload: JSONObject? = null): String {
-        val builder = Request.Builder().url(endpoint.url)
+    private fun request(state: State, endpoint: Endpoint, payload: JSONObject? = null,
+        query: List<Pair<String, String>> = emptyList()): String {
+        val url = endpoint.url.newBuilder().apply {
+            query.forEach { (key, value) -> addQueryParameter(key, value) }
+        }.build()
+        val builder = Request.Builder().url(url)
             .header("User-Agent", "BookFetch-Android/1.0")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
             .header("Accept", if (endpoint == Endpoint.HOME) "text/html,application/xhtml+xml"
@@ -144,7 +183,7 @@ internal class LitresFoundationAuth(
                 .header("supersid", state.supersid)
                 .header("app-id", appId)
         }
-        val cookies = state.cookiesFor(endpoint.url)
+        val cookies = state.cookiesFor(url)
         if (cookies.isNotEmpty())
             builder.header("Cookie", cookies.joinToString("; ") { it.name + "=" + it.value })
         if (payload != null) builder.post(payload.toString().toRequestBody(jsonType))
@@ -154,7 +193,7 @@ internal class LitresFoundationAuth(
                 throw ProtocolError(FoundationAuthResult.ChallengeRequired)
             if (response.code != 200)
                 throw ProtocolError(FoundationAuthResult.Rejected(response.code))
-            state.receive(endpoint.url, response)
+            state.receive(url, response)
             if (endpoint != Endpoint.HOME) response.header("Request-Session-Id")?.let {
                 if (!headerValue(it)) invalid()
                 state.sid = it
@@ -165,7 +204,10 @@ internal class LitresFoundationAuth(
         }
     }
 
-    private fun data(raw: String): JSONObject {
+    private fun data(raw: String): JSONObject =
+        apiPayload(raw).optJSONObject("data") ?: invalid()
+
+    private fun apiPayload(raw: String): JSONObject {
         val root = JSONObject(raw)
         val status = root.opt("status")
         if (status !is Int) invalid()
@@ -174,7 +216,7 @@ internal class LitresFoundationAuth(
             invalid()
         }
         if (!root.isNull("error")) invalid()
-        return root.optJSONObject("payload")?.optJSONObject("data") ?: invalid()
+        return root.optJSONObject("payload") ?: invalid()
     }
 
     private inline fun guarded(block: () -> FoundationAuthResult): FoundationAuthResult =

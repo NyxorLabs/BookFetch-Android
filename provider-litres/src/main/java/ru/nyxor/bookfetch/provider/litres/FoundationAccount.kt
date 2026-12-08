@@ -20,12 +20,15 @@ internal class FoundationAccount(
     private val restoreRequest: (FoundationSession) -> FoundationAuthResult,
     private val read: () -> FoundationSessionRead,
     private val save: (FoundationSession) -> Boolean,
-    private val clear: () -> Boolean
+    private val clear: () -> Boolean,
+    private val libraryRequest: (FoundationSession, FoundationLibraryQuery) -> FoundationLibraryResult =
+        { _, _ -> FoundationLibraryResult.Refused(FoundationAuthResult.ConfigurationRequired) }
 ) {
     constructor(store: FoundationSessionStore) : this(
         { appId, login, password -> LitresFoundationAuth(appId).login(login, password) },
         { session -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).restore(session) },
-        store::read, store::save, store::clear
+        store::read, store::save, store::clear,
+        { session, query -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).library(session, query) }
     )
 
     @Synchronized fun state(): FoundationAccountState = when (read()) {
@@ -53,6 +56,26 @@ internal class FoundationAccount(
             }
         }
     }
+
+    @Synchronized fun library(query: FoundationLibraryQuery): FoundationLibraryResult =
+        when (val stored = read()) {
+            FoundationSessionRead.Missing -> FoundationLibraryResult.NoSession
+            FoundationSessionRead.Unavailable -> FoundationLibraryResult.StorageFailure
+            is FoundationSessionRead.Available -> {
+                if (stored.session.appId != LITRES_FOUNDATION_APP_ID)
+                    FoundationLibraryResult.Refused(FoundationAuthResult.ConfigurationRequired)
+                else when (val result = libraryRequest(stored.session, query)) {
+                    is FoundationLibraryResult.Loaded -> {
+                        if (result.session.accountId != stored.session.accountId ||
+                            result.session.appId != LITRES_FOUNDATION_APP_ID)
+                            FoundationLibraryResult.Refused(FoundationAuthResult.InvalidResponse)
+                        else if (!save(result.session)) FoundationLibraryResult.StorageFailure
+                        else result
+                    }
+                    else -> result
+                }
+            }
+        }
 
     @Synchronized fun signOut(): FoundationAccountOutcome =
         if (clear() && read() == FoundationSessionRead.Missing) FoundationAccountOutcome.SignedOut
