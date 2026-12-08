@@ -36,17 +36,17 @@ jobs:
           gradle --no-daemon -PbookfetchProviders=litres -PbookfetchLitresAuthQa=true :app:assembleDebug
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1200' versionName='1.2.0-alpha.1-qa'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1210' versionName='1.2.0-alpha.2-qa'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.1-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.2-qa.apk"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
       - name: Upload isolated sign-in QA artifact
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.1-qa
+          name: BookFetch-LitRes-1.2.0-alpha.2-qa
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
           retention-days: 7

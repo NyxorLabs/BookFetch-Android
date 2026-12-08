@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,6 +23,7 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
     private var state by mutableStateOf<LitresAccountState?>(null)
     private var outcome by mutableStateOf<LitresAccountOutcome?>(null)
     private var busy by mutableStateOf(false)
+    private var errorCode by mutableStateOf<Int?>(null)
 
     override fun registerLogin(activity: ComponentActivity): (() -> Unit)? = null
 
@@ -57,16 +59,23 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
         val scope = rememberCoroutineScope()
         var login by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
+        var showPassword by remember { mutableStateOf(false) }
         var pin by remember { mutableStateOf("") }
         var usePin by remember { mutableStateOf(false) }
         fun execute(operation: () -> LitresAccountOutcome) {
             if (busy) return
             busy = true
             outcome = null
+            errorCode = null
             scope.launch {
                 try {
-                    outcome = withContext(Dispatchers.IO) { operation() }
-                    state = withContext(Dispatchers.IO) { account.state() }
+                    val result = withContext(Dispatchers.IO) {
+                        val value = operation()
+                        Triple(value, account.lastRejectionCode(), account.state())
+                    }
+                    outcome = result.first
+                    errorCode = result.second
+                    state = result.third
                 } finally {
                     busy = false
                 }
@@ -82,7 +91,7 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
                         usePin = false; pin = ""
                     }, label = { Text(stringResource(R.string.litres_password_mode)) })
                     FilterChip(selected = usePin, enabled = !busy, onClick = {
-                        usePin = true; login = ""; password = ""
+                        usePin = true; login = ""; password = ""; showPassword = false
                     }, label = { Text(stringResource(R.string.litres_pin_mode)) })
                 }
                 if (usePin) {
@@ -97,20 +106,26 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
                         modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(password, { password = it }, enabled = !busy, singleLine = true,
                         label = { Text(stringResource(R.string.litres_password)) },
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(enabled = !busy, onClick = { showPassword = !showPassword }) {
+                                Text(stringResource(if (showPassword) R.string.litres_hide_password
+                                    else R.string.litres_show_password))
+                            }
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth())
                 }
                 Button(enabled = !busy && if (usePin) pin.isNotEmpty() && pin.all { it in '0'..'9' }
                     else login.isNotBlank() && password.isNotEmpty(), onClick = {
                     val l = login; val p = password; val code = pin; val mode = usePin
-                    password = ""; pin = ""
+                    password = ""; pin = ""; showPassword = false
                     execute { if (mode) account.signInPin(code) else account.signIn(l, p) }
                 }) { Text(stringResource(R.string.litres_sign_in)) }
             }
             if (state == LitresAccountState.SAVED_UNVERIFIED || state == LitresAccountState.STORAGE_UNAVAILABLE) {
                 OutlinedButton(enabled = !busy, onClick = {
-                    login = ""; password = ""; pin = ""
+                    login = ""; password = ""; pin = ""; showPassword = false
                     execute { account.signOut() }
                 }) { Text(stringResource(R.string.litres_clear_session)) }
                 Text(stringResource(R.string.litres_local_logout_note),
@@ -122,11 +137,22 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
                     LitresAccountOutcome.SIGNED_OUT -> R.string.litres_signed_out
                     LitresAccountOutcome.CONFIGURATION_REQUIRED -> R.string.litres_configuration_required
                     LitresAccountOutcome.INVALID_INPUT -> R.string.litres_invalid_input
-                    LitresAccountOutcome.REJECTED -> R.string.litres_rejected
+                    LitresAccountOutcome.REJECTED -> when (errorCode) {
+                        101013 -> R.string.litres_bad_credentials
+                        101014 -> R.string.litres_rate_limited
+                        101043, 101046 -> R.string.litres_registration_needed
+                        101121 -> R.string.litres_invalid_pin
+                        else -> R.string.litres_rejected
+                    }
                     LitresAccountOutcome.NETWORK_FAILURE -> R.string.litres_network_failure
                     LitresAccountOutcome.INVALID_RESPONSE -> R.string.litres_invalid_response
                     LitresAccountOutcome.STORAGE_FAILURE -> R.string.litres_storage_failure
                 }))
+                if (result == LitresAccountOutcome.REJECTED) {
+                    Text(errorCode?.let { stringResource(R.string.litres_error_code, it) }
+                        ?: stringResource(R.string.litres_no_error_code),
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }

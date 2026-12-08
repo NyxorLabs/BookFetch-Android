@@ -18,4 +18,12 @@
     <string name="litres_network_failure">Ошибка сети</string>
     <string name="litres_invalid_response">Неожиданный ответ Литрес</string>
     <string name="litres_qa_description">Ограниченный тест входа для разработчика. Каталог и загрузки недоступны. Используйте свой аккаунт. Если Литрес отклонит запрос или ограничит доступ, прекратите тест.</string>
+    <string name="litres_show_password">Показать</string>
+    <string name="litres_hide_password">Скрыть</string>
+    <string name="litres_bad_credentials">Неверный логин или пароль</string>
+    <string name="litres_rate_limited">Вход временно заблокирован. Прекратите тестирование.</string>
+    <string name="litres_registration_needed">Литрес отклонил конфигурацию приложения. Для продолжения необходима регистрация разработчика.</string>
+    <string name="litres_invalid_pin">Неверный или просроченный PIN</string>
+    <string name="litres_error_code">Код ошибки Литрес: %1$d</string>
+    <string name="litres_no_error_code">Литрес не вернул распознанный код ошибки.</string>
 </resources>

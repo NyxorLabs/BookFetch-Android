@@ -18,4 +18,12 @@
     <string name="litres_network_failure">Network request failed</string>
     <string name="litres_invalid_response">Unexpected LitRes response</string>
     <string name="litres_qa_description">Limited developer sign-in test. No catalog or downloads. Use your own account only. Stop if LitRes rejects the request or limits access.</string>
+    <string name="litres_show_password">Show</string>
+    <string name="litres_hide_password">Hide</string>
+    <string name="litres_bad_credentials">Incorrect login or password</string>
+    <string name="litres_rate_limited">Sign-in temporarily blocked. Stop testing.</string>
+    <string name="litres_registration_needed">LitRes rejected the application configuration. Developer registration is required before further testing.</string>
+    <string name="litres_invalid_pin">Invalid or expired PIN</string>
+    <string name="litres_error_code">LitRes error code: %1$d</string>
+    <string name="litres_no_error_code">LitRes returned no recognized error code.</string>
 </resources>
