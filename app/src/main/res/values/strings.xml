@@ -240,6 +240,8 @@
     <string name="audio_quality_preference">Preferred quality: %1$s</string>
     <string name="audio_connect">Connecting to source</string>
     <string name="audio_network_retry">Waiting to retry connection</string>
+    <string name="metadata_network_retry">Waiting to reconnect and check export availability</string>
+    <string name="download_notification_episode">Episode %1$d of %2$d</string>
     <string name="audio_verify">Checking and saving chapter to cache</string>
     <string name="audio_stage_chapter">%1$s · Chapter %2$d / %3$d</string>
     <string name="download_battery_note">Android may restrict downloads while the screen is off. If downloads stall, review BookFetch\'s background battery permissions in system settings.</string>

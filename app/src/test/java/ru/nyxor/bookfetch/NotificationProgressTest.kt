@@ -49,6 +49,20 @@ class NotificationProgressTest {
         assertFalse(NotificationSnapshot(listOf(row,row.copy(id="other")),0).needsClock)
     }
 
+    @Test fun transferUsesIndependentChapterAndBookProgressWithoutConversionTiming() {
+        val row=DownloadJobEntity("id","yandex","AudioBook:book","Book",createdAt=1,
+            state=QueueStates.RUNNING,stage="download",chaptersDone=1,chaptersTotal=10,
+            currentChapter=2,chapterBytes=50,chapterTotalBytes=100)
+        assertEquals(50,notificationChapterPercent(row))
+        assertEquals(15,jobNotificationPercent(row))
+        assertNull(notificationChapterPercent(row.copy(chapterTotalBytes=null)))
+        assertNull(notificationChapterPercent(row.copy(currentChapter=null)))
+        assertNull(notificationChapterPercent(row.copy(stage="metadata_network_retry")))
+        assertNull(jobNotificationPercent(row.copy(stage="metadata_network_retry")))
+        assertFalse(NotificationSnapshot(listOf(row),0).needsClock)
+        assertEquals(50,notificationChapterPercent(row.copy(stage="audio_network_retry")))
+    }
+
     @Test fun indeterminateWhenTotalUnknown() {
         assertNull(notificationPercent(12, null))
         assertNull(notificationPercent(12, 0))

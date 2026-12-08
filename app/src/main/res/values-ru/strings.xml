@@ -240,6 +240,8 @@
     <string name="audio_quality_preference">Предпочтительное качество: %1$s</string>
     <string name="audio_connect">Подключение к источнику</string>
     <string name="audio_network_retry">Ожидание повторного подключения</string>
+    <string name="metadata_network_retry">Ожидание сети для проверки возможности экспорта</string>
+    <string name="download_notification_episode">Эпизод %1$d из %2$d</string>
     <string name="audio_verify">Проверка и сохранение главы в кэш</string>
     <string name="audio_stage_chapter">%1$s · Глава %2$d / %3$d</string>
     <string name="download_battery_note">Android может ограничивать загрузки при выключенном экране. Если загрузка останавливается, проверьте разрешение фоновой работы BookFetch в системных настройках батареи.</string>

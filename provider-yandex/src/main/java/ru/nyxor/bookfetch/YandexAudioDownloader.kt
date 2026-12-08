@@ -40,7 +40,9 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
             try { awaitCancellation() } finally { call.cancel() }
         }
         try {
-            call.execute().use { response ->
+            val result = try { call.execute() }
+            catch (e: IOException) { currentCoroutineContext().ensureActive(); throw EpubFailure("network") }
+            result.use { response ->
                 if (response.code !in accepted) throw EpubFailure(when (response.code) {
                     401 -> "books_401"
                     403 -> "books_403"
@@ -163,7 +165,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         val buffer = ByteArray(65536)
                         while (true) {
                             ctx.ensureActive()
-                            val n = input.read(buffer)
+                            val n = try { input.read(buffer) }
+                            catch (e: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
                             if (n < 0) break
                             done = TransferBytes.advance(done,n,total ?: limit,"audio_invalid")
                             out.write(buffer,0,n)
@@ -177,7 +180,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     }
                     out.fd.sync()
                 }
-                if (done == 0L || (total != null && done != total)) throw EpubFailure("audio_invalid")
+                if (done == 0L) throw EpubFailure("audio_invalid")
+                if (total != null && done != total) throw EpubFailure("network")
                 progress(EpubProgress("download", TransferBytes.add(received,done), chaptersDone = completed, chaptersTotal = count, currentChapter = index + 1,
                     chapterBytes = done, chapterTotalBytes = total))
                 true
@@ -239,10 +243,20 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
             try {
                 progress(EpubProgress("metadata", job.bytesDownloaded, chaptersDone = job.chaptersDone,
                     chaptersTotal = job.chaptersTotal))
-                val root = metadata("audiobooks/$uid", token, 1048576)
+                suspend fun fetch(path: String, limit: Int): JSONObject =
+                    retryAudioMetadata(onRetry = { retry ->
+                        progress(EpubProgress("metadata_network_retry",job.bytesDownloaded,
+                            chaptersDone=job.chaptersDone,chaptersTotal=job.chaptersTotal))
+                        Log.i("BookFetchAudio","Transient metadata network failure; retry $retry")
+                    }) {
+                        progress(EpubProgress("metadata",job.bytesDownloaded,
+                            chaptersDone=job.chaptersDone,chaptersTotal=job.chaptersTotal))
+                        metadata(path,token,limit)
+                    }
+                val root = fetch("audiobooks/$uid",1048576)
                 val book = AudioExport.book(root, uid)
                 val playlist = if (book.optJSONObject("export")?.opt("allowed") == true) null
-                    else metadata("audiobooks/$uid/playlists.json", token, 16 * 1048576)
+                    else fetch("audiobooks/$uid/playlists.json",16 * 1048576)
                 val chapters = AudioExport.chapters(book, playlist, AudioQuality.fromStored(job.audioQuality))
                 val owner = cache.prepare(job.id, YandexAudioCacheIdentity.owner(uid, token), chapters.size)
                 progress(EpubProgress("audio_cache_check", job.bytesDownloaded, chaptersDone = job.chaptersDone,

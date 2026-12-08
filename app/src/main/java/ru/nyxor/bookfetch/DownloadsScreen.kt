@@ -416,6 +416,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage
@@ -514,6 +515,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         Text(stringResource(R.string.audio_stage_chapter, stringResource(when(job.stage) {
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "metadata_network_retry" -> R.string.metadata_network_retry
             else -> R.string.audio_verify
         }), job.currentChapter, chapters), style = MaterialTheme.typography.bodySmall)
     }
@@ -563,6 +565,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
             "audio_metadata" -> R.string.audio_metadata_stage

@@ -38,3 +38,15 @@ suspend fun <T> retryAudioNetwork(
     }
     error("Unreachable retry state")
 }
+
+/** Metadata requests do not touch files. An IOException here is transport
+ * failure; keep explicit provider failures and cancellation unchanged. */
+suspend fun <T> retryAudioMetadata(
+    onRetry: suspend (Int) -> Unit = {},
+    wait: suspend (Long) -> Unit = { delay(it) },
+    action: suspend () -> T
+): T = retryAudioNetwork(onRetry,wait) {
+    try { action() }
+    catch (e: EpubFailure) { throw e }
+    catch (e: java.io.IOException) { currentCoroutineContext().ensureActive(); throw EpubFailure("network") }
+}
