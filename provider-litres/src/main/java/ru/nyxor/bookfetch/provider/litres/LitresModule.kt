@@ -21,15 +21,11 @@ internal class LitresCatalog : BookProvider {
 
 object LitresModule : ProviderModuleFactory {
     override fun create(services: ProviderServices): ProviderModule {
-        val store = LitresSessionStore(services.context.applicationContext)
-        // Only the isolated, explicitly enabled debug APK can test unsigned sign-in.
-        // No registered signing configuration or borrowed application credentials.
-        val auth = if (BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA) {
-            LitresAuth(LitresRequestFields {
-                mapOf("time" to LitresRequestTime.format())
-            }, unsignedQa = true)
-        } else null
-        val account = LitresAccount(auth, store::read, store::save, store::clear)
-        return ProviderModule(LitresCatalog(), LitresAccountUi(account))
+        // The isolated QA build uses only the official website. No CataLit credentials.
+        val account = if (BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA) LitresBrowserAccountUi()
+            else LitresAccountUi(LitresAccount(null,
+                LitresSessionStore(services.context.applicationContext)::read,
+                { false }, LitresSessionStore(services.context.applicationContext)::clear))
+        return ProviderModule(LitresCatalog(), account)
     }
 }

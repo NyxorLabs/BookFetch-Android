@@ -27,4 +27,15 @@
     <string name="litres_error_code">Код ошибки Литрес: %1$d</string>
     <string name="litres_no_error_code">Литрес не вернул распознанный код ошибки.</string>
     <string name="litres_invalid_time">Литрес отклонил время запроса. Проверьте автоматическую настройку даты и времени Android.</string>
+    <string name="litres_browser_unverified">Вход на сайте не проверен приложением.</string>
+    <string name="litres_browser_description">Войдите на официальном сайте Литрес. Тест не собирает учётные данные, не проверяет доступ к API и не скачивает книги.</string>
+    <string name="litres_browser_open">Войти на сайте Литрес</string>
+    <string name="litres_browser_close">Закрыть</string>
+    <string name="litres_browser_external">Браузер</string>
+    <string name="litres_browser_clear">Очистить</string>
+    <string name="litres_browser_clear_confirm">Очистить локальные данные сайта в QA-приложении? Это не завершит сеансы в других приложениях и на сервере.</string>
+    <string name="litres_browser_clear_done">Выполнена локальная очистка cookies и запрошена очистка данных сайта.</string>
+    <string name="litres_browser_navigation_blocked">Переход за пределы HTTPS-сайта Литрес заблокирован в этом тесте. При необходимости используйте обычный браузер.</string>
+    <string name="litres_browser_no_external">Браузер не найден.</string>
+    <string name="litres_browser_no_downloads">Загрузки отключены в тесте входа.</string>
 </resources>

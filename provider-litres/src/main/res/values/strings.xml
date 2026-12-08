@@ -27,4 +27,15 @@
     <string name="litres_error_code">LitRes error code: %1$d</string>
     <string name="litres_no_error_code">LitRes returned no recognized error code.</string>
     <string name="litres_invalid_time">LitRes rejected the request time. Check automatic date and time in Android settings.</string>
+    <string name="litres_browser_unverified">Website sign-in has not been verified by the app.</string>
+    <string name="litres_browser_description">Sign in on the official LitRes website. This test does not collect credentials, verify API access or download books.</string>
+    <string name="litres_browser_open">Open LitRes website</string>
+    <string name="litres_browser_close">Close</string>
+    <string name="litres_browser_external">Browser</string>
+    <string name="litres_browser_clear">Clear</string>
+    <string name="litres_browser_clear_confirm">Clear this QA app\'s local website data? This does not sign out other apps or revoke server sessions.</string>
+    <string name="litres_browser_clear_done">Local cookie and site-data cleanup requested.</string>
+    <string name="litres_browser_navigation_blocked">Navigation outside the LitRes HTTPS website is blocked in this test. Use the regular browser if necessary.</string>
+    <string name="litres_browser_no_external">No browser is available.</string>
+    <string name="litres_browser_no_downloads">Downloads are disabled in this sign-in test.</string>
 </resources>
