@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 (prepared; not published)
+- Independent provider modules and build-time provider selection; default Yandex Books, empty build for testing. LitRes and OPDS are not implemented.
+- Search filters by content type; retain search results and navigation context.
+- Share saved files through Android's system share sheet. Remove fixed transfer byte quotas while keeping available-space, integrity and structural resource checks.
+- Retry transient audio metadata/playlist network failures; preserve completed cache, authorization boundaries and cancellation.
+- Consistent compact/expanded download and conversion notifications with independent chapter and overall progress, without duplicate system progress bars.
+- Based on rc.4 (635c4f4), CI #163 success and owner-reported targeted acceptance. Version codes 1190–1194, existing package ID and signing certificate. No new runtime functionality beyond rc.4.
+- Final CI, exact signed artifact verification, residual QA reconciliation and explicit publication approval are still required.
+
 ## 1.1.0
 - Stable release candidate authorized for publication on 2026-12-07 following successful RC.1 CI and the owner's confirmation that downloading works. Functional implementation unchanged from RC.1.
 - Authorized comics: CBZ/PDF, original page selection, redundant preview removal, original JPEG streams and metadata, progress and standard saved-file actions.
