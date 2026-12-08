@@ -2,4 +2,19 @@
     <string name="litres_badge">L</string>
     <string name="litres_configuration_required">API configuration required</string>
     <string name="litres_prototype_description">Experimental source. Sign-in, search and downloads are not available yet.</string>
+    <string name="litres_checking_session">Checking local session…</string>
+    <string name="litres_saved_unverified">Session saved; server validity not checked</string>
+    <string name="litres_storage_failure">Session storage unavailable</string>
+    <string name="litres_signed_out">Signed out</string>
+    <string name="litres_password_mode">Password</string>
+    <string name="litres_pin_mode">One-time PIN</string>
+    <string name="litres_login">Login or email</string>
+    <string name="litres_password">Password</string>
+    <string name="litres_sign_in">Sign in</string>
+    <string name="litres_clear_session">Clear local session</string>
+    <string name="litres_local_logout_note">Removes only the session on this device.</string>
+    <string name="litres_invalid_input">Check the entered details</string>
+    <string name="litres_rejected">Sign-in rejected by LitRes</string>
+    <string name="litres_network_failure">Network request failed</string>
+    <string name="litres_invalid_response">Unexpected LitRes response</string>
 </resources>

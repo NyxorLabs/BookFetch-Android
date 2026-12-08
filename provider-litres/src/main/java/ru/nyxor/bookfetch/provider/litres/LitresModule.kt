@@ -1,18 +1,5 @@
 package ru.nyxor.bookfetch.provider.litres
 
-import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import ru.nyxor.bookfetch.ProviderAccountUi
 import ru.nyxor.bookfetch.ProviderModule
 import ru.nyxor.bookfetch.ProviderModuleFactory
 import ru.nyxor.bookfetch.ProviderServices
@@ -32,36 +19,11 @@ internal class LitresCatalog : BookProvider {
         throw CatalogFailure("unavailable")
 }
 
-internal class LitresPrototypeAccountUi : ProviderAccountUi {
-    override val providerId = "litres"
-    override fun registerLogin(activity: ComponentActivity): (() -> Unit)? = null
-
-    @Composable override fun Badge() {
-        Surface(color = MaterialTheme.colorScheme.tertiaryContainer,
-            shape = RoundedCornerShape(12.dp), modifier = Modifier.size(44.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.litres_badge), style = MaterialTheme.typography.titleLarge)
-            }
-        }
-    }
-
-    @Composable override fun Status() {
-        Text(stringResource(R.string.litres_configuration_required),
-            style = MaterialTheme.typography.bodySmall)
-    }
-
-    @Composable override fun Description() {
-        Text(stringResource(R.string.litres_prototype_description),
-            style = MaterialTheme.typography.bodySmall)
-    }
-
-    @Composable override fun Content(onLogin: () -> Unit) {
-        Status()
-        Description()
-    }
-}
-
 object LitresModule : ProviderModuleFactory {
-    override fun create(services: ProviderServices): ProviderModule =
-        ProviderModule(LitresCatalog(), LitresPrototypeAccountUi())
+    override fun create(services: ProviderServices): ProviderModule {
+        val store = LitresSessionStore(services.context.applicationContext)
+        // No registered signing configuration is available yet. Do not collect credentials.
+        val account = LitresAccount(null, store::read, store::save, store::clear)
+        return ProviderModule(LitresCatalog(), LitresAccountUi(account))
+    }
 }

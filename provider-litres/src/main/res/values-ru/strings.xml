@@ -2,4 +2,19 @@
     <string name="litres_badge">Л</string>
     <string name="litres_configuration_required">Требуется настройка API</string>
     <string name="litres_prototype_description">Экспериментальный источник. Вход, поиск и загрузки пока недоступны.</string>
+    <string name="litres_checking_session">Проверка локальной сессии…</string>
+    <string name="litres_saved_unverified">Сессия сохранена; действительность на сервере не проверена</string>
+    <string name="litres_storage_failure">Хранилище сессии недоступно</string>
+    <string name="litres_signed_out">Вход не выполнен</string>
+    <string name="litres_password_mode">Пароль</string>
+    <string name="litres_pin_mode">Одноразовый PIN</string>
+    <string name="litres_login">Логин или почта</string>
+    <string name="litres_password">Пароль</string>
+    <string name="litres_sign_in">Войти</string>
+    <string name="litres_clear_session">Удалить локальную сессию</string>
+    <string name="litres_local_logout_note">Удаляет сессию только на этом устройстве.</string>
+    <string name="litres_invalid_input">Проверьте введённые данные</string>
+    <string name="litres_rejected">Литрес отклонил вход</string>
+    <string name="litres_network_failure">Ошибка сети</string>
+    <string name="litres_invalid_response">Неожиданный ответ Литрес</string>
 </resources>
