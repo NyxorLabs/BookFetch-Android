@@ -12,3 +12,8 @@ require(providerSet in setOf("yandex", "empty")) {
 }
 include(":app", ":provider-api", ":core", ":core-android")
 if (providerSet == "yandex") include(":provider-yandex")
+
+// Isolated development module; no change to the installed app's provider set.
+if (providers.gradleProperty("bookfetchLitresPrototype").orNull == "true") {
+    include(":provider-litres")
+}
