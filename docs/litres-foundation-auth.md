@@ -5,3 +5,9 @@ Linux QA AUTH-017 and AUTH-018 confirmed password sign-in, positive profile ID a
 This change introduces an isolated, synchronous Kotlin adapter for the same authentication sequence with a supplied, authorized application ID. No application ID, user credential, cookie or session value is embedded in production code. Fixed HTTPS destinations, no redirects or automatic connection retries, stop on HTTP refusals or CAPTCHA/MFA. Verified session includes current SID, supersid, profile ID and scoped cookies; restore checks that the account is unchanged.
 
 This is an implementation stage, not a release. The adapter is not yet wired to account UI, persistent storage, search or downloads. Existing CataLit and WebView prototypes remain unchanged. Next: separate encrypted Foundation session envelope and QA UI wiring. Unit tests use only synthetic responses. Live Android authentication and build results still require verification.
+
+## LITRES-004B
+
+Foundation sessions now have their own bounded, versioned AES-GCM envelope, Keystore alias and AtomicFile in noBackupFilesDir. Cookie domain, path, host-only, Secure, HttpOnly, expiry and persistence flags are retained; expired cookies are discarded. No passwords are saved. The account controller serializes sign-in, restoration and local logout, checks matching account and app ID, persists the refreshed session after verification, and reports storage failure instead of success if saving fails. No automatic password fallback or retry. A saved session is not proof of server validity. Local logout does not revoke the remote session.
+
+Eight additional synthetic tests cover cipher and account controller. Android Keystore/AtomicFile behavior on a physical device, real network and UI wiring remain unverified. Next: LITRES-004C. No app ID embedded and no version bump.
