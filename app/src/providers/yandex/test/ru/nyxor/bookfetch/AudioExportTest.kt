@@ -31,9 +31,9 @@ class AudioExportTest {
         )) assertThrows(EpubFailure::class.java) { AudioExport.chapters(book,JSONObject(tracks)) }
     }
 
-    @Test fun audioSizeLimitsUseLongCounters() {
-        assertEquals(536870912L, AudioExport.MAX_CHAPTER_BYTES)
-        assertEquals(4294967296L, AudioExport.MAX_SOURCE_BYTES)
+    @Test fun audioByteBoundsAreOnlyLongRepresentation() {
+        assertEquals(Long.MAX_VALUE, AudioExport.MAX_CHAPTER_BYTES)
+        assertEquals(Long.MAX_VALUE, AudioExport.MAX_SOURCE_BYTES)
     }
 
     @Test fun rejectsDenialAndUnsafeOrigins() {

@@ -61,9 +61,9 @@ class EpubNormalizationTest {
                 }
                 // Synthetic stored payload, streamed; no huge heap allocation.
                 val block=ByteArray(1024*1024)
-                val crc=java.util.zip.CRC32().apply { repeat(101) { update(block) } }.value
+                val checksum=java.util.zip.CRC32().apply { repeat(101) { update(block) } }.value
                 zip.putNextEntry(ZipEntry("OPS/fixture.bin").apply {
-                    method=ZipEntry.STORED; size=101L*1024*1024; compressedSize=size; this.crc=crc
+                    method=ZipEntry.STORED; size=101L*1024*1024; compressedSize=size; crc=checksum
                 })
                 repeat(101) { zip.write(block) }
                 zip.closeEntry()

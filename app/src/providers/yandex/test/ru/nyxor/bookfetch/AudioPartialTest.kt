@@ -37,6 +37,25 @@ class AudioPartialTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun largeChapterPartialRetainsLongLengthAndValidator() {
+        val root = Files.createTempDirectory("audio-large-partial").toFile()
+        try {
+            val id=UUID.randomUUID().toString()
+            val cache=AudioChapterCache(root)
+            val owner=cache.prepare(id,"book","synthetic",1)
+            val chapter=AudioChapter(1,"Fixture","https://example.org/a.m4a".toHttpUrl(),"m4a")
+            val key=cache.identity(owner,chapter,"01.m4a")
+            val total=6L*1024*1024*1024
+            cache.beginPartial(id,"01.m4a",key,"\"v1\"",total).writeBytes(ByteArray(30))
+            val reopened=AudioChapterCache(root)
+            reopened.prepare(id,"book","synthetic",1)
+            val partial=requireNotNull(reopened.loadPartial(id,"01.m4a",key))
+            assertEquals(PartialTransfer(30,total,"\"v1\""),partial)
+            assertTrue(ResumeProtocol.validRange(partial,"\"v1\"","bytes 30-${total-1}/$total",total-30))
+            assertEquals(AudioCacheProgress(30,0,1),reopened.snapshot(id))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun weakValidatorAndChangedReferenceCannotBeResumed() {
         val root = Files.createTempDirectory("audio-partial-test").toFile()
         try {
