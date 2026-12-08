@@ -17,4 +17,5 @@
     <string name="litres_rejected">Литрес отклонил вход</string>
     <string name="litres_network_failure">Ошибка сети</string>
     <string name="litres_invalid_response">Неожиданный ответ Литрес</string>
+    <string name="litres_qa_description">Ограниченный тест входа для разработчика. Каталог и загрузки недоступны. Используйте свой аккаунт. Если Литрес отклонит запрос или ограничит доступ, прекратите тест.</string>
 </resources>

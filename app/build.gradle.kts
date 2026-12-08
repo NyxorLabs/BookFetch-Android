@@ -15,6 +15,8 @@ val providerSet = when {
     withLitres -> "litres"
     else -> "empty"
 }
+val litresAuthQa = providers.gradleProperty("bookfetchLitresAuthQa").orNull == "true"
+require(!litresAuthQa || providerSet == "litres") { "LitRes auth QA requires the isolated litres provider configuration" }
 // Shared host strings must not name Yandex when multiple sources are present.
 val providerResources = if (providerSet == "yandex") "yandex" else "empty"
 val mp3NativeDir = providers.gradleProperty("bookfetchMp3NativeDir").orNull
@@ -55,11 +57,17 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = 1190
-        versionName = "1.1.1"
+        versionCode = if (litresAuthQa) 1200 else 1190
+        versionName = if (litresAuthQa) "1.2.0-alpha.1-qa" else "1.1.1"
+        manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
         if (withYandex) manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
+    }
+    if (litresAuthQa) buildTypes.getByName("debug") {
+        applicationIdSuffix = ".litresqa"
+        resValue("string", "litres_qa_app_label", "BookFetch LitRes QA")
+        manifestPlaceholders["bookfetchAppLabel"] = "@string/litres_qa_app_label"
     }
     val ciDebugKey = System.getenv("BOOKFETCH_CI_DEBUG_KEYSTORE")
     if (!ciDebugKey.isNullOrBlank()) {

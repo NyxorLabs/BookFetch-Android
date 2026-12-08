@@ -22,8 +22,14 @@ internal class LitresCatalog : BookProvider {
 object LitresModule : ProviderModuleFactory {
     override fun create(services: ProviderServices): ProviderModule {
         val store = LitresSessionStore(services.context.applicationContext)
-        // No registered signing configuration is available yet. Do not collect credentials.
-        val account = LitresAccount(null, store::read, store::save, store::clear)
+        // Only the isolated, explicitly enabled debug APK can test unsigned sign-in.
+        // No registered signing configuration or borrowed application credentials.
+        val auth = if (BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA) {
+            LitresAuth(LitresRequestFields {
+                mapOf("time" to java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).toString())
+            }, unsignedQa = true)
+        } else null
+        val account = LitresAccount(auth, store::read, store::save, store::clear)
         return ProviderModule(LitresCatalog(), LitresAccountUi(account))
     }
 }

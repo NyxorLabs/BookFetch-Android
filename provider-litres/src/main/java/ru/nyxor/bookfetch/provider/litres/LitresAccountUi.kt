@@ -48,7 +48,8 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
     }
 
     @Composable override fun Description() {
-        Text(stringResource(R.string.litres_prototype_description),
+        Text(stringResource(if (account.configured) R.string.litres_qa_description
+            else R.string.litres_prototype_description),
             style = MaterialTheme.typography.bodySmall)
     }
 
@@ -75,9 +76,7 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
             Status()
             Description()
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (!account.configured) {
-                Text(stringResource(R.string.litres_configuration_required))
-            } else if (state == LitresAccountState.SIGNED_OUT) {
+            if (account.configured && state == LitresAccountState.SIGNED_OUT) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !usePin, enabled = !busy, onClick = {
                         usePin = false; pin = ""

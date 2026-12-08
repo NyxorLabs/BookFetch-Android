@@ -54,7 +54,8 @@ internal sealed interface LitresAuthResult {
 /** Synchronous protocol adapter. Invoke on an IO dispatcher, not the UI thread. */
 internal class LitresAuth(
     private val requestFields: LitresRequestFields,
-    private val transport: LitresAuthTransport = CatalitAuthTransport()
+    private val transport: LitresAuthTransport = CatalitAuthTransport(),
+    private val unsignedQa: Boolean = false
 ) {
     fun password(login: String, password: String): LitresAuthResult {
         if (login.isBlank() || password.isEmpty()) return LitresAuthResult.InvalidInput
@@ -68,7 +69,8 @@ internal class LitresAuth(
 
     private fun call(method: String, params: JSONObject): LitresAuthResult {
         val fields = requestFields.fields()
-        if (fields.keys != setOf("app", "time", "sha") || fields.values.any { it.isBlank() }) {
+        val expected = if (unsignedQa) setOf("time") else setOf("app", "time", "sha")
+        if (fields.keys != expected || fields.values.any { it.isBlank() }) {
             return LitresAuthResult.ConfigurationRequired
         }
         val payload = JSONObject()

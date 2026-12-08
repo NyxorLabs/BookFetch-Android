@@ -4,11 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val authQa = providers.gradleProperty("bookfetchLitresAuthQa").orNull == "true"
+
 android {
     namespace = "ru.nyxor.bookfetch.provider.litres"
     compileSdk = 36
-    defaultConfig { minSdk = 26 }
-    buildFeatures { compose = true }
+    defaultConfig {
+        minSdk = 26
+        buildConfigField("boolean", "LITRES_AUTH_QA", authQa.toString())
+    }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

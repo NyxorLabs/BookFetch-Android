@@ -17,4 +17,5 @@
     <string name="litres_rejected">Sign-in rejected by LitRes</string>
     <string name="litres_network_failure">Network request failed</string>
     <string name="litres_invalid_response">Unexpected LitRes response</string>
+    <string name="litres_qa_description">Limited developer sign-in test. No catalog or downloads. Use your own account only. Stop if LitRes rejects the request or limits access.</string>
 </resources>
