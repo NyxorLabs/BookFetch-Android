@@ -1,0 +1,5 @@
+<resources>
+    <string name="litres_badge">L</string>
+    <string name="litres_configuration_required">API configuration required</string>
+    <string name="litres_prototype_description">Experimental source. Sign-in, search and downloads are not available yet.</string>
+</resources>

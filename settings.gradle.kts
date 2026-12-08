@@ -7,13 +7,9 @@ dependencyResolutionManagement {
 }
 rootProject.name = "BookFetch-Android"
 val providerSet = providers.gradleProperty("bookfetchProviders").orElse("yandex").get()
-require(providerSet in setOf("yandex", "empty")) {
-    "Unsupported bookfetchProviders='$providerSet'; supported configurations: yandex, empty"
+require(providerSet in setOf("yandex", "litres", "all", "empty")) {
+    "Unsupported bookfetchProviders='$providerSet'; supported configurations: yandex, litres, all, empty"
 }
 include(":app", ":provider-api", ":core", ":core-android")
-if (providerSet == "yandex") include(":provider-yandex")
-
-// Isolated development module; no change to the installed app's provider set.
-if (providers.gradleProperty("bookfetchLitresPrototype").orNull == "true") {
-    include(":provider-litres")
-}
+if (providerSet in setOf("yandex", "all")) include(":provider-yandex")
+if (providerSet in setOf("litres", "all")) include(":provider-litres")

@@ -8,7 +8,11 @@ permissions:
 jobs:
   auth:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        providers: [yandex, litres, all, empty]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,5 +25,8 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK
         run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
-      - name: Verify isolated LitRes authentication
-        run: gradle --no-daemon -PbookfetchProviders=empty -PbookfetchLitresPrototype=true :provider-litres:testDebugUnitTest :provider-litres:assembleDebug
+      - name: Build provider configuration
+        run: gradle --no-daemon -PbookfetchProviders=${{ matrix.providers }} :app:assembleDebug
+      - name: Verify LitRes unit tests
+        if: matrix.providers == 'litres'
+        run: gradle --no-daemon -PbookfetchProviders=litres :provider-litres:testDebugUnitTest
