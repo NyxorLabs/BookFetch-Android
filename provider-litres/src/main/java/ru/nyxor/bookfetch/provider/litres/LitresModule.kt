@@ -26,7 +26,7 @@ object LitresModule : ProviderModuleFactory {
         // No registered signing configuration or borrowed application credentials.
         val auth = if (BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA) {
             LitresAuth(LitresRequestFields {
-                mapOf("time" to java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).toString())
+                mapOf("time" to LitresRequestTime.format())
             }, unsignedQa = true)
         } else null
         val account = LitresAccount(auth, store::read, store::save, store::clear)

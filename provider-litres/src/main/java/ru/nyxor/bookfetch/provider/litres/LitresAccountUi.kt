@@ -140,6 +140,7 @@ internal class LitresAccountUi(private val account: LitresAccount) : ProviderAcc
                     LitresAccountOutcome.REJECTED -> when (errorCode) {
                         101013 -> R.string.litres_bad_credentials
                         101014 -> R.string.litres_rate_limited
+                        101017 -> R.string.litres_invalid_time
                         101043, 101046 -> R.string.litres_registration_needed
                         101121 -> R.string.litres_invalid_pin
                         else -> R.string.litres_rejected

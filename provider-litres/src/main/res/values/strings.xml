@@ -26,4 +26,5 @@
     <string name="litres_invalid_pin">Invalid or expired PIN</string>
     <string name="litres_error_code">LitRes error code: %1$d</string>
     <string name="litres_no_error_code">LitRes returned no recognized error code.</string>
+    <string name="litres_invalid_time">LitRes rejected the request time. Check automatic date and time in Android settings.</string>
 </resources>

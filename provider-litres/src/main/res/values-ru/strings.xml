@@ -26,4 +26,5 @@
     <string name="litres_invalid_pin">Неверный или просроченный PIN</string>
     <string name="litres_error_code">Код ошибки Литрес: %1$d</string>
     <string name="litres_no_error_code">Литрес не вернул распознанный код ошибки.</string>
+    <string name="litres_invalid_time">Литрес отклонил время запроса. Проверьте автоматическую настройку даты и времени Android.</string>
 </resources>
