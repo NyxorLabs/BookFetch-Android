@@ -27,7 +27,15 @@ internal class LitresBrowserAccountUi : ProviderAccountUi {
     }
 
     @Composable override fun Status() {
-        Text(stringResource(R.string.litres_browser_unverified),
+        Text(stringResource(when (LitresBrowserCheck.result) {
+            LitresBrowserCheckResult.NOT_CHECKED -> R.string.litres_browser_unverified
+            LitresBrowserCheckResult.CHECKING -> R.string.litres_browser_checking
+            LitresBrowserCheckResult.VERIFIED -> R.string.litres_browser_verified
+            LitresBrowserCheckResult.SIGN_IN_REQUIRED -> R.string.litres_browser_signin_required
+            LitresBrowserCheckResult.REFUSED -> R.string.litres_browser_refused
+            LitresBrowserCheckResult.UNAVAILABLE -> R.string.litres_browser_unavailable
+            LitresBrowserCheckResult.UNRECOGNIZED -> R.string.litres_browser_unrecognized
+        }),
             style = MaterialTheme.typography.bodySmall)
     }
 
@@ -43,7 +51,8 @@ internal class LitresBrowserAccountUi : ProviderAccountUi {
             Description()
             Button(onClick = {
                 context.startActivity(Intent(context, LitresBrowserActivity::class.java))
-            }) { Text(stringResource(R.string.litres_browser_open)) }
+            }) { Text(stringResource(if (LitresBrowserCheck.result == LitresBrowserCheckResult.VERIFIED)
+                R.string.litres_browser_manage else R.string.litres_browser_open)) }
         }
     }
 }

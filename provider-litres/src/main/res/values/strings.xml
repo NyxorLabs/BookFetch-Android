@@ -28,7 +28,7 @@
     <string name="litres_no_error_code">LitRes returned no recognized error code.</string>
     <string name="litres_invalid_time">LitRes rejected the request time. Check automatic date and time in Android settings.</string>
     <string name="litres_browser_unverified">Website sign-in has not been verified by the app.</string>
-    <string name="litres_browser_description">Sign in on the official LitRes website. This test does not collect credentials, verify API access or download books.</string>
+    <string name="litres_browser_description">Sign in on the official LitRes website. Account checks are read-only. Catalog and downloads remain disabled.</string>
     <string name="litres_browser_open">Open LitRes website</string>
     <string name="litres_browser_close">Close</string>
     <string name="litres_browser_external">Browser</string>
@@ -38,4 +38,12 @@
     <string name="litres_browser_navigation_blocked">Navigation outside the LitRes HTTPS website is blocked in this test. Use the regular browser if necessary.</string>
     <string name="litres_browser_no_external">No browser is available.</string>
     <string name="litres_browser_no_downloads">Downloads are disabled in this sign-in test.</string>
+    <string name="litres_browser_check">Check account</string>
+    <string name="litres_browser_checking">Checking website session…</string>
+    <string name="litres_browser_verified">Account response verified in this app session</string>
+    <string name="litres_browser_signin_required">The account endpoint requires sign-in; website access and API access may differ.</string>
+    <string name="litres_browser_refused">The server refused or limited this check. Do not retry during this session.</string>
+    <string name="litres_browser_unavailable">Account check unavailable</string>
+    <string name="litres_browser_unrecognized">The account response could not be verified</string>
+    <string name="litres_browser_manage">Open LitRes account</string>
 </resources>

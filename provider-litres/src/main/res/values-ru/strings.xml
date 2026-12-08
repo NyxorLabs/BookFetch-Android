@@ -28,7 +28,7 @@
     <string name="litres_no_error_code">Литрес не вернул распознанный код ошибки.</string>
     <string name="litres_invalid_time">Литрес отклонил время запроса. Проверьте автоматическую настройку даты и времени Android.</string>
     <string name="litres_browser_unverified">Вход на сайте не проверен приложением.</string>
-    <string name="litres_browser_description">Войдите на официальном сайте Литрес. Тест не собирает учётные данные, не проверяет доступ к API и не скачивает книги.</string>
+    <string name="litres_browser_description">Войдите на официальном сайте Литрес. Проверка аккаунта выполняется только для чтения. Каталог и загрузки пока отключены.</string>
     <string name="litres_browser_open">Войти на сайте Литрес</string>
     <string name="litres_browser_close">Закрыть</string>
     <string name="litres_browser_external">Браузер</string>
@@ -38,4 +38,12 @@
     <string name="litres_browser_navigation_blocked">Переход за пределы HTTPS-сайта Литрес заблокирован в этом тесте. При необходимости используйте обычный браузер.</string>
     <string name="litres_browser_no_external">Браузер не найден.</string>
     <string name="litres_browser_no_downloads">Загрузки отключены в тесте входа.</string>
+    <string name="litres_browser_check">Проверить аккаунт</string>
+    <string name="litres_browser_checking">Проверяем веб-сессию…</string>
+    <string name="litres_browser_verified">Ответ аккаунта подтверждён в текущем сеансе приложения</string>
+    <string name="litres_browser_signin_required">API аккаунта требует входа; доступ к сайту и API может различаться.</string>
+    <string name="litres_browser_refused">Сервер отклонил или ограничил проверку. Не повторяйте её в текущем сеансе.</string>
+    <string name="litres_browser_unavailable">Проверка аккаунта недоступна</string>
+    <string name="litres_browser_unrecognized">Не удалось подтвердить ответ аккаунта</string>
+    <string name="litres_browser_manage">Открыть аккаунт Литрес</string>
 </resources>
