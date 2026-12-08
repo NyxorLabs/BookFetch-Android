@@ -8,6 +8,9 @@
     <TextView android:id="@+id/notify_stage" android:layout_width="match_parent"
         android:layout_height="wrap_content" style="@style/TextAppearance.Compat.Notification"
         android:singleLine="true" android:ellipsize="end" />
+    <ProgressBar android:id="@+id/notify_chapter_bar" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp" android:max="100"
+        android:layout_marginBottom="2dp" android:visibility="gone" />
     <ProgressBar android:id="@+id/notify_overall_bar" style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent" android:layout_height="4dp" android:max="100" />
 </LinearLayout>

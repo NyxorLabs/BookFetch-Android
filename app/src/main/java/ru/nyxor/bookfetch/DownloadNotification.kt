@@ -138,6 +138,21 @@ internal suspend fun observeDownloadNotifications(jobs: Flow<List<DownloadJobEnt
 private fun Context.withPending(text: String, pending: Int): String =
     if (pending > 0) getString(R.string.download_notification_status,text,pending) else text
 
+/** Both single-job notification views own their progress bars. Never add
+ * native builder progress on top of them. */
+internal fun notificationHasChapterProgress(job: DownloadJobEntity): Boolean =
+    job.state == QueueStates.RUNNING &&
+        job.stage in setOf("audio_transcode","download","audio_connect","audio_network_retry","audio_verify") &&
+        job.currentChapter != null && job.chaptersTotal != null
+
+private fun RemoteViews.bindCompactProgress(job: DownloadJobEntity) {
+    val part = notificationChapterPercent(job)
+    val overall = jobNotificationPercent(job)
+    setViewVisibility(R.id.notify_chapter_bar,if (notificationHasChapterProgress(job)) View.VISIBLE else View.GONE)
+    setProgressBar(R.id.notify_chapter_bar,100,part ?: 0,part == null)
+    setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+}
+
 /** Keep the collapsed layout below Android's smallest supported height.
  * The expanded version uses system text appearances and two real progress bars. */
 internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: Int,
@@ -154,7 +169,7 @@ internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: 
     if (!expanded) return RemoteViews(packageName,R.layout.notification_transcode_compact).apply {
         setTextViewText(R.id.notify_title,job.title)
         setTextViewText(R.id.notify_stage,stage)
-        setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+        bindCompactProgress(job)
     }
     return RemoteViews(packageName,R.layout.notification_transcode_expanded).apply {
         setTextViewText(R.id.notify_title,job.title)
@@ -165,6 +180,7 @@ internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: 
                 (part?.let { " · $it%" } ?: "")
         } else getString(R.string.audio_transcode_cache_check)
         setTextViewText(R.id.notify_chapter,chapterLabel)
+        setViewVisibility(R.id.notify_chapter_bar,if (notificationHasChapterProgress(job)) View.VISIBLE else View.GONE)
         setProgressBar(R.id.notify_chapter_bar,100,part ?: 0,part == null)
         setTextViewText(R.id.notify_overall,overall?.let { getString(R.string.download_notification_overall,it) }
             ?: getString(R.string.audio_transcode_stage))
@@ -196,11 +212,9 @@ internal fun Context.transferNotificationView(job: DownloadJobEntity,pending: In
     if (!expanded) return RemoteViews(packageName,R.layout.notification_transcode_compact).apply {
         setTextViewText(R.id.notify_title,job.title)
         setTextViewText(R.id.notify_stage,stage)
-        setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
+        bindCompactProgress(job)
     }
-    val chapterVisible=job.state==QueueStates.RUNNING &&
-        job.stage in setOf("download","audio_connect","audio_network_retry","audio_verify") &&
-        chapter!=null && count!=null
+    val chapterVisible=notificationHasChapterProgress(job)
     return RemoteViews(packageName,R.layout.notification_transcode_expanded).apply {
         setTextViewText(R.id.notify_title,job.title)
         setTextViewText(R.id.notify_stage,stage)
@@ -245,9 +259,13 @@ internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pendi
         .setOnlyAlertOnce(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setCategory(Notification.CATEGORY_PROGRESS)
-    val percent = if (job != null) jobNotificationPercent(job) else aggregateNotificationPercent(active)
-    if (percent != null) builder.setProgress(100,percent,false)
-    else builder.setProgress(0,0,true)
+    // The single-job RemoteViews already render chapter and overall progress.
+    // Native progress is retained only for the aggregate/starting notification.
+    if (job == null) {
+        val percent = aggregateNotificationPercent(active)
+        if (percent != null) builder.setProgress(100,percent,false)
+        else builder.setProgress(0,0,true)
+    }
     if (active.size > 1) {
         val style = Notification.InboxStyle()
         active.forEach { row ->

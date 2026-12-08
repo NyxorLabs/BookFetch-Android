@@ -122,7 +122,7 @@ jobs:
             -PbookfetchMp3NoticeDir="$root/assets" -PbookfetchAbiApks=true :app:assembleRelease
           python3 native/mp3/verify_abi_apks.py \
             app/build/outputs/apk/release "$root" "$ANDROID_HOME/build-tools/35.0.0" \
-            1.1.1-rc.3 1170
+            1.1.1-rc.4 1180
       - name: Build independently linked replacement library and re-sign test APK
         run: bash native/mp3/verify-replacement.sh "$RUNNER_TEMP/bookfetch-mp3"
       - name: Stage provider-switch APKs signed with the same debug key
@@ -247,7 +247,7 @@ jobs:
           (github.ref == 'refs/heads/feature/provider-modules' && github.event_name == 'workflow_dispatch' && inputs.publish_test_apk))
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-Android-1.1.1-rc.3-phone-test
+          name: BookFetch-Android-1.1.1-rc.4-phone-test
           path: ${{ runner.temp }}/bookfetch-phone-test/
           if-no-files-found: error
       # This is a verified candidate artifact. Owner-authorized publication
