@@ -27,15 +27,7 @@ internal class LitresBrowserAccountUi : ProviderAccountUi {
     }
 
     @Composable override fun Status() {
-        Text(stringResource(when (LitresBrowserCheck.result) {
-            LitresBrowserCheckResult.NOT_CHECKED -> R.string.litres_browser_unverified
-            LitresBrowserCheckResult.CHECKING -> R.string.litres_browser_checking
-            LitresBrowserCheckResult.VERIFIED -> R.string.litres_browser_verified
-            LitresBrowserCheckResult.SIGN_IN_REQUIRED -> R.string.litres_browser_signin_required
-            LitresBrowserCheckResult.REFUSED -> R.string.litres_browser_refused
-            LitresBrowserCheckResult.UNAVAILABLE -> R.string.litres_browser_unavailable
-            LitresBrowserCheckResult.UNRECOGNIZED -> R.string.litres_browser_unrecognized
-        }),
+        Text(stringResource(R.string.litres_website_status),
             style = MaterialTheme.typography.bodySmall)
     }
 
@@ -49,10 +41,16 @@ internal class LitresBrowserAccountUi : ProviderAccountUi {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Status()
             Description()
-            Button(onClick = {
-                context.startActivity(Intent(context, LitresBrowserActivity::class.java))
-            }) { Text(stringResource(if (LitresBrowserCheck.result == LitresBrowserCheckResult.VERIFIED)
-                R.string.litres_browser_manage else R.string.litres_browser_open)) }
+            for ((label, destination) in listOf(
+                R.string.litres_browser_open to LitresWebsiteDestination.HOME,
+                R.string.litres_website_catalog to LitresWebsiteDestination.CATALOG,
+                R.string.litres_website_library to LitresWebsiteDestination.LIBRARY
+            )) {
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    context.startActivity(Intent(context, LitresBrowserActivity::class.java)
+                        .putExtra(LitresWebsiteDestination.EXTRA, destination.name))
+                }) { Text(stringResource(label)) }
+            }
         }
     }
 }

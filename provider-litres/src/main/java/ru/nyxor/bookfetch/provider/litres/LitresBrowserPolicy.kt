@@ -13,3 +13,16 @@ internal object LitresBrowserPolicy {
             (host == "litres.ru" || host.endsWith(".litres.ru"))
     }
 }
+
+/** Fixed first-party website destinations, not API routes or arbitrary intent URLs. */
+internal enum class LitresWebsiteDestination(val url: String) {
+    HOME(LitresBrowserPolicy.HOME),
+    CATALOG("https://www.litres.ru/pages/new_genres/"),
+    LIBRARY("https://www.litres.ru/my-books/");
+
+    companion object {
+        const val EXTRA = "ru.nyxor.bookfetch.litres.website_destination"
+        fun fromExtra(value: String?): LitresWebsiteDestination =
+            entries.firstOrNull { it.name == value } ?: HOME
+    }
+}

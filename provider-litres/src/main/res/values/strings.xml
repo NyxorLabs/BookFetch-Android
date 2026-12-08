@@ -28,7 +28,7 @@
     <string name="litres_no_error_code">LitRes returned no recognized error code.</string>
     <string name="litres_invalid_time">LitRes rejected the request time. Check automatic date and time in Android settings.</string>
     <string name="litres_browser_unverified">Website sign-in has not been verified by the app.</string>
-    <string name="litres_browser_description">Sign in on the official LitRes website. Account checks are read-only. Catalog and downloads remain disabled.</string>
+    <string name="litres_browser_description">Browse and sign in on the official website. Native search and downloads are not available.</string>
     <string name="litres_browser_open">Open LitRes website</string>
     <string name="litres_browser_close">Close</string>
     <string name="litres_browser_external">Browser</string>
@@ -46,4 +46,8 @@
     <string name="litres_browser_unavailable">Account check unavailable</string>
     <string name="litres_browser_unrecognized">The account response could not be verified</string>
     <string name="litres_browser_manage">Open LitRes account</string>
+    <string name="litres_website_status">Website session is managed by LitRes. Native API access is not available.</string>
+    <string name="litres_website_home">Home</string>
+    <string name="litres_website_catalog">Catalog</string>
+    <string name="litres_website_library">My books</string>
 </resources>

@@ -57,8 +57,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (litresAuthQa) 1250 else 1190
-        versionName = if (litresAuthQa) "1.2.0-alpha.6-qa" else "1.1.1"
+        versionCode = if (litresAuthQa) 1260 else 1190
+        versionName = if (litresAuthQa) "1.2.0-alpha.7-qa" else "1.1.1"
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
