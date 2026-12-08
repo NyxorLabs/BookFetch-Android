@@ -13,14 +13,17 @@ internal sealed interface FoundationAccountOutcome {
  * No password or session values are exposed as UI state.
  */
 internal class FoundationAccount(
-    private val loginRequest: (String, String) -> FoundationAuthResult,
+    private val loginRequest: (String, String, String) -> FoundationAuthResult,
     private val restoreRequest: (FoundationSession) -> FoundationAuthResult,
     private val read: () -> FoundationSessionRead,
     private val save: (FoundationSession) -> Boolean,
     private val clear: () -> Boolean
 ) {
-    constructor(auth: LitresFoundationAuth, store: FoundationSessionStore) :
-        this(auth::login, auth::restore, store::read, store::save, store::clear)
+    constructor(store: FoundationSessionStore) : this(
+        { appId, login, password -> LitresFoundationAuth(appId).login(login, password) },
+        { session -> LitresFoundationAuth(session.appId).restore(session) },
+        store::read, store::save, store::clear
+    )
 
     @Synchronized fun state(): FoundationAccountState = when (read()) {
         FoundationSessionRead.Missing -> FoundationAccountState.SIGNED_OUT
@@ -28,8 +31,8 @@ internal class FoundationAccount(
         is FoundationSessionRead.Available -> FoundationAccountState.SAVED_UNVERIFIED
     }
 
-    @Synchronized fun signIn(login: String, password: String): FoundationAccountOutcome =
-        complete(loginRequest(login, password))
+    @Synchronized fun signIn(appId: String, login: String, password: String): FoundationAccountOutcome =
+        complete(loginRequest(appId, login, password))
 
     @Synchronized fun restore(): FoundationAccountOutcome = when (val stored = read()) {
         FoundationSessionRead.Missing -> FoundationAccountOutcome.NoSession

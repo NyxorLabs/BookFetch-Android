@@ -6,8 +6,8 @@ import ru.nyxor.bookfetch.ProviderServices
 
 object LitresModule : ProviderModuleFactory {
     override fun create(services: ProviderServices): ProviderModule {
-        // The isolated QA build uses only the official website. No CataLit credentials.
-        val account = if (BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA) LitresBrowserAccountUi()
+        // Foundation is enabled only in the isolated QA build.
+        val account = if (BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA) FoundationAccountUi(FoundationAccount(FoundationSessionStore(services.context.applicationContext)))
             else LitresAccountUi(LitresAccount(null,
                 LitresSessionStore(services.context.applicationContext)::read,
                 { false }, LitresSessionStore(services.context.applicationContext)::clear))

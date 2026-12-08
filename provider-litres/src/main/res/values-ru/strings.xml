@@ -50,4 +50,11 @@
     <string name="litres_website_home">Главная</string>
     <string name="litres_website_catalog">Каталог</string>
     <string name="litres_website_library">Мои книги</string>
+    <string name="litres_foundation_app_id">Выданный идентификатор приложения</string>
+    <string name="litres_foundation_description">Тест нативного входа. Укажите идентификатор приложения, выданный Литрес. Поиск и загрузки в этой сборке пока отключены.</string>
+    <string name="litres_foundation_verified">Аккаунт подтверждён, сессия сохранена</string>
+    <string name="litres_foundation_check">Проверить сохранённую сессию</string>
+    <string name="litres_foundation_challenge">Литрес требует дополнительной проверки. Прекратите тест.</string>
+    <string name="litres_foundation_unauthorized">Литрес не авторизовал запрос. Проверьте аккаунт и выданный идентификатор приложения.</string>
+    <string name="litres_foundation_refused">Литрес отклонил или ограничил запрос. Не повторяйте его до выяснения причины.</string>
 </resources>

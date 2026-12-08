@@ -17,9 +17,9 @@ class FoundationAccountTest {
         var restoreResult: FoundationAuthResult =
             FoundationAuthResult.Verified(FoundationSession("999", "rotated", "super", 42, emptyList()))
         val account = FoundationAccount(
-            { _, _ ->
+            { appId, _, _ ->
                 logins++
-                FoundationAuthResult.Verified(FoundationSession("999", "initial", "super", 42, emptyList()))
+                FoundationAuthResult.Verified(FoundationSession(appId, "initial", "super", 42, emptyList()))
             },
             { restores++; restoreResult },
             {
@@ -35,7 +35,7 @@ class FoundationAccountTest {
         val f = Fixture()
         assertEquals(FoundationAccountOutcome.NoSession, f.account.restore())
         assertEquals(0, f.restores)
-        assertEquals(FoundationAccountOutcome.Verified, f.account.signIn("fixture", "fixture"))
+        assertEquals(FoundationAccountOutcome.Verified, f.account.signIn("999", "fixture", "fixture"))
         assertEquals("initial", f.stored!!.sid)
         assertEquals(FoundationAccountState.SAVED_UNVERIFIED, f.account.state())
         assertEquals(FoundationAccountOutcome.Verified, f.account.restore())
@@ -61,7 +61,7 @@ class FoundationAccountTest {
     @Test fun persistenceFailureNeverReportsVerified() {
         val f = Fixture()
         f.saveOk = false
-        assertEquals(FoundationAccountOutcome.StorageFailure, f.account.signIn("fixture", "fixture"))
+        assertEquals(FoundationAccountOutcome.StorageFailure, f.account.signIn("999", "fixture", "fixture"))
         f.stored = session()
         assertEquals(FoundationAccountOutcome.StorageFailure, f.account.restore())
         assertEquals("fixture", f.stored!!.sid)
