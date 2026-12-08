@@ -57,8 +57,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (litresAuthQa) 1240 else 1190
-        versionName = if (litresAuthQa) "1.2.0-alpha.5-qa" else "1.1.1"
+        versionCode = if (litresAuthQa) 1250 else 1190
+        versionName = if (litresAuthQa) "1.2.0-alpha.6-qa" else "1.1.1"
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
@@ -68,6 +68,24 @@ android {
         applicationIdSuffix = ".litresqa"
         resValue("string", "litres_qa_app_label", "BookFetch LitRes QA")
         manifestPlaceholders["bookfetchAppLabel"] = "@string/litres_qa_app_label"
+    }
+    // Dedicated persistent QA identity. Never fall back to a runner-generated debug key.
+    if (litresAuthQa) {
+        val qaKey = requireNotNull(System.getenv("BOOKFETCH_LITRES_QA_KEYSTORE")) {
+            "Persistent LitRes QA keystore is required"
+        }
+        val qaPassword = requireNotNull(System.getenv("BOOKFETCH_LITRES_QA_PASSWORD")) {
+            "Persistent LitRes QA keystore password is required"
+        }
+        require(file(qaKey).isFile && qaPassword.isNotBlank()) { "Invalid LitRes QA signing configuration" }
+        val qaSigning = signingConfigs.create("litresQa") {
+            storeFile = file(qaKey)
+            storePassword = qaPassword
+            keyAlias = "bookfetch-litres-qa"
+            keyPassword = qaPassword
+            storeType = "PKCS12"
+        }
+        buildTypes.getByName("debug") { signingConfig = qaSigning }
     }
     val ciDebugKey = System.getenv("BOOKFETCH_CI_DEBUG_KEYSTORE")
     if (!ciDebugKey.isNullOrBlank()) {
