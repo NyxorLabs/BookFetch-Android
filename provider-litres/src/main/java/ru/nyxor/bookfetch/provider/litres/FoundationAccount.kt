@@ -1,5 +1,8 @@
 package ru.nyxor.bookfetch.provider.litres
 
+// Registered application identifier; not a password or API secret.
+internal const val LITRES_FOUNDATION_APP_ID = "1"
+
 internal enum class FoundationAccountState { SIGNED_OUT, SAVED_UNVERIFIED, STORAGE_UNAVAILABLE }
 internal sealed interface FoundationAccountOutcome {
     data object Verified : FoundationAccountOutcome
@@ -21,7 +24,7 @@ internal class FoundationAccount(
 ) {
     constructor(store: FoundationSessionStore) : this(
         { appId, login, password -> LitresFoundationAuth(appId).login(login, password) },
-        { session -> LitresFoundationAuth(session.appId).restore(session) },
+        { session -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).restore(session) },
         store::read, store::save, store::clear
     )
 
@@ -31,19 +34,23 @@ internal class FoundationAccount(
         is FoundationSessionRead.Available -> FoundationAccountState.SAVED_UNVERIFIED
     }
 
-    @Synchronized fun signIn(appId: String, login: String, password: String): FoundationAccountOutcome =
-        complete(loginRequest(appId, login, password))
+    @Synchronized fun signIn(login: String, password: String): FoundationAccountOutcome =
+        complete(loginRequest(LITRES_FOUNDATION_APP_ID, login, password))
 
     @Synchronized fun restore(): FoundationAccountOutcome = when (val stored = read()) {
         FoundationSessionRead.Missing -> FoundationAccountOutcome.NoSession
         FoundationSessionRead.Unavailable -> FoundationAccountOutcome.StorageFailure
         is FoundationSessionRead.Available -> {
-            val result = restoreRequest(stored.session)
-            if (result is FoundationAuthResult.Verified &&
-                (result.session.accountId != stored.session.accountId ||
-                    result.session.appId != stored.session.appId)) {
-                FoundationAccountOutcome.Refused(FoundationAuthResult.InvalidResponse)
-            } else complete(result)
+            if (stored.session.appId != LITRES_FOUNDATION_APP_ID) {
+                FoundationAccountOutcome.Refused(FoundationAuthResult.ConfigurationRequired)
+            } else {
+                val result = restoreRequest(stored.session)
+                if (result is FoundationAuthResult.Verified &&
+                    (result.session.accountId != stored.session.accountId ||
+                        result.session.appId != stored.session.appId)) {
+                    FoundationAccountOutcome.Refused(FoundationAuthResult.InvalidResponse)
+                } else complete(result)
+            }
         }
     }
 
@@ -53,7 +60,9 @@ internal class FoundationAccount(
 
     private fun complete(result: FoundationAuthResult): FoundationAccountOutcome = when (result) {
         is FoundationAuthResult.Verified ->
-            if (save(result.session)) FoundationAccountOutcome.Verified
+            if (result.session.appId != LITRES_FOUNDATION_APP_ID)
+                FoundationAccountOutcome.Refused(FoundationAuthResult.InvalidResponse)
+            else if (save(result.session)) FoundationAccountOutcome.Verified
             else FoundationAccountOutcome.StorageFailure
         else -> FoundationAccountOutcome.Refused(result)
     }

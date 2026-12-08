@@ -5,7 +5,7 @@ import org.junit.Test
 
 class FoundationAccountTest {
     private fun session(sid: String = "fixture", uid: Long = 42) =
-        FoundationSession("999", sid, "super", uid, emptyList())
+        FoundationSession(LITRES_FOUNDATION_APP_ID, sid, "super", uid, emptyList())
 
     private class Fixture {
         var stored: FoundationSession? = null
@@ -15,9 +15,10 @@ class FoundationAccountTest {
         var logins = 0
         var restores = 0
         var restoreResult: FoundationAuthResult =
-            FoundationAuthResult.Verified(FoundationSession("999", "rotated", "super", 42, emptyList()))
+            FoundationAuthResult.Verified(FoundationSession(LITRES_FOUNDATION_APP_ID, "rotated", "super", 42, emptyList()))
         val account = FoundationAccount(
             { appId, _, _ ->
+                assertEquals("1", appId)
                 logins++
                 FoundationAuthResult.Verified(FoundationSession(appId, "initial", "super", 42, emptyList()))
             },
@@ -35,8 +36,9 @@ class FoundationAccountTest {
         val f = Fixture()
         assertEquals(FoundationAccountOutcome.NoSession, f.account.restore())
         assertEquals(0, f.restores)
-        assertEquals(FoundationAccountOutcome.Verified, f.account.signIn("999", "fixture", "fixture"))
+        assertEquals(FoundationAccountOutcome.Verified, f.account.signIn("fixture", "fixture"))
         assertEquals("initial", f.stored!!.sid)
+        assertEquals("1", f.stored!!.appId)
         assertEquals(FoundationAccountState.SAVED_UNVERIFIED, f.account.state())
         assertEquals(FoundationAccountOutcome.Verified, f.account.restore())
         assertEquals("rotated", f.stored!!.sid)
@@ -61,12 +63,21 @@ class FoundationAccountTest {
     @Test fun persistenceFailureNeverReportsVerified() {
         val f = Fixture()
         f.saveOk = false
-        assertEquals(FoundationAccountOutcome.StorageFailure, f.account.signIn("999", "fixture", "fixture"))
+        assertEquals(FoundationAccountOutcome.StorageFailure, f.account.signIn("fixture", "fixture"))
         f.stored = session()
         assertEquals(FoundationAccountOutcome.StorageFailure, f.account.restore())
         assertEquals("fixture", f.stored!!.sid)
         f.clearOk = false
         assertEquals(FoundationAccountOutcome.StorageFailure, f.account.signOut())
+    }
+
+    @Test fun sessionFromDifferentAppIdIsNotRestored() {
+        val f = Fixture()
+        f.stored = FoundationSession("999", "fixture", "super", 42, emptyList())
+        assertEquals(FoundationAccountOutcome.Refused(FoundationAuthResult.ConfigurationRequired), f.account.restore())
+        assertEquals(0, f.restores)
+        assertEquals(0, f.logins)
+        assertEquals("999", f.stored!!.appId)
     }
 
     @Test fun unreadableStorageDoesNotTriggerNetwork() {

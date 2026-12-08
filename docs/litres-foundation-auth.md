@@ -15,3 +15,7 @@ Eight additional synthetic tests cover cipher and account controller. Android Ke
 ## LITRES-004C — 1.2.0-alpha.8-qa
 
 Only the isolated QA APK (ru.nyxor.bookfetch.litresqa, code 1270) uses FoundationAccountUi. The tester enters the assigned application ID locally. Password is held only in transient UI/request memory, cleared from the field before submission, and never saved. The verified session stores its application ID for password-free restoration. First presentation checks a saved session once; explicit verification and local logout are available. No automatic password fallback. Existing release configuration, provider matrix and persistent QA signing are unchanged. Search and downloads remain disabled. The previous website session is not imported. Device acceptance: sign in, close/force-stop and reopen, verify same-account restoration without password, clear local session, reopen signed out. Stop on server refusal or challenge.
+
+## LITRES-004D — 1.2.0-alpha.9-qa
+
+The owner confirmed live Android sign-in with alpha.8 and requested a fixed registered application ID (1). The account adapter now supplies that ID for sign-in and restore, and rejects sessions belonging to another app ID before any network call. Existing alpha.8 sessions for ID 1 remain compatible without a storage migration. The sign-in UI removes the application ID field and adds a localized show/hide password control; password remains hidden by default and is cleared and masked again upon submission. Search and downloads remain disabled. CI and device regression tests are pending.

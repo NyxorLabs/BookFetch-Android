@@ -50,11 +50,10 @@
     <string name="litres_website_home">Home</string>
     <string name="litres_website_catalog">Catalog</string>
     <string name="litres_website_library">My books</string>
-    <string name="litres_foundation_app_id">Assigned application ID</string>
-    <string name="litres_foundation_description">Native sign-in QA. Enter the application ID assigned by LitRes. Search and downloads are not enabled in this build.</string>
+    <string name="litres_foundation_description">Native sign-in QA. Search and downloads are not enabled in this build.</string>
     <string name="litres_foundation_verified">Account verified; session saved</string>
     <string name="litres_foundation_check">Check saved session</string>
     <string name="litres_foundation_challenge">LitRes requires additional verification. Stop this test.</string>
-    <string name="litres_foundation_unauthorized">LitRes did not authorize this request. Check the account and assigned application ID before continuing.</string>
+    <string name="litres_foundation_unauthorized">LitRes did not authorize this request.</string>
     <string name="litres_foundation_refused">LitRes refused or limited this request. Do not retry until the cause is resolved.</string>
 </resources>

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,36 +79,36 @@ internal class FoundationAccountUi(private val account: FoundationAccount) : Pro
 
     @Composable override fun Content(onLogin: () -> Unit) {
         val scope = rememberCoroutineScope()
-        var appId by remember { mutableStateOf("") }
         var login by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
+        var showPassword by remember { mutableStateOf(false) }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Status()
             Description()
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
             if (state == FoundationAccountState.SIGNED_OUT) {
-                OutlinedTextField(appId, { appId = it.filter { c -> c in '0'..'9' }.take(18) },
-                    enabled = !busy, singleLine = true,
-                    label = { Text(stringResource(R.string.litres_foundation_app_id)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(login, { login = it }, enabled = !busy, singleLine = true,
                     label = { Text(stringResource(R.string.litres_login)) },
                     modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(password, { password = it }, enabled = !busy, singleLine = true,
                     label = { Text(stringResource(R.string.litres_password)) },
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        TextButton(enabled = !busy, onClick = { showPassword = !showPassword }) {
+                            Text(stringResource(if (showPassword) R.string.litres_hide_password
+                                else R.string.litres_show_password))
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth())
-                Button(enabled = !busy && appId.matches(Regex("[1-9][0-9]{0,17}")) &&
-                    login.isNotBlank() && password.isNotEmpty(), onClick = {
+                Button(enabled = !busy && login.isNotBlank() && password.isNotEmpty(), onClick = {
                     if (!busy) {
-                        val a = appId
                         val l = login.trim()
                         val p = password
                         password = ""
-                        scope.launch { operate { account.signIn(a, l, p) } }
+                        showPassword = false
+                        scope.launch { operate { account.signIn(l, p) } }
                     }
                 }) { Text(stringResource(R.string.litres_sign_in)) }
             }
@@ -120,7 +121,7 @@ internal class FoundationAccountUi(private val account: FoundationAccount) : Pro
             if (state == FoundationAccountState.SAVED_UNVERIFIED ||
                 state == FoundationAccountState.STORAGE_UNAVAILABLE) {
                 OutlinedButton(enabled = !busy, onClick = {
-                    login = ""; password = ""; appId = ""
+                    login = ""; password = ""; showPassword = false
                     scope.launch { operate { account.signOut() } }
                 }) { Text(stringResource(R.string.litres_clear_session)) }
                 Text(stringResource(R.string.litres_local_logout_note),
