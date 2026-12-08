@@ -585,6 +585,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (job.state == QueueStates.FAILED) Text(stringResource(when(job.errorCode) {
         "publication_uncertain" -> R.string.queue_publication_uncertain
         "folder" -> R.string.epub_folder
+        "storage_full" -> R.string.storage_full
         "auth" -> R.string.epub_auth
         "books_401" -> R.string.books_http_401
         "books_403" -> R.string.books_http_403

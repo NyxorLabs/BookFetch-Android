@@ -111,7 +111,7 @@ class AudioChapterCache(private val root: File) {
         val bytes = part.length()
         if (!namePattern.matches(storedName) || !hashPattern.matches(key) ||
             (name != null && storedName != name) || (identity != null && identity != key) ||
-            !part.isFile || total !in 1..AudioLimits.MAX_CHAPTER_BYTES || bytes !in 1 until total) return null
+            !part.isFile || total <= 0 || bytes !in 1 until total) return null
         return storedName to PartialTransfer(bytes,total,tag)
     }
 
@@ -139,7 +139,7 @@ class AudioChapterCache(private val root: File) {
         val file = partialFile(id)
         if (!file.createNewFile()) throw EpubFailure("audio_cache")
         val tag = ResumeProtocol.strongEtag(etag)
-        if (tag != null && total != null && total in 1..AudioLimits.MAX_CHAPTER_BYTES) {
+        if (tag != null && total != null && total > 0) {
             write(partialRecord(id),JSONObject().put("name",name).put("identity",identity)
                 .put("etag",tag).put("total",total))
         }
@@ -153,7 +153,7 @@ class AudioChapterCache(private val root: File) {
         val size = meta?.optLong("bytes",-1) ?: -1
         val valid = meta != null && (meta.optString("identity") == identity ||
             (legacy != null && meta.optString("identity") == legacy)) &&
-            size in 1..AudioLimits.MAX_CHAPTER_BYTES && file.isFile && file.length() == size &&
+            size > 0 && file.isFile && file.length() == size &&
             hashPattern.matches(meta.optString("sha256")) && fileHash(file,check) == meta.optString("sha256")
         if (valid) {
             if (meta!!.optString("identity") != identity)
@@ -169,7 +169,7 @@ class AudioChapterCache(private val root: File) {
      * the final record is written leaves an untrusted file that will be replaced. */
     fun commit(id: String, name: String, identity: String, temp: File, check: () -> Unit): File {
         val size = temp.length()
-        require(temp.parentFile == directory(id) && temp.isFile && size in 1..AudioLimits.MAX_CHAPTER_BYTES)
+        require(temp.parentFile == directory(id) && temp.isFile && size > 0)
         require(hashPattern.matches(identity))
         val digest = fileHash(temp,check)
         check()
@@ -251,18 +251,18 @@ class AudioChapterCache(private val root: File) {
             if (index !in 1..count) continue
             val info = read(record(file)) ?: continue
             val size = info.optLong("bytes",-1)
-            if (size !in 1..AudioLimits.MAX_CHAPTER_BYTES || file.length() != size ||
+            if (size <= 0 || file.length() != size ||
                 !hashPattern.matches(info.optString("identity")) || !hashPattern.matches(info.optString("sha256"))) continue
             if (!found.add(index)) return null
+            if (size > Long.MAX_VALUE-bytes) return null
             bytes += size
-            if (bytes > AudioLimits.MAX_SOURCE_BYTES) return null
         }
         val partial = partialInfo(id)
         if (partial != null) {
             val index = partial.first.substringBefore('.').toIntOrNull()
             if (index != null && index in 1..count && index !in found) {
-                val combined = bytes + partial.second.bytes
-                if (combined <= AudioLimits.MAX_SOURCE_BYTES) bytes = combined
+                if (partial.second.bytes > Long.MAX_VALUE-bytes) return null
+                bytes += partial.second.bytes
             }
         }
         return AudioCacheProgress(bytes,found.size,count)

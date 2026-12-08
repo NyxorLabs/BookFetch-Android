@@ -74,11 +74,10 @@ object ComicPdf {
 
     private class Writer(private val out: RandomAccessFile, count: Int) {
         private val offsets=LongArray(count+1)
-        private fun limit() {
-            if(out.filePointer>EpubArchive.MAX_BYTES) throw EpubFailure("epub_limit")
-        }
-        fun ascii(s: String) { out.writeBytes(s); limit() }
-        fun bytes(b: ByteArray, off: Int=0, size: Int=b.size) { out.write(b,off,size); limit() }
+        // No arbitrary output size quota. Classic PDF xref rows below
+        // have a 10-digit offset field; refuse unrepresentable offsets.
+        fun ascii(s: String) { out.writeBytes(s) }
+        fun bytes(b: ByteArray, off: Int=0, size: Int=b.size) { out.write(b,off,size) }
         fun pos()=out.filePointer
         fun begin(id: Int) {
             check(id in 1 until offsets.size && offsets[id]==0L)
@@ -91,7 +90,7 @@ object ComicPdf {
             val xref=pos()
             ascii("xref\n0 ${offsets.size}\n0000000000 65535 f \n")
             for(i in 1 until offsets.size) {
-                check(offsets[i]>0L)
+                if(offsets[i] !in 1..9_999_999_999L) throw EpubFailure("pdf_unsupported")
                 ascii(String.format(Locale.ROOT,"%010d 00000 n \n",offsets[i]))
             }
             ascii("trailer\n<< /Size ${offsets.size} /Root 1 0 R /Info 3 0 R >>\nstartxref\n$xref\n%%EOF\n")

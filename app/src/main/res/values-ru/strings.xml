@@ -170,7 +170,8 @@
     <string name="storage_permission_grant">Разрешить доступ к хранилищу</string>
     <string name="books_consent_required">Перед повтором подтвердите право на экспорт книги.</string>
     <string name="queue_failed_stage">Этап ошибки: %1$s</string>
-    <string name="epub_limit">Превышен допустимый размер архива или количество файлов.</string>
+    <string name="epub_limit">Архив не прошёл проверку безопасной распаковки, числа файлов или обработки изображений.</string>
+    <string name="storage_full">Недостаточно свободного места для загрузки во временном хранилище.</string>
     <string name="epub_unsafe">Недопустимые или повторяющиеся пути в архиве.</string>
     <string name="epub_crc">Размер или контрольная сумма файла в архиве не совпадает.</string>
     <string name="epub_container">Отсутствует META-INF/container.xml.</string>

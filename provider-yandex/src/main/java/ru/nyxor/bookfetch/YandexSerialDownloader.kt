@@ -55,14 +55,13 @@ internal class YandexSerialDownloader(private val account: YandexIdAccount,
                             hit?.etag?.let { header("If-None-Match",it) }
                         }.build()
                     suspend fun report(bytes: Long,length: Long?) {
-                        progress(EpubProgress("download",total+bytes,chaptersDone=files.size,chaptersTotal=count,
+                        progress(EpubProgress("download",TransferBytes.add(total,bytes),chaptersDone=files.size,chaptersTotal=count,
                             chapterBytes=bytes,chapterTotalBytes=length,currentChapter=episode.position,coverUrl=cover))
                     }
                     report(0,null)
                     val file=execute(client.newCall(request)) { response ->
                         ctx.ensureActive()
                         if(response.code==304 && hit?.etag!=null) {
-                            if(hit.file.length()>EpubArchive.MAX_BYTES-total) throw EpubFailure("epub_limit")
                             EpubArchive.validate(hit.file) { ctx.ensureActive() }
                             return@execute hit.file
                         }
@@ -79,18 +78,18 @@ internal class YandexSerialDownloader(private val account: YandexIdAccount,
                         if(body.contentType()?.toString()?.substringBefore(';')?.equals("application/epub+zip",true)!=true)
                             throw EpubFailure("invalid")
                         val length=body.contentLength().takeIf { it>=0 }
-                        if(length!=null && length !in 1..(EpubArchive.MAX_BYTES-total)) throw EpubFailure("epub_limit")
+                        if(length!=null && length !in 1..(Long.MAX_VALUE-total)) throw EpubFailure("invalid")
                         val temp=cache.temporary(job.id)
                         var normalized=temp
                         try {
+                            TransferBytes.requireSpace(temp,length)
                             var done=0L;var last=0L
                             temp.outputStream().use { out ->
                                 body.byteStream().use { input ->
                                     val buf=ByteArray(65536)
                                     while(true) {
                                         ctx.ensureActive();val n=input.read(buf);if(n<0) break
-                                        done+=n
-                                        if(done>EpubArchive.MAX_BYTES-total || length!=null && done>length) throw EpubFailure("epub_limit")
+                                        done=TransferBytes.advance(done,n,length ?: (Long.MAX_VALUE-total),"invalid")
                                         out.write(buf,0,n)
                                         val now=android.os.SystemClock.elapsedRealtime()
                                         if(now-last>=250) { report(done,length);last=now }
@@ -100,12 +99,12 @@ internal class YandexSerialDownloader(private val account: YandexIdAccount,
                             }
                             if(done==0L || length!=null && done!=length) throw EpubFailure("invalid")
                             normalized=EpubArchive.normalize(temp) { ctx.ensureActive() }
-                            if(normalized.length()>EpubArchive.MAX_BYTES-total) throw EpubFailure("epub_limit")
+                            TransferBytes.add(total,normalized.length())
                             java.io.RandomAccessFile(normalized,"rw").use { it.fd.sync() }
                             cache.commit(job.id,episode.position,key,normalized,response.header("ETag")) { ctx.ensureActive() }
                         } finally { temp.delete();if(normalized!=temp) normalized.delete() }
                     }
-                    total+=file.length()
+                    total=TransferBytes.add(total,file.length())
                     files.add(episode.title to file)
                     progress(EpubProgress("download",total,chaptersDone=files.size,chaptersTotal=count,coverUrl=cover))
                 }

@@ -17,8 +17,8 @@ import java.util.Locale
 class EpubFailure(val code: String) : IOException(code)
 
 object EpubArchive {
-    const val MAX_BYTES = 100L * 1024 * 1024
-    private const val MAX_EXPANDED = 300L * 1024 * 1024
+    // Signed byte-count representation, not a fixed archive download quota.
+    const val MAX_BYTES = Long.MAX_VALUE
     private val protected = setOf("meta-inf/encryption.xml", "meta-inf/rights.xml", "meta-inf/license.lcpl")
 
     fun safeName(name: String): Boolean {
@@ -94,7 +94,8 @@ object EpubArchive {
     }
 
     private fun inspect(file: File, repairMime: Boolean, check: () -> Unit): Boolean {
-        if (file.length() !in 1..MAX_BYTES) throw EpubFailure("epub_limit")
+        if (file.length() <= 0) throw EpubFailure("epub_zip")
+        val expandedBudget = TransferBytes.expandedBudget(file.length())
         try {
             ZipFile(file).use { zip ->
                 val names = mutableSetOf<String>()
@@ -109,7 +110,7 @@ object EpubArchive {
                     if (!safeName(entry.name) || !names.add(entry.name.removeSuffix("/")))
                         throw EpubFailure("epub_unsafe")
                     if (entry.name.lowercase(Locale.ROOT) in protected) throw EpubFailure("protected")
-                    if (entry.size < 0 || entry.size > MAX_EXPANDED - expanded) throw EpubFailure("epub_limit")
+                    if (entry.size < 0 || entry.size > expandedBudget - expanded) throw EpubFailure("epub_limit")
                     if (entry.isDirectory) continue
                     val crc = CRC32()
                     var actual = 0L
@@ -118,9 +119,8 @@ object EpubArchive {
                             check()
                             val n = input.read(buffer)
                             if (n < 0) break
-                            actual += n
-                            expanded += n
-                            if (actual > entry.size || expanded > MAX_EXPANDED) throw EpubFailure("epub_limit")
+                            actual = TransferBytes.advance(actual,n,entry.size,"epub_crc")
+                            expanded = TransferBytes.advance(expanded,n,expandedBudget,"epub_limit")
                             crc.update(buffer, 0, n)
                         }
                     }

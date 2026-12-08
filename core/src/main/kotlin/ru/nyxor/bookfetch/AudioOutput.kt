@@ -42,12 +42,8 @@ object AudioOutput {
         return target
     }
 
-    private fun validSizes(files: List<AudioOutputFile>): Boolean {
-        if (files.any { it.bytes !in 1..AudioLimits.MAX_SOURCE_BYTES }) return false
-        val large = files.filter { it.bytes > AudioLimits.MAX_CHAPTER_BYTES }
-        return large.isEmpty() || (large.size == 1 && files.size <= 3 &&
-            files.filter { it != large.single() }.sumOf { it.bytes } <= AudioLimits.MAX_COVER_BYTES + AudioLimits.MAX_METADATA_BYTES)
-    }
+    private fun validSizes(files: List<AudioOutputFile>): Boolean =
+        files.all { it.bytes > 0 } && runCatching { TransferBytes.sum(files.map { it.bytes }) }.isSuccess
 
     fun encode(files: List<AudioOutputFile>, directories: List<String> = emptyList()): String {
         require(files.size in 1..(AudioLimits.MAX_CHAPTERS + 2))
@@ -87,7 +83,7 @@ object AudioOutput {
         require(files.all { it.reference.isNotBlank() && it.reference.length <= 8192 })
         require(validSizes(files))
         require(files.map { it.reference }.distinct().size == files.size)
-        require(files.sumOf { it.bytes } == expectedBytes && expectedBytes in 1..(AudioLimits.MAX_SOURCE_BYTES + AudioLimits.MAX_COVER_BYTES + AudioLimits.MAX_METADATA_BYTES))
+        require(expectedBytes > 0 && TransferBytes.sum(files.map { it.bytes }) == expectedBytes)
         return files
     }
 }

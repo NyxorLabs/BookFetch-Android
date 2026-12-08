@@ -217,7 +217,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                 if (append && !ResumeProtocol.validRange(requireNotNull(saved), response.header("ETag"),
                         response.header("Content-Range"), length)) return@executeCancellable false
                 val total = if (append) requireNotNull(saved).total else length.takeIf { it >= 0 }
-                if (total != null && total !in 1..EpubArchive.MAX_BYTES) throw EpubFailure("epub_limit")
+                if (total != null && total <= 0) throw EpubFailure("invalid")
                 // A redirected partial must not resume against the initial URL.
                 // Keep its bytes private; next attempt begins fresh rather than
                 // combining ranges from different representations.
@@ -227,6 +227,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                 var done = if (append) requireNotNull(saved).bytes else 0L
                 val file = partials.file(id)
                 if (file.length() != done) throw EpubFailure("invalid")
+                TransferBytes.requireSpace(file,total?.minus(done))
                 var last = 0L
                 progress(EpubProgress("download", done, total))
                 java.io.FileOutputStream(file, append).use { out ->
@@ -236,9 +237,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                             ctx.ensureActive()
                             val n = input.read(buffer)
                             if (n < 0) break
-                            done += n
-                            if (done > EpubArchive.MAX_BYTES || (total != null && done > total))
-                                throw EpubFailure("epub_limit")
+                            done = TransferBytes.advance(done,n,total,"invalid")
                             out.write(buffer, 0, n)
                             val now = android.os.SystemClock.elapsedRealtime()
                             if (now - last >= 250) {

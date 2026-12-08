@@ -70,14 +70,14 @@ class SerialEpisodeCache(private val root: File) {
         val file=target(id,position);val meta=read(record(file))
         val size=meta?.optLong("bytes",-1) ?: -1
         if(meta!=null && meta.optString("identity")==key && file.isFile &&
-            size in 1..EpubArchive.MAX_BYTES && size==file.length() &&
+            size > 0 && size==file.length() &&
             digestPattern.matches(meta.optString("sha256")) && fileHash(file,check)==meta.optString("sha256"))
             return Hit(file,etag(meta.optString("etag")))
         remove(record(file));remove(file)
         return null
     }
     fun commit(id: String,position: Int,key: String,temp: File,validator: String?,check: ()->Unit): File {
-        require(temp.parentFile==dir(id) && digestPattern.matches(key) && temp.length() in 1..EpubArchive.MAX_BYTES)
+        require(temp.parentFile==dir(id) && digestPattern.matches(key) && temp.length() > 0)
         val digest=fileHash(temp,check)
         val file=target(id,position)
         remove(record(file));remove(file)
@@ -95,10 +95,10 @@ class SerialEpisodeCache(private val root: File) {
         for(i in 1..count) {
             val file=target(id,i);val meta=read(record(file)) ?: continue
             val size=meta.optLong("bytes",-1)
-            if(file.isFile && file.length()==size && size in 1..EpubArchive.MAX_BYTES &&
+            if(file.isFile && file.length()==size && size > 0 &&
                 digestPattern.matches(meta.optString("sha256")) && digestPattern.matches(meta.optString("identity"))) {
+                if(size>Long.MAX_VALUE-bytes) return null
                 done++;bytes+=size
-                if(bytes>EpubArchive.MAX_BYTES) return null
             }
         }
         return AudioCacheProgress(bytes,done,count)

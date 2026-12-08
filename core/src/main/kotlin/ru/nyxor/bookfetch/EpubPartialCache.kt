@@ -43,7 +43,7 @@ class EpubPartialCache(private val root: File) {
             val owner = obj.optString("binding")
             if (etag == null || !owner.matches(Regex("[a-f0-9]{64}")) ||
                 (binding != null && binding != owner) ||
-                total !in 1..EpubArchive.MAX_BYTES || bytes !in 1 until total) null
+                total <= 0 || bytes !in 1 until total) null
             else PartialTransfer(bytes, total, etag)
         }
     } catch (_: Exception) { null }
@@ -53,7 +53,7 @@ class EpubPartialCache(private val root: File) {
         if (!root.isDirectory && !root.mkdirs()) throw EpubFailure("epub_prepare")
         file(id).outputStream().close()
         val tag = ResumeProtocol.strongEtag(etag)
-        if (tag != null && total != null && total in 1..EpubArchive.MAX_BYTES) {
+        if (tag != null && total != null && total > 0) {
             val target = meta(id)
             val temp = File.createTempFile("partial-", ".tmp", root)
             try {

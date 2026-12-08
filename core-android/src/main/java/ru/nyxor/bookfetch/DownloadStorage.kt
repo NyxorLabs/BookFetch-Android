@@ -348,13 +348,13 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 (merged && (files.size != 1 || files.single().name !in setOf("01.m4a","01.m4b","01.mp3"))) ||
                 files.any { !it.isFile || !AudioOutput.isAudioName(it.name) ||
                     (!merged && it.extension == "m4b") ||
-                    it.length() !in 1..(if (merged) AudioLimits.MAX_SOURCE_BYTES else AudioLimits.MAX_CHAPTER_BYTES) } ||
-                files.sumOf { it.length() } > AudioLimits.MAX_SOURCE_BYTES) throw EpubFailure("folder")
+                    it.length() <= 0 }) throw EpubFailure("folder")
             if (cover != null && (!cover.isFile || cover.name != "cover.jpg" || cover.length() !in 1..AudioLimits.MAX_COVER_BYTES))
                 throw EpubFailure("folder")
             if (metadata != null && (!metadata.isFile || metadata.name != "metadata.json" || metadata.length() !in 1..AudioMetadata.MAX_BYTES))
                 throw EpubFailure("folder")
             val outputs = files + listOfNotNull(cover,metadata)
+            val expectedBytes = TransferBytes.sum(outputs.map { it.length() })
             val published = mutableListOf<AudioOutputFile>()
             val created = mutableListOf<String>()
             val directories = mutableListOf<String>()
@@ -366,7 +366,9 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     else -> saveLegacyAudio(path, outputs, published, created, directories, check)
                 }
                 check()
-                val result = SavedEpub(AudioOutput.encode(published,directories), published.sumOf { it.bytes },warning)
+                val bytes = TransferBytes.sum(published.map { it.bytes })
+                if (bytes != expectedBytes) throw EpubFailure("folder")
+                val result = SavedEpub(AudioOutput.encode(published,directories), bytes,warning)
                 // The external result is already complete. Never roll it back
                 // solely because writing the private receipt failed.
                 success = true

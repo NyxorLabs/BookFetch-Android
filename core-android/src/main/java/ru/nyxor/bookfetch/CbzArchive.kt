@@ -17,7 +17,6 @@ import org.w3c.dom.Element
 
 /** Preserve original page payloads, names and archive order; omit only verified preview variants. Never extract files. */
 object CbzArchive {
-    private const val MAX_EXPANDED = 300L*1024*1024
     private const val MAX_IMAGE = 32L*1024*1024
     private const val MAX_PIXELS = 32_000_000L
     private const val MAX_ENTRIES = 5000
@@ -86,7 +85,8 @@ object CbzArchive {
     fun validate(file: File, check: () -> Unit = {}): Int = inspect(file,true,check)
 
     private fun inspect(file: File, decode: Boolean, check: () -> Unit): Int {
-        if(file.length() !in 1..EpubArchive.MAX_BYTES) throw EpubFailure("epub_limit")
+        if(file.length()<=0) throw EpubFailure("cbz_invalid")
+        val expandedBudget=TransferBytes.expandedBudget(file.length())
         try {
             ZipFile(file).use { zip ->
                 val names=mutableSetOf<String>()
@@ -105,7 +105,7 @@ object CbzArchive {
                         throw EpubFailure("protected")
                     if(lower=="meta-inf/container.xml" || lower=="mimetype" || lower.endsWith(".opf"))
                         throw EpubFailure("cbz_invalid")
-                    if(entry.size<0 || entry.size>MAX_EXPANDED-expanded) throw EpubFailure("epub_limit")
+                    if(entry.size<0 || entry.size>expandedBudget-expanded) throw EpubFailure("epub_limit")
                     if(entry.isDirectory) {
                         if(entry.size!=0L) throw EpubFailure("cbz_invalid")
                         continue
@@ -119,9 +119,8 @@ object CbzArchive {
                             check()
                             val n=input.read(buffer)
                             if(n<0) break
-                            size+=n
-                            expanded+=n
-                            if(size>entry.size || expanded>MAX_EXPANDED) throw EpubFailure("epub_limit")
+                            size=TransferBytes.advance(size,n,entry.size,"epub_crc")
+                            expanded=TransferBytes.advance(expanded,n,expandedBudget,"epub_limit")
                             crc.update(buffer,0,n)
                         }
                     }

@@ -49,6 +49,30 @@ class EpubNormalizationTest {
         }
     }
 
+    @Test fun archiveLargerThanFormerHundredMiBLimitIsValidated() {
+        val file = File.createTempFile("large-epub-fixture",".epub")
+        try {
+            ZipOutputStream(file.outputStream().buffered()).use { zip ->
+                val entries = linkedMapOf("mimetype" to "application/epub+zip",
+                    "META-INF/container.xml" to container,"OPS/book.opf" to pkg,
+                    "OPS/chapter.xhtml" to "<html>Fixture</html>")
+                entries.forEach { (name,value) ->
+                    zip.putNextEntry(ZipEntry(name)); zip.write(value.toByteArray()); zip.closeEntry()
+                }
+                // Synthetic stored payload, streamed; no huge heap allocation.
+                val block=ByteArray(1024*1024)
+                val crc=java.util.zip.CRC32().apply { repeat(101) { update(block) } }.value
+                zip.putNextEntry(ZipEntry("OPS/fixture.bin").apply {
+                    method=ZipEntry.STORED; size=101L*1024*1024; compressedSize=size; this.crc=crc
+                })
+                repeat(101) { zip.write(block) }
+                zip.closeEntry()
+            }
+            assertTrue(file.length()>100L*1024*1024)
+            EpubArchive.validate(file)
+        } finally { file.delete() }
+    }
+
     @Test fun normalArchiveIsNotRewritten() {
         val input = fixture("application/epub+zip")
         try { assertEquals(input, EpubArchive.normalize(input)) }

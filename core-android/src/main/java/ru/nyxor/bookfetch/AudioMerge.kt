@@ -76,8 +76,7 @@ object AudioMerge {
         check: () -> Unit): Proof? {
         require(!target.exists())
         if (sources.isEmpty() || sources.size > AudioLimits.MAX_CHAPTERS ||
-            sources.any { it.extension != "m4a" || it.length() !in 1..AudioLimits.MAX_CHAPTER_BYTES } ||
-            sources.sumOf { it.length() } > AudioLimits.MAX_SOURCE_BYTES) return null
+            sources.any { it.extension != "m4a" || it.length() <= 0 }) return null
         var muxer: MediaMuxer? = null
         var success = false
         try {
@@ -116,8 +115,7 @@ object AudioMerge {
                         buffer.clear()
                         val n = extractor.readSampleData(buffer,0)
                         require(n in 1 until BUFFER)
-                        payload += n
-                        require(payload <= AudioLimits.MAX_SOURCE_BYTES)
+                        payload = TransferBytes.add(payload,n.toLong())
                         digestSample(before,buffer,n,sizeBytes)
                         buffer.position(0); buffer.limit(n)
                         info.set(0,n,timeUs(samples,current.rate),MediaCodec.BUFFER_FLAG_KEY_FRAME)
@@ -127,7 +125,6 @@ object AudioMerge {
                     }
                     require(chapterSamples > 0)
                 } finally { extractor.release() }
-                require(target.length() <= AudioLimits.MAX_SOURCE_BYTES)
                 progress("audio_merge",(index+1).toLong(),sources.size.toLong())
             }
             progress("audio_merge_finalize",0,null)
@@ -140,7 +137,7 @@ object AudioMerge {
             writer.stop()
             writer.release()
             muxer = null
-            require(target.length() in 1..AudioLimits.MAX_SOURCE_BYTES)
+            require(target.length() > 0)
             progress("audio_merge_verify",0,samples)
             val expectedDigest = before.digest()
             val extractor = MediaExtractor()

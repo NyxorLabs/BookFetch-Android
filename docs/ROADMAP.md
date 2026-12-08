@@ -76,3 +76,6 @@ Planned: classify explicit per-track availability and distinguish preview-only, 
 ## Порядок работ
 
 Приоритеты и целевые версии для новых функций утверждаются отдельно. Поддержку комиксов и ЛитРес сначала исследовать на предмет технической осуществимости и разрешённых способов экспорта. Серверный BookFetch этим планом не изменяется.
+
+## DOWNLOAD-SIZE-001 — Remove fixed download byte quotas
+Removed the previous 100 MiB archive, 512 MiB audio chapter and 4 GiB audiobook byte quotas across transfer, partial/resume caches, merge, PDF output and audio publication ledger. Known-length staging checks actual free space; counters stay Long with checked accumulation. Ordinary larger archives use a size-proportional expansion budget, not the former fixed 300 MiB aggregate ceiling. Structural/resource safeguards remain (entry counts, image dimensions/individual image size, metadata and XML bounds, chapter/episode count, media parser and classic PDF xref constraints). No provider authorization, protected-content policy, cache ownership, cancellation or rollback changes. Actual large-file/phone acceptance and CI pending; do not infer QA-11 PASS from this change.

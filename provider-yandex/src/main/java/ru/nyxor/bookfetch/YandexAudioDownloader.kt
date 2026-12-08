@@ -114,8 +114,9 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
         token: String, received: Long, completed: Int, index: Int, count: Int,
         progress: suspend (EpubProgress) -> Unit): File {
         val ctx = currentCoroutineContext()
-        val limit = minOf(AudioExport.MAX_CHAPTER_BYTES, AudioExport.MAX_SOURCE_BYTES - received)
-        if (limit <= 0) throw EpubFailure("audio_limit")
+        // Only the representable cumulative byte count bounds a chapter.
+        val limit = Long.MAX_VALUE-received
+        if (limit <= 0) throw EpubFailure("audio_invalid")
         var saved = cache.loadPartial(id,name,key,legacy)
         if (saved != null && saved.total > limit) {
             cache.discardPartial(id)
@@ -132,7 +133,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 }
             }.build()
             val accepted = if (part == null) setOf(200) else setOf(200,206,416)
-            progress(EpubProgress("audio_connect", received + (part?.bytes ?: 0L), chaptersDone = completed,
+            progress(EpubProgress("audio_connect", TransferBytes.add(received,part?.bytes ?: 0L), chaptersDone = completed,
                 chaptersTotal = count, currentChapter = index + 1, chapterBytes = part?.bytes,
                 chapterTotalBytes = part?.total))
             Log.d("BookFetchAudio", "Connecting chapter " + (index + 1) + "/" + count)
@@ -148,13 +149,14 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 if (!(mime.startsWith("audio/") || mime == "application/octet-stream" || mime == "video/mp4"))
                     throw EpubFailure("audio_invalid")
                 val total = if (append) requireNotNull(part).total else length.takeIf { it >= 0 }
-                if (total != null && total !in 1..limit) throw EpubFailure("audio_limit")
+                if (total != null && total !in 1..limit) throw EpubFailure("audio_invalid")
                 val file = if (append) cache.partialFile(id)
                     else cache.beginPartial(id,name,key,response.header("ETag"),total)
                 var done = if (append) requireNotNull(part).bytes else 0L
                 if (file.length() != done) throw EpubFailure("audio_cache")
+                TransferBytes.requireSpace(file,total?.minus(done))
                 var last = 0L
-                progress(EpubProgress("download", received+done, chaptersDone = completed, chaptersTotal = count, currentChapter = index + 1,
+                progress(EpubProgress("download", TransferBytes.add(received,done), chaptersDone = completed, chaptersTotal = count, currentChapter = index + 1,
                     chapterBytes = done, chapterTotalBytes = total))
                 java.io.FileOutputStream(file,append).use { out ->
                     body.byteStream().use { input ->
@@ -163,12 +165,11 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             ctx.ensureActive()
                             val n = input.read(buffer)
                             if (n < 0) break
-                            done += n
-                            if (done > limit || (total != null && done > total)) throw EpubFailure("audio_limit")
+                            done = TransferBytes.advance(done,n,total ?: limit,"audio_invalid")
                             out.write(buffer,0,n)
                             val now = android.os.SystemClock.elapsedRealtime()
                             if (now - last >= 250) {
-                                progress(EpubProgress("download", received+done, chaptersDone = completed, chaptersTotal = count, currentChapter = index + 1,
+                                progress(EpubProgress("download", TransferBytes.add(received,done), chaptersDone = completed, chaptersTotal = count, currentChapter = index + 1,
                                     chapterBytes = done, chapterTotalBytes = total))
                                 last = now
                             }
@@ -177,7 +178,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     out.fd.sync()
                 }
                 if (done == 0L || (total != null && done != total)) throw EpubFailure("audio_invalid")
-                progress(EpubProgress("download", received+done, chaptersDone = completed, chaptersTotal = count, currentChapter = index + 1,
+                progress(EpubProgress("download", TransferBytes.add(received,done), chaptersDone = completed, chaptersTotal = count, currentChapter = index + 1,
                     chapterBytes = done, chapterTotalBytes = total))
                 true
             }
@@ -259,9 +260,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 for (i in chapters.indices) {
                     ctx.ensureActive()
                     val hit = cache.load(job.id,names[i],keys[i],legacy[i]) { ctx.ensureActive() } ?: continue
-                    if (received + hit.length() > AudioExport.MAX_SOURCE_BYTES) throw EpubFailure("audio_limit")
                     verified[i] = hit
-                    received += hit.length()
+                    received = TransferBytes.add(received,hit.length())
                     completed++
                 }
                 progress(EpubProgress("download", received, chaptersDone = completed, chaptersTotal = chapters.size))
@@ -276,7 +276,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     val chapter = chapters[index]
                     val tmp = retryAudioNetwork(onRetry = { retry ->
                         val part = cache.loadPartial(job.id,names[index],keys[index],legacy[index])
-                        progress(EpubProgress("audio_network_retry", received + (part?.bytes ?: 0L),
+                        progress(EpubProgress("audio_network_retry", TransferBytes.add(received,part?.bytes ?: 0L),
                             chaptersDone = completed, chaptersTotal = chapters.size, currentChapter = index + 1,
                             chapterBytes = part?.bytes, chapterTotalBytes = part?.total))
                         Log.i("BookFetchAudio", "Transient network failure; retry " + retry + " for chapter " + (index + 1))
@@ -286,7 +286,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     }
                     try {
                         val chapterSize = tmp.length()
-                        progress(EpubProgress("audio_verify", received + chapterSize,
+                        progress(EpubProgress("audio_verify", TransferBytes.add(received,chapterSize),
                             chaptersDone = completed, chaptersTotal = chapters.size, currentChapter = index + 1,
                             chapterBytes = chapterSize, chapterTotalBytes = chapterSize))
                         Log.d("BookFetchAudio", "Checking chapter " + (index + 1))
@@ -295,7 +295,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         Log.d("BookFetchAudio", "Committed chapter " + (index + 1))
                         cache.discardPartial(job.id)
                         verified[index] = saved
-                        received += saved.length()
+                        received = TransferBytes.add(received,saved.length())
                         completed++
                         progress(EpubProgress("download",received,chaptersDone = completed,chaptersTotal = chapters.size))
                     } catch (e: CancellationException) { throw e }
@@ -329,7 +329,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         if (!mp3Native) throw EpubFailure("audio_transcode")
                         val groups = if (outputMode.merge) listOf(staged.toList()) else staged.map { listOf(it) }
                         val groupKeys = if (outputMode.merge) listOf(keys) else keys.map { listOf(it) }
-                        val outputLimit = if (outputMode.merge) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES
+                        val outputLimit = Long.MAX_VALUE
                         val units = staged.size * 1000L
                         val outputNames = groups.indices.map { AudioOutput.chapterName(it+1,groups.size,"mp3") }
                         val started = android.os.SystemClock.elapsedRealtime()
@@ -346,9 +346,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         for (i in groups.indices) {
                             ctx.ensureActive()
                             val hit = cache.loadTranscoded(job.id,outputNames[i],checkpointKeys[i],outputLimit) { ctx.ensureActive() } ?: continue
-                            if (hit.length() > AudioExport.MAX_SOURCE_BYTES-encodedBytes) throw EpubFailure("audio_transcode_limit")
                             ready[i] = hit
-                            encodedBytes += hit.length()
+                            encodedBytes = TransferBytes.add(encodedBytes,hit.length())
                             reused += groups[i].size
                             Log.i("BookFetchAudio","Reused MP3 checkpoint " + (i+1) + "/" + groups.size)
                         }
@@ -365,7 +364,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             if (ready[i] != null) continue
                             ctx.ensureActive()
                             val group = groups[i]
-                            val limit = minOf(AudioExport.MAX_SOURCE_BYTES-encodedBytes,outputLimit)
+                            val limit = Long.MAX_VALUE-encodedBytes
                             if (limit <= 0) throw EpubFailure("audio_transcode_limit")
                             val temp = cache.transcodeTemporary(job.id,outputNames[i])
                             var decodedMs = 0L
@@ -384,7 +383,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                                 val target = cache.commitTranscoded(job.id,outputNames[i],checkpointKeys[i],temp,limit) { ctx.ensureActive() }
                                 ready[i] = target
                                 processed += group.size * 1000L
-                                encodedBytes += target.length()
+                                encodedBytes = TransferBytes.add(encodedBytes,target.length())
                                 report(if (outputMode.merge) chapters.size else i+1,1000,decodedMs,processed)
                             } finally { temp.delete() }
                         }
@@ -403,8 +402,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         merged = mergeProof != null
                         if (merged) sources = listOf(combined) else mergeFailed = true
                     }
-                    val outputLimit = if (merged) AudioExport.MAX_SOURCE_BYTES else AudioExport.MAX_CHAPTER_BYTES
-                    var outputBytes = sources.sumOf { it.length() }
+                    var outputBytes = TransferBytes.sum(sources.map { it.length() })
                     val skipped = linkedMapOf<String, Pair<Int, Int>>()
                     val outputs = sources.mapIndexed { i, source ->
                         ctx.ensureActive()
@@ -425,11 +423,11 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                                     onUnsupported = { reason = it }) { ctx.ensureActive() }
                             } catch (e: CancellationException) { throw e }
                             catch (_: IOException) { throw EpubFailure("audio_metadata") }
-                            val next = outputBytes - source.length() + target.length()
+                            val next = runCatching { TransferBytes.add(outputBytes-source.length(),target.length()) }.getOrNull()
                             return when {
                                 !written -> reason
-                                target.length() !in 1..outputLimit -> "chapter_limit"
-                                next > AudioExport.MAX_SOURCE_BYTES -> "book_limit"
+                                target.length() <= 0 -> "validation"
+                                next == null -> "book_limit"
                                 else -> try {
                                     val proof = mergeProof
                                     // Fast path checks the tagged file's actual encoded sample
@@ -460,7 +458,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             val textWarning = if (merged) MergedTagReadback.warning(target,fields) { ctx.ensureActive() } else null
                             if (textWarning != null) record(textWarning)
                             else if (coverSkipped) record("cover_skipped")
-                            outputBytes = outputBytes - source.length() + target.length()
+                            outputBytes = TransferBytes.add(outputBytes-source.length(),target.length())
                             target
                         } else {
                             target.delete()

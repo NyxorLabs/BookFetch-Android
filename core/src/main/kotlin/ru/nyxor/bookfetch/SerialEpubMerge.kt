@@ -164,8 +164,8 @@ object SerialEpubMerge {
             stage="output_open"
             ZipOutputStream(target.outputStream().buffered()).use { out ->
                 fun write(path: String,bytes: ByteArray,stored: Boolean=false) {
-                    if(++count>5000 || bytes.size>300L*1024*1024-expanded) throw EpubFailure("epub_limit")
-                    expanded+=bytes.size
+                    if(++count>5000) throw EpubFailure("epub_limit")
+                    expanded=TransferBytes.add(expanded,bytes.size.toLong())
                     val entry=ZipEntry(path)
                     if(stored) {
                         entry.method=ZipEntry.STORED
@@ -335,8 +335,8 @@ object SerialEpubMerge {
                             if(entry.isDirectory || entry.name in setOf("mimetype","META-INF/container.xml",opf,tocItem.path)) continue
                             if(entry.name !in manifestPaths && entry.name.substringAfterLast('/') in setOf("meta.json","meta_encrypted.json")) continue
                             val name="OEBPS/"+prefix+entry.name
-                            if(!EpubArchive.safeName(name) || ++count>5000 || entry.size>300L*1024*1024-expanded) throw EpubFailure("epub_limit")
-                            expanded+=entry.size
+                            if(!EpubArchive.safeName(name) || ++count>5000 || entry.size<0) throw EpubFailure("epub_limit")
+                            expanded=TransferBytes.add(expanded,entry.size)
                             out.putNextEntry(ZipEntry(name))
                             zip.getInputStream(entry).use { input ->
                                 while(true) { check();val n=input.read(buffer);if(n<0) break;out.write(buffer,0,n) }

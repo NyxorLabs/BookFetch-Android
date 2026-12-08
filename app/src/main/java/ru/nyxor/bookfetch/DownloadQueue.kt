@@ -32,9 +32,9 @@ internal object QueueStates {
     fun usesEpisodeCache(job: DownloadJobEntity) = job.isSerial
     fun usesChapterCache(job: DownloadJobEntity) = job.isAudio || usesEpisodeCache(job)
     fun retainsChapterCache(job: DownloadJobEntity, error: String?) =
-        if (usesEpisodeCache(job)) error in setOf("network","rate","folder","serial_cache","epub_prepare","serial_merge")
+        if (usesEpisodeCache(job)) error in setOf("network","rate","folder","storage_full","serial_cache","epub_prepare","serial_merge")
         else job.isAudio && retainsAudioCache(error)
-    fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
+    fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "storage_full", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
     fun canResume(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && (canResume(job.state) ||
         (job.state == FAILED && usesChapterCache(job) && retainsChapterCache(job,job.errorCode) && job.bytesDownloaded > 0))
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED

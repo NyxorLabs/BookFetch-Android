@@ -48,11 +48,14 @@ class AudioOutputTest {
         } finally { dir.deleteRecursively() }
     }
 
-    @Test fun ledgerSupportsSingleLargeMergedBookButNotMultipleLargeFiles() {
-        val merged = AudioOutputFile("content://fixture/1", 3L*1024*1024*1024)
-        val cover = AudioOutputFile("content://fixture/2", 1000)
-        assertEquals(listOf(merged,cover),AudioOutput.decode(AudioOutput.encode(listOf(merged,cover)),merged.bytes+cover.bytes))
-        assertThrows(IllegalArgumentException::class.java) { AudioOutput.encode(listOf(merged,merged.copy(reference="content://fixture/3"))) }
+    @Test fun ledgerSupportsMultipleLargeChaptersAndRejectsOverflow() {
+        val first = AudioOutputFile("content://fixture/1", 6L*1024*1024*1024)
+        val second = AudioOutputFile("content://fixture/2", 3L*1024*1024*1024)
+        val files = listOf(first,second)
+        assertEquals(files,AudioOutput.decode(AudioOutput.encode(files),first.bytes+second.bytes))
+        assertThrows(IllegalArgumentException::class.java) {
+            AudioOutput.encode(listOf(first.copy(bytes=Long.MAX_VALUE),second))
+        }
     }
 
     @Test fun outputLedgerKeepsExactFilesAndLongSizes() {
