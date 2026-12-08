@@ -20,6 +20,9 @@
     <string name="download_section_ready">Завершённые</string>
     <string name="audio_saved_ready">Аудиокнига сохранена.</string>
     <string name="saved_open">Открыть</string>
+    <string name="saved_share">Поделиться</string>
+    <string name="saved_share_note">Выберите один сохранённый файл для отправки.</string>
+    <string name="saved_no_share_app">Нет установленного приложения для отправки файла этого формата.</string>
     <string name="saved_audio_files">Аудиофайлы</string>
     <string name="saved_unavailable">Сохранённый файл отсутствует, изменён, недоступен или не поддерживается. Проверьте исходную папку загрузки.</string>
     <string name="saved_some_missing">Некоторые сохранённые файлы недоступны. Ниже показаны доступные аудиофайлы.</string>

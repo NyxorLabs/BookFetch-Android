@@ -20,34 +20,45 @@ internal fun SavedBookActions(job: DownloadJobEntity) {
     var busy by remember(job.id,job.outputUri) { mutableStateOf(false) }
     var error by remember(job.id,job.outputUri) { mutableStateOf<Int?>(null) }
     var members by remember(job.id,job.outputUri) { mutableStateOf<SavedBookMembers?>(null) }
-    suspend fun open(member: SavedBookMember) {
+    var sharing by remember(job.id,job.outputUri) { mutableStateOf(false) }
+    suspend fun dispatch(member: SavedBookMember,share: Boolean) {
         if(!SavedBookAccess.verify(context,member)) {
             error=R.string.saved_unavailable
             return
         }
-        try { context.startActivity(SavedBookAccess.viewIntent(member)) }
-        catch(_: ActivityNotFoundException) { error=R.string.saved_no_app }
-        catch(_: Exception) { error=R.string.saved_unavailable }
+        try {
+            context.startActivity(if(share) SavedBookAccess.shareIntent(member) else SavedBookAccess.viewIntent(member))
+        } catch(_: ActivityNotFoundException) {
+            error=if(share) R.string.saved_no_share_app else R.string.saved_no_app
+        } catch(_: Exception) { error=R.string.saved_unavailable }
+    }
+    fun select(share: Boolean) {
+        if(busy) return
+        busy=true
+        error=null
+        sharing=share
+        scope.launch {
+            try {
+                val result=SavedBookAccess.inspect(context,job)
+                when {
+                    result.files.isEmpty() -> error=R.string.saved_unavailable
+                    result.files.size==1 && !result.missing -> dispatch(result.files.single(),share)
+                    else -> members=result
+                }
+            } catch(e: CancellationException) { throw e }
+            catch(_: Exception) { error=R.string.saved_unavailable }
+            finally { busy=false }
+        }
     }
     if(!job.outputUri.isNullOrBlank()) {
-        OutlinedButton(enabled=!busy,onClick={
-            if(!busy) {
-                busy=true
-                error=null
-                scope.launch {
-                    try {
-                        val result=SavedBookAccess.inspect(context,job)
-                        when {
-                            result.files.isEmpty() -> error=R.string.saved_unavailable
-                            result.files.size==1 && !result.missing -> open(result.files.single())
-                            else -> members=result
-                        }
-                    } catch(e: CancellationException) { throw e }
-                    catch(_: Exception) { error=R.string.saved_unavailable }
-                    finally { busy=false }
-                }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
+            OutlinedButton(enabled=!busy,onClick={select(false)},modifier=Modifier.weight(1f)) {
+                Text(stringResource(if(busy && !sharing) R.string.saved_loading else R.string.saved_open))
             }
-        },modifier=Modifier.fillMaxWidth()) { Text(stringResource(if(busy) R.string.saved_loading else R.string.saved_open)) }
+            OutlinedButton(enabled=!busy,onClick={select(true)},modifier=Modifier.weight(1f)) {
+                Text(stringResource(if(busy && sharing) R.string.saved_loading else R.string.saved_share))
+            }
+        }
     } else Text(stringResource(R.string.queue_delete_no_file),style=MaterialTheme.typography.bodySmall)
     if(members==null) error?.let { Text(stringResource(it),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
     members?.let { result ->
@@ -55,7 +66,7 @@ internal fun SavedBookActions(job: DownloadJobEntity) {
             title={Text(job.title)},
             text={
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.saved_audio_note))
+                    Text(stringResource(if(sharing) R.string.saved_share_note else R.string.saved_audio_note))
                     if(result.missing) Text(stringResource(R.string.saved_some_missing),color=MaterialTheme.colorScheme.error)
                     error?.let { Text(stringResource(it),color=MaterialTheme.colorScheme.error) }
                     LazyColumn(Modifier.heightIn(max=320.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -64,7 +75,7 @@ internal fun SavedBookActions(job: DownloadJobEntity) {
                                 if(!busy) {
                                     busy=true;error=null
                                     scope.launch {
-                                        try { open(member) }
+                                        try { dispatch(member,sharing) }
                                         finally { busy=false }
                                     }
                                 }

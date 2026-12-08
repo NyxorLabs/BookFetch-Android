@@ -108,11 +108,24 @@ internal object SavedBookAccess {
         catch(_: Exception) { false }
     }
 
-    fun viewIntent(member: SavedBookMember): Intent {
+    private fun validateIntentMember(member: SavedBookMember) {
         require(member.uri.scheme=="content")
         require(member.mime in setOf("application/epub+zip","application/vnd.comicbook+zip","application/pdf","audio/mpeg","audio/mp4"))
+    }
+
+    fun viewIntent(member: SavedBookMember): Intent {
+        validateIntentMember(member)
         return Intent(Intent.ACTION_VIEW).setDataAndType(member.uri,member.mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .apply { clipData=ClipData.newRawUri("BookFetch",member.uri) }
+    }
+
+    fun shareIntent(member: SavedBookMember): Intent {
+        validateIntentMember(member)
+        val send=Intent(Intent.ACTION_SEND).setType(member.mime)
+            .putExtra(Intent.EXTRA_STREAM,member.uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData=ClipData.newRawUri("BookFetch",member.uri) }
+        return Intent.createChooser(send,null)
     }
 }

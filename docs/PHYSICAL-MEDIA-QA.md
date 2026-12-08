@@ -1,5 +1,5 @@
 # Physical native media QA (synthetic only)
-This is a distinct, disposable debug installation ru.nyxor.bookfetch.qa.media on the same phone. Source and existing tests are checked against ae61e2c406f36a9b7245a109a24e3a75d0dcf177; only temporary debug package/label and OAuth callback removal differ. All generated audio is original sine-wave material; serial EPUB, comics, storage and queue fixtures are synthetic test data. LAME native encoder is included for all four ABIs with corresponding source, licenses and notices. This artifact does not authorize or test real Yandex export, login, background network transfer or the signed candidate's actual user data.
+This is a distinct, disposable debug installation ru.nyxor.bookfetch.qa.media on the same phone. Source and existing tests come from the exact clean CI checkout recorded in source-commit.txt and packaging-commit.txt; only temporary debug package/label and OAuth callback removal differ. All generated audio is original sine-wave material; serial EPUB, comics, storage and queue fixtures are synthetic test data. LAME native encoder is included for all four ABIs with corresponding source, licenses and notices. This artifact does not authorize or test real Yandex export, login, background network transfer or the signed candidate's actual user data.
 
 Download only after full CI success. Verify SHA256SUMS (including corresponding-source), APK cert digests, app/test package, target and manifest proofs; run prepare_physical_qa.py verify with BOOKFETCH_PHYSICAL_QA_MODE=media. Use only a fresh .qa.media pair with same ephemeral signature; never replace the main package or existing .qa. If package exists with a different signature, stop. Confirm owner permission before install; no uninstall, clear, login or real content. Record main APK and original 235 exports before/after. Verify no active main jobs before starting.
 
@@ -14,7 +14,7 @@ classes = {"AudioIntegrationTest","SerialEpubIntegrationTest","CbzIntegrationTes
 expected = {x for x in EXPECTED if x[0].rsplit(".",1)[-1] in classes}
 expected |= {("ru.nyxor.bookfetch.CacheCancellationTest","activeCancellationRemovesOnlySelectedPrivateCache")}
 expected |= {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in ("viewerReceivesOnlyRecordedContentUriAndReadPermission","pdfUsesReadOnlyContentIntent","rawFileUriCannotBePassedToViewer")}
-assert len(expected)==26
+assert len(expected)==28
 report = parse(Path("media-instrumentation.txt").read_text(errors="replace"), expected, exact=True)
 assert report["ok"], report
 ```

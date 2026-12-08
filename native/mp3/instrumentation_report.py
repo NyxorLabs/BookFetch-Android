@@ -45,6 +45,11 @@ EXPECTED |= {("ru.nyxor.bookfetch.ComicPdfIntegrationTest", name) for name in (
 EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "duplicateMediaStoreBooksKeepExtensionAndOriginalContents"))
 
 
+EXPECTED |= {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in (
+    "shareChooserGrantsOnlyOneRecordedContentUriForSupportedTypes",
+    "shareRejectsRawUrisAndUnsupportedTypes",
+)}
+
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST
 EXPECTED |= {("ru.nyxor.bookfetch.SearchCategoryIntegrationTest", name) for name in (

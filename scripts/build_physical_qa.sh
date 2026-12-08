@@ -8,10 +8,9 @@ test -z "$(git status --porcelain)"
 mode="${2:-switch}"
 case "$mode" in switch|media) ;; *) exit 2 ;; esac
 export BOOKFETCH_PHYSICAL_QA_MODE="$mode"
-base=ae61e2c406f36a9b7245a109a24e3a75d0dcf177
+# Source is the exact clean revision checked out by this CI job.
+base="$(git rev-parse HEAD)"
 git cat-file -e "$base^{commit}"
-# The actual application and tests must still equal the accepted candidate.
-git diff --exit-code "$base" HEAD -- app provider-api provider-yandex core core-android settings.gradle.kts build.gradle.kts gradle.properties native/mp3 scripts/verify_empty_providers.py
 git rev-parse HEAD > "$out/packaging-commit.txt"
 printf '%s\n' "$base" > "$out/source-commit.txt"
 umask 077

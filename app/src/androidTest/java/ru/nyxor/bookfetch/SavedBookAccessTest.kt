@@ -26,6 +26,41 @@ class SavedBookAccessTest {
         assertEquals(uri,intent.data)
         assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,intent.flags)
     }
+    @Suppress("DEPRECATION")
+    @Test fun shareChooserGrantsOnlyOneRecordedContentUriForSupportedTypes() {
+        val uri=Uri.parse("content://media/external/downloads/42")
+        for((name,mime) in listOf(
+            "book.epub" to "application/epub+zip",
+            "comic.cbz" to "application/vnd.comicbook+zip",
+            "comic.pdf" to "application/pdf",
+            "chapter.mp3" to "audio/mpeg",
+            "book.m4a" to "audio/mp4",
+            "book.m4b" to "audio/mp4"
+        )) {
+            val chooser=SavedBookAccess.shareIntent(SavedBookMember(uri,name,mime,100))
+            assertEquals(Intent.ACTION_CHOOSER,chooser.action)
+            val send=requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+            assertEquals(Intent.ACTION_SEND,send.action)
+            assertEquals(mime,send.type)
+            assertEquals(uri,send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            assertNull(send.data)
+            assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,send.flags)
+            assertEquals(1,send.clipData!!.itemCount)
+            assertEquals(uri,send.clipData!!.getItemAt(0).uri)
+            assertEquals(0,chooser.flags and (Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION))
+            assertTrue(chooser.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertEquals(uri,chooser.clipData!!.getItemAt(0).uri)
+        }
+    }
+    @Test fun shareRejectsRawUrisAndUnsupportedTypes() {
+        for(member in listOf(
+            SavedBookMember(Uri.parse("file:///Download/book.epub"),"book.epub","application/epub+zip",100),
+            SavedBookMember(Uri.parse("https://example.org/book.epub"),"book.epub","application/epub+zip",100),
+            SavedBookMember(Uri.parse("content://media/external/downloads/42"),"metadata.json","application/json",100)
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { SavedBookAccess.shareIntent(member) }
+        }
+    }
     @Test fun rawFileUriCannotBePassedToViewer() {
         assertThrows(IllegalArgumentException::class.java) {
             SavedBookAccess.viewIntent(SavedBookMember(Uri.parse("file:///Download/book.epub"),"book.epub","application/epub+zip",100))

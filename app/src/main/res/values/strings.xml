@@ -20,6 +20,9 @@
     <string name="download_section_ready">Completed</string>
     <string name="audio_saved_ready">Audiobook saved.</string>
     <string name="saved_open">Open</string>
+    <string name="saved_share">Share</string>
+    <string name="saved_share_note">Select one saved file to share.</string>
+    <string name="saved_no_share_app">No installed app can share this file type.</string>
     <string name="saved_audio_files">Audio files</string>
     <string name="saved_unavailable">The saved file is missing, changed, inaccessible or not supported. Check the original download folder.</string>
     <string name="saved_some_missing">Some saved files could not be accessed. Available audio files are listed below.</string>
