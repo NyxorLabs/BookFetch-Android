@@ -12,6 +12,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.CatalogFailure
 import ru.nyxor.bookfetch.provider.SearchPage
+import ru.nyxor.bookfetch.provider.SearchRequest
+import ru.nyxor.bookfetch.provider.SearchResponse
 import ru.nyxor.bookfetch.provider.EbookFormat
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -90,7 +92,18 @@ internal class LitresFoundationAuth(
     /** First page matches the verified Linux request. Subsequent offsets are server-provided.
      * Call from an IO dispatcher; serialize access to guest cookies and rotating SID.
      */
-    @Synchronized fun search(query: String, offset: Int): SearchPage {
+    @Synchronized fun search(query: String, offset: Int): SearchPage =
+        searchPage(query, offset, listOf("types" to "text_book", "types" to "audiobook")) {
+            FoundationSearchProtocol.normalize(it, offset)
+        }
+
+    @Synchronized fun search(request: SearchRequest, offset: Int): SearchResponse =
+        searchPage(request.query, offset, FoundationSearchProtocol.parameters(request)) {
+            FoundationSearchProtocol.normalizeUnified(it, offset, request)
+        }
+
+    private fun <T> searchPage(query: String, offset: Int, options: List<Pair<String,String>>,
+        normalize: (JSONObject) -> T): T {
         if (!validAppId()) throw CatalogFailure("auth")
         if (query.trim().length !in 3..200 || offset < 0) throw CatalogFailure("invalid")
         return try {
@@ -103,11 +116,9 @@ internal class LitresFoundationAuth(
                 if (!headerValue(fresh.sid)) invalid()
                 guestSearchState = fresh
             }
-            val params = mutableListOf("q" to query.trim(), "types" to "text_book",
-                "types" to "audiobook")
+            val params = (listOf("q" to query.trim()) + options).toMutableList()
             if (offset > 0) params.add("offset" to offset.toString())
-            FoundationSearchProtocol.normalize(apiPayload(request(state, Endpoint.SEARCH,
-                query = params)), offset)
+            normalize(apiPayload(request(state, Endpoint.SEARCH, query = params)))
         } catch (e: ProtocolError) {
             val code = when (val reason = e.result) {
                 is FoundationAuthResult.Rejected -> when (reason.status) {

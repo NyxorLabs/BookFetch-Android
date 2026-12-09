@@ -8,6 +8,7 @@ object BookKind {
     const val COMIC = "ComicBook"
     const val SERIES = "Series"
     const val AUTHOR = "Author"
+    const val PERSON = "Person"
     const val UNKNOWN = "unknown"
     fun downloadable(kind: String): Boolean = kind in setOf(TEXT, AUDIO, SERIAL, COMIC)
 }

@@ -39,7 +39,8 @@ data class SearchResults(
     val seenCursors: Set<String> = emptySet(),
     val activeRequest: SearchRequest?=null,
     val categoryCounts: Map<SearchType,Int>?=null,
-    val availableFilters: Set<SearchFilter>?=null
+    val availableFilters: Set<SearchFilter>?=null,
+    val filterFacets: Map<SearchFilter,SearchFacet>?=null
 ) {
     /** Estimate from the observed page size; never derive from deduplicated book count. */
     val totalPages: Int? get() {
@@ -103,7 +104,8 @@ data class SearchResults(
             pageSize=observedSize ?: if(append) pageSize else null,
             pageSizeInconsistent=inconsistent,seenCursors=used,
             categoryCounts=page.categoryCounts?.toMap() ?: if(append) categoryCounts else null,
-            availableFilters=page.availableFilters?.toSet() ?: if(append) availableFilters else null)
+            availableFilters=page.availableFilters?.toSet() ?: if(append) availableFilters else null,
+            filterFacets=page.filterFacets?.toMap() ?: if(append) filterFacets else null)
     }
     fun cancel()=copy(status=SearchStatus.CANCELLED,error=null,append=false)
     fun fail(code: String)=copy(status=SearchStatus.ERROR,error=code,append=false)

@@ -11,8 +11,139 @@ import ru.nyxor.bookfetch.provider.BookReference
 import ru.nyxor.bookfetch.provider.CatalogFailure
 import ru.nyxor.bookfetch.provider.SearchPage
 import ru.nyxor.bookfetch.provider.EbookFormat
+import ru.nyxor.bookfetch.provider.SearchType
+import ru.nyxor.bookfetch.provider.SearchFilter
+import ru.nyxor.bookfetch.provider.SearchFacet
+import ru.nyxor.bookfetch.provider.SearchCapabilities
+import ru.nyxor.bookfetch.provider.SearchRequest
+import ru.nyxor.bookfetch.provider.SearchResponse
 
 internal object FoundationSearchProtocol {
+    private val wireTypes = linkedMapOf(
+        SearchType.TEXT_AND_COMICS to "text_book",
+        SearchType.AUDIO to "audiobook",
+        SearchType.PERSON to "person",
+        SearchType.SERIES to "series"
+    )
+    private val wireFilters = linkedMapOf(
+        SearchFilter.FORMAT_TEXT to ("art_types" to "text_book"),
+        SearchFilter.FORMAT_AUDIO to ("art_types" to "audiobook"),
+        SearchFilter.LANGUAGE_RU to ("languages" to "ru"),
+        SearchFilter.LANGUAGE_EN to ("languages" to "en"),
+        SearchFilter.HIGH_RATED to ("only_high_rated" to "true"),
+        SearchFilter.EXCLUSIVE to ("only_litres_exclusives" to "true")
+    )
+    val capabilities = SearchCapabilities(
+        serverCategories = setOf(SearchType.ALL) + wireTypes.keys,
+        filters = wireFilters.keys.toSet(),
+        mutuallyExclusiveFilters = listOf(
+            setOf(SearchFilter.FORMAT_TEXT, SearchFilter.FORMAT_AUDIO),
+            setOf(SearchFilter.LANGUAGE_RU, SearchFilter.LANGUAGE_EN)
+        )
+    )
+
+    fun parameters(request: SearchRequest): List<Pair<String,String>> {
+        if (!capabilities.supports(request)) throw CatalogFailure("unavailable")
+        val types = if (request.category == SearchType.ALL) wireTypes.values.toList()
+            else listOf(wireTypes.getValue(request.category))
+        return types.map { "types" to it } +
+            wireFilters.filterKeys { it in request.filters }.values.toList()
+    }
+
+    private fun clean(raw: Any?): String? = (raw as? String)
+        ?.filterNot { it.isISOControl() }?.trim()?.takeIf { it.isNotBlank() }
+
+    private fun count(raw: Any?): Int? = (raw as? Int)?.takeIf { it >= 0 }
+
+    private fun entity(type: String, row: JSONObject): BookReference {
+        val rawId = row.get("id")
+        require(rawId is Int || rawId is Long)
+        val nativeId = rawId.toString()
+        require(nativeId.matches(Regex("[1-9][0-9]{0,17}")))
+        val person = type == "person"
+        val title = clean(row.get(if (person) "full_name" else "name"))
+            ?: throw IllegalArgumentException("Invalid entity title")
+        // The native art, person and series ID spaces may overlap. Non-art
+        // IDs are namespaced; they cannot enter the numeric export path.
+        return BookReference("litres", "$type:$nativeId", title,
+            kind = if (person) BookKind.PERSON else BookKind.SERIES,
+            itemCount = count(row.opt("arts_count")))
+    }
+
+    private fun facets(extra: JSONObject): Map<SearchFilter,SearchFacet>? {
+        val rows = extra.optJSONArray("facets") ?: return null
+        val found = linkedMapOf<SearchFilter,SearchFacet>()
+        for (i in 0 until rows.length()) {
+            val facet = rows.getJSONObject(i)
+            val name = facet.opt("name") as? String ?: continue
+            if (wireFilters.values.none { it.first == name }) continue
+            val data = facet.getJSONArray("data")
+            for (j in 0 until data.length()) {
+                val option = data.getJSONObject(j)
+                val value = option.opt("value") as? String ?: continue
+                val filter = wireFilters.entries.firstOrNull { it.value == (name to value) }?.key
+                    ?: continue
+                val selected = option.get("is_selected")
+                require(selected is Boolean)
+                val normalized = SearchFacet(selected, count(option.opt("documents_count")))
+                require(found.put(filter, normalized) == null)
+            }
+        }
+        return found
+    }
+
+    fun normalizeUnified(payload: JSONObject, offset: Int, request: SearchRequest): SearchResponse {
+        val types = parameters(request).filter { it.first == "types" }.map { it.second }.toSet()
+        val rows = payload.getJSONArray("data")
+        val items = linkedMapOf<String,BookReference>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val type = row.getString("type")
+            require(type in types)
+            val instance = row.getJSONObject("instance")
+            val item = when (type) {
+                "text_book", "audiobook" -> {
+                    val art = FoundationLibraryProtocol.normalize(
+                        JSONObject().put("data", JSONArray().put(instance))).books.single()
+                    require(wireTypes.entries.first { it.value == type }.key.matches(art))
+                    art
+                }
+                "person", "series" -> entity(type, instance)
+                else -> throw IllegalArgumentException("Invalid search type")
+            }
+            items.putIfAbsent(item.id, item)
+        }
+        val extra = payload.getJSONObject("extra")
+        val pagination = extra.getJSONObject("pagination")
+        require(pagination.has("next_offset"))
+        val next = if (pagination.isNull("next_offset")) null else {
+            val value = pagination.get("next_offset")
+            require(value is Int && value > offset)
+            value.toString()
+        }
+        val counters = extra.optJSONObject("counters")
+        val total = count(counters?.opt("all"))?.takeIf { it >= items.size }
+        val counts = counters?.let { source ->
+            buildMap {
+                wireTypes.forEach { (category, wire) ->
+                    count(source.opt(wire))?.let { put(category,it) }
+                }
+                // all is scoped to the requested types, not always all four.
+                if (request.category == SearchType.ALL && total != null) put(SearchType.ALL,total)
+            }
+        }
+        val reportedFacets = facets(extra)
+        // Do not silently report an unconfirmed filter as active. A filtered
+        // request with absent or mismatched selection metadata fails closed.
+        val selected = reportedFacets?.filterValues { it.selected }?.keys.orEmpty()
+        require(selected == request.filters)
+        val size = next?.toIntOrNull()?.minus(offset)
+            ?.takeIf { it > 0 && it == rows.length() }
+        return SearchResponse(items.values.toList(), next, total, counts,
+            reportedFacets?.keys?.toSet(), size, reportedFacets)
+    }
+
+    // Legacy text/audio UI remains on its original request until SEARCH-UI-001.
     fun normalize(payload: JSONObject, offset: Int): SearchPage {
         val rows = payload.getJSONArray("data")
         val instances = JSONArray()
@@ -43,11 +174,17 @@ internal object FoundationSearchProtocol {
 }
 
 /** Public search over Foundation API. No per-book HTML requests. */
-internal class FoundationSearchCatalog(
-    private val request: (String, Int) -> SearchPage =
-        LitresFoundationAuth(LITRES_FOUNDATION_APP_ID)::search
+internal class FoundationSearchCatalog private constructor(
+    private val request: (String, Int) -> SearchPage,
+    private val unifiedRequest: (SearchRequest, Int) -> SearchResponse
 ) : BookProvider {
     private var exportAccount: FoundationAccount? = null
+
+    constructor(client: LitresFoundationAuth) : this(client::search, client::search)
+    constructor() : this(LitresFoundationAuth(LITRES_FOUNDATION_APP_ID))
+    constructor(request: (String, Int) -> SearchPage) : this(request, { _, _ ->
+        throw CatalogFailure("unavailable")
+    })
 
     constructor(account: FoundationAccount) : this() {
         exportAccount = account
@@ -89,13 +226,25 @@ internal class FoundationSearchCatalog(
     override fun publicSourceUrl(book: BookReference) = FoundationLibraryProtocol.source(book)
     override fun publicCoverUrl(raw: String) = FoundationLibraryProtocol.cover(raw)
 
+    override val searchCapabilities = FoundationSearchProtocol.capabilities
+
+    private fun offset(cursor: String?): Int = if (cursor == null) 0 else
+        cursor.takeIf { it.matches(Regex("[1-9][0-9]{0,9}")) }?.toIntOrNull()
+            ?: throw CatalogFailure("invalid")
+
     override suspend fun search(query: String, cursor: String?): SearchPage {
         val text = query.trim()
         if (text.length !in 3..200) throw CatalogFailure("invalid")
-        val offset = if (cursor == null) 0 else
-            cursor.takeIf { it.matches(Regex("[1-9][0-9]{0,9}")) }?.toIntOrNull()
-                ?: throw CatalogFailure("invalid")
-        return withContext(Dispatchers.IO) { request(text, offset) }
+        val start = offset(cursor)
+        return withContext(Dispatchers.IO) { request(text, start) }
+    }
+
+    override suspend fun search(request: SearchRequest): SearchResponse {
+        val text = request.query.trim()
+        if (text.length !in 3..200) throw CatalogFailure("invalid")
+        if (!searchCapabilities.supports(request)) throw CatalogFailure("unavailable")
+        val start = offset(request.cursor)
+        return withContext(Dispatchers.IO) { unifiedRequest(request.copy(query = text), start) }
     }
 
     override suspend fun acquisitions(bookId: String): List<Acquisition> =

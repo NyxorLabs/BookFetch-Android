@@ -20,12 +20,17 @@ object SearchEngine {
         if (response.totalCount?.let { it<0 }==true ||
             response.categoryCounts?.values?.any { it<0 }==true ||
             response.pageSize?.let { it<=0 }==true ||
-            response.availableFilters?.let { !provider.searchCapabilities.filters.containsAll(it) }==true)
+            response.availableFilters?.let { !provider.searchCapabilities.filters.containsAll(it) }==true ||
+            response.filterFacets?.let { facets ->
+                !provider.searchCapabilities.filters.containsAll(facets.keys) ||
+                    facets.values.any { it.documentsCount?.let { count -> count < 0 } == true }
+            }==true)
             throw CatalogFailure("invalid")
         return response.copy(
             items=items.toList(),
             nextCursor=response.nextCursor?.takeIf { it.isNotBlank() },
             categoryCounts=response.categoryCounts?.toMap(),
-            availableFilters=response.availableFilters?.toSet())
+            availableFilters=response.availableFilters?.toSet(),
+            filterFacets=response.filterFacets?.toMap())
     }
 }

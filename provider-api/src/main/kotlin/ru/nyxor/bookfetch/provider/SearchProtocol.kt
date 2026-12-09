@@ -10,24 +10,36 @@ enum class SearchType(private val kinds: Set<String>) {
     COMIC(setOf(BookKind.COMIC)),
     SERIAL(setOf(BookKind.SERIAL)),
     SERIES(setOf(BookKind.SERIES)),
-    AUTHOR(setOf(BookKind.AUTHOR));
+    AUTHOR(setOf(BookKind.AUTHOR)),
+    /** Text editions, including page-based comics; not a precise text-only count. */
+    TEXT_AND_COMICS(setOf(BookKind.TEXT, BookKind.SERIAL, BookKind.COMIC)),
+    /** A person result need not have an author role. */
+    PERSON(setOf(BookKind.PERSON));
 
     fun matches(item: BookReference): Boolean = this == ALL || item.kind in kinds
 }
 
 /** Independent source capabilities; no remote parameter names or access grants. */
-enum class SearchFilter { SUBSCRIPTION, PURCHASED, FREE, ABONEMENT }
+enum class SearchFilter {
+    SUBSCRIPTION, PURCHASED, FREE, ABONEMENT,
+    FORMAT_TEXT, FORMAT_AUDIO, LANGUAGE_RU, LANGUAGE_EN, HIGH_RATED, EXCLUSIVE
+}
+
+/** Source-reported facet state, not inferred from loaded results. */
+data class SearchFacet(val selected: Boolean, val documentsCount: Int? = null)
 enum class SearchSort { RELEVANCE, NEWEST, OLDEST, TITLE, AUTHOR, POPULARITY }
 
 data class SearchCapabilities(
     val serverCategories: Set<SearchType> = setOf(SearchType.ALL),
     val filters: Set<SearchFilter> = emptySet(),
     val sorts: Set<SearchSort> = setOf(SearchSort.RELEVANCE),
-    val pageSizeRange: IntRange? = null
+    val pageSizeRange: IntRange? = null,
+    val mutuallyExclusiveFilters: List<Set<SearchFilter>> = emptyList()
 ) {
     fun supports(request: SearchRequest): Boolean =
         request.category in serverCategories &&
         filters.containsAll(request.filters) &&
+        mutuallyExclusiveFilters.none { group -> request.filters.count { it in group } > 1 } &&
         request.sort in sorts &&
         (request.pageSize == null || pageSizeRange?.contains(request.pageSize) == true)
 }
@@ -55,7 +67,8 @@ data class SearchResponse(
     val totalCount: Int? = null,
     val categoryCounts: Map<SearchType, Int>? = null,
     val availableFilters: Set<SearchFilter>? = null,
-    val pageSize: Int? = null
+    val pageSize: Int? = null,
+    val filterFacets: Map<SearchFilter, SearchFacet>? = null
 ) {
     companion object {
         fun fromLegacy(page: SearchPage) = SearchResponse(
