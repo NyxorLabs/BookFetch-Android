@@ -51,6 +51,21 @@ class FoundationSearchCatalogTest {
         assertFalse(catalog.offersDownload(book))
     }
 
+    @Test fun qaCatalogOffersTextAndAudioButNotComics() {
+        val account = FoundationAccount(
+            { _, _, _ -> error("Unexpected login") },
+            { _ -> error("Unexpected restore") },
+            { FoundationSessionRead.Missing }, { false }, { true })
+        val catalog = FoundationSearchCatalog(account)
+        val books = FoundationSearchProtocol.normalize(JSONObject(result()),0).books
+        assertTrue(catalog.offersDownload(books[0]))
+        assertTrue(catalog.offersDownload(books[1]))
+        assertFalse(catalog.offersDownload(books[2]))
+        assertFalse(catalog.offersDownload(books[1].copy(id="invalid")))
+        assertFalse(catalog.offersDownload(books[1].copy(providerId="yandex")))
+        assertFalse(catalog.supportsAudioQualitySelection)
+    }
+
     @Test fun derivesPageSizeFromRawRowsAndServerOffset() {
         val rows = org.json.JSONArray()
         repeat(10) { i ->

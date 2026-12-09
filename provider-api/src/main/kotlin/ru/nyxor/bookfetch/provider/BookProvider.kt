@@ -50,6 +50,8 @@ interface BookProvider {
     /** Categories returned by search, including non-downloadable collections. */
     val searchKinds: Set<String> get() = emptySet()
     val downloadKinds: Set<String> get() = emptySet()
+    /** Whether the source offers more than one original audio quality. */
+    val supportsAudioQualitySelection: Boolean get() = true
     fun displayBookId(book: BookReference): String = book.id
     /** Validate a public catalog link before handing it to an external browser. */
     fun publicSourceUrl(book: BookReference): String? = null

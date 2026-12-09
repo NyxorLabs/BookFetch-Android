@@ -306,7 +306,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             }
                         }
                         if(hasAudio) {
-                            AudioSourceQualityPicker(selectedQuality) { if(!batchBusy) selectedQuality=it }
+                            if (provider.supportsAudioQualitySelection)
+                                AudioSourceQualityPicker(selectedQuality) { if(!batchBusy) selectedQuality=it }
                             Text(stringResource(R.string.audio_profile_title))
                             AudioProfilePicker(settings.audioProfiles,profileLabel(selectedProfile.id,settings.audioProfiles),
                                 !batchBusy,selectedId=selectedProfile.id) { id,value -> selectedProfile=AudioProfileChoice(id,value) }
@@ -352,7 +353,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         Text(stringResource(R.string.search_comic_export_notice))
                     }
                     if (book.kind == "AudioBook") {
-                        AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }
+                        if (provider.supportsAudioQualitySelection)
+                            AudioSourceQualityPicker(selectedQuality) { selectedQuality = it }
                         Text(stringResource(R.string.audio_profile_title), style = MaterialTheme.typography.titleSmall)
                         AudioProfilePicker(settings.audioProfiles, label = profileLabel(selectedProfile.id,settings.audioProfiles),
                             enabled = true, selectedId=selectedProfile.id,onSelect = { id, value -> selectedProfile = AudioProfileChoice(id,value) })

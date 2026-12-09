@@ -5,7 +5,7 @@ WORK="$(realpath "${1:?verified native work directory}")"
 HASH=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 echo "$HASH  $WORK/lame-3.100.tar.gz" | sha256sum --check
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
-VERSION="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"$/\1/p' "$ROOT/app/build.gradle.kts")"
+VERSION="${2:-$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"$/\1/p' "$ROOT/app/build.gradle.kts")}"
 test -n "$VERSION"
 SOURCE_URL="https://github.com/NyxorLabs/BookFetch-Android/releases/tag/v$VERSION"
 if [[ "$VERSION" == *-rc.* || "$VERSION" == *-alpha.* || "$VERSION" == *-beta.* ]]; then

@@ -27,6 +27,24 @@ class LitresDownloadsTest {
         assertTrue(called)
     }
 
+    @Test fun audioDelegatesUnchangedOnlyWhenAuthorized() = runBlocking {
+        val original = job(BookKind.AUDIO).copy(ebookFormat=null)
+        var calls = 0
+        val route = LitresDownloads(ProviderTransfer { _, _, _ -> error("Unexpected ebook") },
+            ProviderTransfer { request, folder, _ ->
+                assertSame(original,request)
+                assertEquals("folder",folder)
+                calls++
+                throw EpubFailure("test_audio")
+            })
+        for ((request, code) in listOf(original.copy(exportAuthorized=false) to "consent",
+            original.copy(providerId="yandex") to "unavailable", original to "test_audio")) {
+            try { route.download(request,"folder") {}; fail("Expected failure") }
+            catch (e: EpubFailure) { assertEquals(code,e.code) }
+        }
+        assertEquals(1,calls)
+    }
+
     @Test fun unsupportedKindsAndForeignJobsNeverReachEbook() = runBlocking {
         val router = LitresDownloads(ProviderTransfer { _, _, _ ->
             throw AssertionError("Unexpected ebook transfer")

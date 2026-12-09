@@ -58,9 +58,10 @@ internal class FoundationSearchCatalog(
     override val publicSearch = true
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC)
     override val supportsEbookFormats get() = exportAccount != null
-    override val downloadKinds get() = if (supportsEbookFormats) setOf(BookKind.TEXT) else emptySet()
+    override val supportsAudioQualitySelection = false
+    override val downloadKinds get() = if (supportsEbookFormats) setOf(BookKind.TEXT, BookKind.AUDIO) else emptySet()
     override fun acceptsDownloadReference(book: BookReference) =
-        book.providerId == id && book.kind == BookKind.TEXT && book.id.matches(Regex("[1-9][0-9]{0,17}"))
+        book.providerId == id && book.kind in downloadKinds && book.id.matches(Regex("[1-9][0-9]{0,17}"))
 
     override suspend fun ebookFormats(bookId: String): List<EbookFormat> =
         withContext(Dispatchers.IO) {

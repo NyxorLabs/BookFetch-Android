@@ -8,7 +8,7 @@ permissions:
 jobs:
   auth:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +36,17 @@ jobs:
       - name: Verify original ebook formats and validation
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.EbookFormatTest' --tests 'ru.nyxor.bookfetch.EbookValidationTest' --tests 'ru.nyxor.bookfetch.SingleFileNamesTest' --tests 'ru.nyxor.bookfetch.ProviderDownloadRequestTest' --tests 'ru.nyxor.bookfetch.EbookFileTransferTest' --tests 'ru.nyxor.bookfetch.QueueStatesTest'
+      - name: Verify and stage native MP3 encoder for isolated QA
+        if: matrix.providers == 'litres'
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'ndk;28.2.13676358'
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -o Acquire::Retries=3
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
+          bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" 1.2.0-alpha.25-qa
       - name: Assemble isolated sign-in QA APK
         if: matrix.providers == 'litres'
         env:
@@ -55,16 +66,28 @@ jobs:
           unset LITRES_QA_KEYSTORE_B64
           actual="$(keytool -exportcert -alias bookfetch-litres-qa -keystore "$BOOKFETCH_LITRES_QA_KEYSTORE" -storetype PKCS12 -storepass:env BOOKFETCH_LITRES_QA_PASSWORD | sha256sum | cut -d' ' -f1)"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
-          gradle --no-daemon -PbookfetchProviders=litres -PbookfetchLitresAuthQa=true :app:assembleDebug
+          root="$RUNNER_TEMP/bookfetch-mp3"
+          gradle --no-daemon -PbookfetchProviders=litres -PbookfetchLitresAuthQa=true \
+            -PbookfetchMp3NativeDir="$root/jniLibs" -PbookfetchMp3NoticeDir="$root/assets" :app:assembleDebug
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1430' versionName='1.2.0-alpha.24-qa'"
+          python3 - "$APK" <<'PY'
+          import zipfile, sys
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              files = set(apk.namelist())
+              for abi in ('arm64-v8a','armeabi-v7a','x86_64','x86'):
+                  for lib in ('libmp3lame.so','libbookfetch_lame_jni.so'):
+                      assert f'lib/{abi}/{lib}' in files, (abi, lib)
+              for name in ('COPYING','LICENSE','SOURCE.txt'):
+                  assert 'assets/licenses/lame/' + name in files, name
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1440' versionName='1.2.0-alpha.25-qa'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.24-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.25-qa.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
@@ -72,8 +95,17 @@ jobs:
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.24-qa
+          name: BookFetch-LitRes-1.2.0-alpha.25-qa
           path: ${{ runner.temp }}/litres-qa/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload corresponding LAME source for isolated QA
+        if: matrix.providers == 'litres'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAME-3.100-corresponding-source
+          path: ${{ runner.temp }}/bookfetch-mp3/corresponding-source/
           if-no-files-found: error
           retention-days: 7
 
