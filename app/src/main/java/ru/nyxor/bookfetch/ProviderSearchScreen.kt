@@ -585,7 +585,7 @@ private fun SearchPaginationSummary(results: SearchResults) {
 }
 
 @Composable
-private fun BookEditionDetails(book: BookReference) {
+internal fun BookEditionDetails(book: BookReference) {
     book.publisher?.let { Text(stringResource(R.string.edition_publisher,it),style=MaterialTheme.typography.bodySmall) }
     if(book.translators.isNotEmpty()) Text(stringResource(R.string.edition_translator,book.translators.joinToString(", ")),style=MaterialTheme.typography.bodySmall)
     if(book.narrators.isNotEmpty()) Text(stringResource(R.string.edition_narrator,book.narrators.joinToString(", ")),style=MaterialTheme.typography.bodySmall)
