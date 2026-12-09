@@ -106,7 +106,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             title = { Text(stringResource(R.string.queue_retry)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DownloadConfirmationIdentity(row.title,savedKindLabel(row),when { row.isAudio -> null; row.isComic -> comicFormatLabel(row); else -> "EPUB" })
+                    DownloadConfirmationIdentity(row.title,savedKindLabel(row),when { row.isAudio -> null; row.isComic -> comicFormatLabel(row); else -> row.ebookFormat?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }?.let(::ebookFormatLabel) ?: "EPUB" })
                     Text(stringResource(R.string.queue_retry_warning))
                     Text(stringResource(when {row.isAudio -> R.string.audio_confirm; row.isComic -> R.string.comic_confirm; else -> R.string.epub_confirm}))
                     if(row.isComic) Text(stringResource(R.string.cbz_cdn_notice))
@@ -455,6 +455,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         }
     }
     if(job.isComic) Text(stringResource(R.string.comic_format_value,comicFormatLabel(job)),style=MaterialTheme.typography.bodySmall)
+    job.ebookFormat?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }?.let { format ->
+        Text(stringResource(R.string.comic_format_value,ebookFormatLabel(format)),style=MaterialTheme.typography.bodySmall)
+    }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
     val merging = DownloadPresentation.isMergeStage(job.stage) && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)

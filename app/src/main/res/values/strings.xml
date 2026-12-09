@@ -395,4 +395,8 @@
     <string name="search_total_pages">Pages: %1$d of %2$d</string>
     <string name="search_pages_loaded">Pages loaded: %1$d</string>
     <string name="search_loaded_limit">Result display limit reached. Refine the search to see other works.</string>
+    <string name="ebook_formats_loading">Checking available export formats…</string>
+    <string name="ebook_formats_unavailable">No authorized ebook export is available.</string>
+    <string name="ebook_format">Ebook format</string>
+    <string name="ebook_download">Download</string>
 </resources>

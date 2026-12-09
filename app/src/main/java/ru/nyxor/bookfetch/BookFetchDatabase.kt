@@ -44,7 +44,8 @@ data class DownloadJobEntity(
     val transcodeAudioMs: Long? = null,
     val transcodeReusedChapters: Int? = null,
     val comicFormat: String? = null,
-    @ColumnInfo(defaultValue = "'unknown'") val bookKind: String = legacyBookKind(providerId, bookId)
+    @ColumnInfo(defaultValue = "'unknown'") val bookKind: String = legacyBookKind(providerId, bookId),
+    val ebookFormat: String? = null
 )
 
 /** Copy only transfer inputs; providers cannot access or mutate persisted queue state. */
@@ -53,7 +54,7 @@ internal fun DownloadJobEntity.toProviderDownloadRequest() = ProviderDownloadReq
     exportAuthorized = exportAuthorized, coverUrl = coverUrl, bytesDownloaded = bytesDownloaded,
     chaptersDone = chaptersDone, chaptersTotal = chaptersTotal, audioQuality = audioQuality,
     mergeAudio = mergeAudio, audioContainer = audioContainer, audioEncoding = audioEncoding,
-    comicFormat = comicFormat
+    comicFormat = comicFormat, ebookFormat = ebookFormat
 )
 
 // Compatibility for legacy callers/fixtures constructing pre-v13 Yandex records.
@@ -90,12 +91,18 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 13, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 14, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Legacy records retain their original provider-specific default (EPUB).
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN ebookFormat TEXT")
+            }
+        }
         val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN bookKind TEXT NOT NULL DEFAULT 'unknown'")

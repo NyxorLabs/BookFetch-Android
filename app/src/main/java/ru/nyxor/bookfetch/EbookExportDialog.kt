@@ -1,0 +1,100 @@
+package ru.nyxor.bookfetch
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ru.nyxor.bookfetch.provider.*
+
+internal fun ebookFormatLabel(format: EbookFormat): String = when(format) {
+    EbookFormat.EPUB -> "EPUB"
+    EbookFormat.FB2 -> "FB2"
+    EbookFormat.FB2_ZIP -> "FB2.ZIP"
+}
+
+/** No URL, token or account state is exposed to the host. A transfer handler
+ * must revalidate the selected format and current export entitlement at execution.
+ */
+@Composable
+internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
+    onClose: () -> Unit, onConfirm: (EbookFormat) -> Unit) {
+    var options by remember(provider, book.id) { mutableStateOf<EbookFormatOptions?>(null) }
+    var selected by remember(provider, book.id) { mutableStateOf<EbookFormat?>(null) }
+    var failure by remember(provider, book.id) { mutableStateOf<String?>(null) }
+    var busy by remember(provider, book.id) { mutableStateOf(true) }
+    LaunchedEffect(provider, book.id) {
+        try {
+            val available = withContext(Dispatchers.IO) {
+                if (book.providerId != provider.id || !provider.supportsEbookFormats)
+                    throw CatalogFailure("unavailable")
+                provider.ebookFormats(book.id)
+            }
+            val result = EbookFormatOptions(available)
+            options = result
+            selected = result.preferred
+        } catch (e: CancellationException) { throw e }
+        catch (e: CatalogFailure) { failure = e.code }
+        catch (_: Exception) { failure = "invalid" }
+        finally { busy = false }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.queue_add)) },
+        text = {
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                DownloadConfirmationIdentity(book.title,R.string.kind_text,selected?.let(::ebookFormatLabel),book.authors)
+                if (busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.ebook_formats_loading))
+                } else if (failure != null) {
+                    Text(stringResource(when(failure) {
+                        "network" -> R.string.search_network
+                        "rate" -> R.string.search_rate
+                        "unavailable" -> R.string.ebook_formats_unavailable
+                        else -> R.string.search_failed
+                    }),color=MaterialTheme.colorScheme.error)
+                } else if (options?.preferred == null) {
+                    Text(stringResource(R.string.ebook_formats_unavailable))
+                } else {
+                    val offered = requireNotNull(options)
+                    if (offered.requiresChoice) {
+                        Text(stringResource(R.string.ebook_format),style=MaterialTheme.typography.titleSmall)
+                        Column(Modifier.selectableGroup()) {
+                            for (format in offered.formats) {
+                                Row(Modifier.fillMaxWidth().selectable(selected==format,
+                                    onClick={ selected=format },role=Role.RadioButton)
+                                    .testTag("ebook-format-"+format.id).padding(vertical=8.dp),
+                                    verticalAlignment=Alignment.CenterVertically) {
+                                    RadioButton(selected==format,onClick=null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(ebookFormatLabel(format))
+                                }
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.epub_confirm))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled=!busy && failure==null && selected!=null &&
+                options?.select(selected?.id.orEmpty())!=null,
+                onClick={ selected?.let { format ->
+                    if (!busy && failure==null && options?.select(format.id)==format) onConfirm(format)
+                } },modifier=Modifier.testTag("ebook-format-confirm")) {
+                Text(stringResource(R.string.ebook_download))
+            }
+        },
+        dismissButton={TextButton(onClick=onClose) {Text(stringResource(R.string.search_cancel_action))}}
+    )
+}

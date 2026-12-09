@@ -395,4 +395,8 @@
     <string name="search_total_pages">Страницы: %1$d из %2$d</string>
     <string name="search_pages_loaded">Страниц загружено: %1$d</string>
     <string name="search_loaded_limit">Достигнут лимит отображения. Уточните запрос, чтобы увидеть другие произведения.</string>
+    <string name="ebook_formats_loading">Проверяем доступные форматы экспорта…</string>
+    <string name="ebook_formats_unavailable">Нет разрешённого экспорта электронной книги.</string>
+    <string name="ebook_format">Формат книги</string>
+    <string name="ebook_download">Скачать</string>
 </resources>

@@ -82,7 +82,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
-    fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat) {
+    fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat, ebookFormat: EbookFormat? = null) {
         if (enqueueBusy != null || batchBusy) return
         enqueueBusy = book.id
         enqueueMessages.remove(book.id)
@@ -91,7 +91,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 val added = queue.enqueue(book, exportAuthorized = true, quality = quality, mergeAudio = selected.mode.merge,
                     audioContainer = selected.mode.container,
                     audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes },
-                    comicFormat = comicFormat.stored.takeIf { book.kind=="ComicBook" })
+                    comicFormat = comicFormat.stored.takeIf { book.kind=="ComicBook" },
+                    ebookFormat = ebookFormat?.id)
                 enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
                 if (added) DownloadForegroundService.requestStart(context, queue)
             } catch (e: CancellationException) { throw e }
@@ -329,7 +330,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             }})
     }
     pending?.let { book ->
-        AlertDialog(onDismissRequest = { pending = null },
+        if (provider.supportsEbookFormats && book.kind == BookKind.TEXT) {
+            EbookExportDialog(provider, book, onClose = { pending = null }, onConfirm = { format ->
+                pending = null
+                startDownload(book, AudioSelection(), AudioQuality.MAX, selectedComicFormat, format)
+            })
+        } else AlertDialog(onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.queue_add)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

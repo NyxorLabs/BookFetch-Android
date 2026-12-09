@@ -7,6 +7,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.EbookFormat
 import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.provider.ProviderRegistry
 
@@ -234,8 +235,12 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null, comicFormat: String? = null): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null, comicFormat: String? = null, ebookFormat: String? = null): Boolean {
         require(exportAuthorized)
+        val provider = providers.get(book.providerId)
+        val needsEbookFormat = book.kind == BookKind.TEXT && provider?.supportsEbookFormats == true
+        require(if (needsEbookFormat) ebookFormat != null && EbookFormat.fromId(ebookFormat) != null
+            else ebookFormat == null)
         require(comicFormat == null || (book.kind=="ComicBook" && comicFormat in setOf("cbz","pdf")))
         require(audioContainer == null || (book.kind == "AudioBook" &&
             ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
@@ -252,7 +257,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 coverUrl = providers.coverUrl(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
-                audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat))
+                audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat, ebookFormat = ebookFormat))
             true
         }
         return inserted
