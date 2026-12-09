@@ -63,6 +63,44 @@ class LitresPublicCatalogTest {
             """<link rel="canonical" href="/book/a/other-3/">""" + metadata).kind)
     }
 
+    @Test fun libraryEnrichmentPreservesCollectionsAndExistingMetadata() {
+        val unknown = book().copy(kind = BookKind.UNKNOWN, authors = listOf("Library author"))
+        val audio = LitresPublicProtocol.searchPage(html).books[1]
+        val library = FoundationLibrary(
+            FoundationLibraryPage(listOf(unknown, audio), false),
+            FoundationLibraryPage(listOf(unknown), true))
+        var calls = 0
+        val catalog = LitresPublicCatalog(LitresPublicHtmlTransport {
+            calls++
+            """<h4>Жанры и теги</h4><a href="/genre/manga-1/">Манга</a>"""
+        }, {})
+        val result = runBlocking { catalog.enrichUnknown(library) }
+        assertEquals(1, calls)
+        assertFalse(result.incomplete)
+        assertEquals(BookKind.COMIC, result.library.inProgress.books.first().kind)
+        assertEquals(BookKind.COMIC, result.library.library.books.single().kind)
+        assertEquals(listOf("Library author"), result.library.books.first().authors)
+        assertEquals(audio, result.library.inProgress.books[1])
+        assertEquals(true, result.library.library.hasNextPage)
+        assertFalse(result.library.complete)
+    }
+
+    @Test fun failedLibraryEnrichmentRetainsBooksAndStopsRequests() {
+        val first = book().copy(kind = BookKind.UNKNOWN)
+        val second = first.copy(id = "3", sourceUrl = "https://www.litres.ru/book/a/other-3/")
+        val library = FoundationLibrary(FoundationLibraryPage(listOf(first, second), false),
+            FoundationLibraryPage(emptyList(), false))
+        var calls = 0
+        val catalog = LitresPublicCatalog(LitresPublicHtmlTransport {
+            calls++
+            throw CatalogFailure("rate")
+        }, {})
+        val result = runBlocking { catalog.enrichUnknown(library) }
+        assertEquals(1, calls)
+        assertTrue(result.incomplete)
+        assertEquals(library.books, result.library.books)
+    }
+
     @Test fun invalidUrlsAndCursorAreRejected() {
         for (url in listOf("https://evil.invalid/book/a/x-1/", "https://www.litres.ru@evil.invalid/book/a/x-1/",
             "http://www.litres.ru/book/a/x-1/")) assertNull(LitresPublicProtocol.publicUrl(url))

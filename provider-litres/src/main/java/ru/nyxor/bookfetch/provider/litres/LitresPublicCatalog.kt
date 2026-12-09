@@ -214,6 +214,37 @@ internal class LitresPublicCatalog(
         return LitresPublicProtocol.enrich(book, transport.get(url))
     }
 
+    /** Deduplicate public lookups across both personal-library sections.
+     * Preserve existing metadata and stop at the first public transport failure.
+     */
+    suspend fun enrichUnknown(library: FoundationLibrary): LibraryEnrichment {
+        val replacements = linkedMapOf<String, BookReference>()
+        var incomplete = false
+        for (book in library.books.filter { it.kind == BookKind.UNKNOWN }) {
+            if (publicSourceUrl(book) == null) {
+                incomplete = true
+                continue
+            }
+            try {
+                pace()
+                val enriched = details(book)
+                // Library metadata is authoritative for title, people and cover.
+                replacements[book.id] = book.copy(kind = enriched.kind)
+                if (enriched.kind == BookKind.UNKNOWN) incomplete = true
+            } catch (_: CatalogFailure) {
+                incomplete = true
+                break
+            }
+        }
+        fun updated(page: FoundationLibraryPage) = FoundationLibraryPage(
+            page.books.map { replacements[it.id] ?: it }, page.hasNextPage
+        )
+        return LibraryEnrichment(FoundationLibrary(updated(library.inProgress),
+            updated(library.library)), incomplete)
+    }
+
     override suspend fun acquisitions(bookId: String): List<Acquisition> =
         throw CatalogFailure("unavailable")
 }
+
+internal class LibraryEnrichment(val library: FoundationLibrary, val incomplete: Boolean)

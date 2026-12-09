@@ -29,6 +29,7 @@ private class LibraryView(
 internal fun FoundationLibraryDialog(
     account: FoundationAccount,
     coverLoader: ImageLoader,
+    catalog: LitresPublicCatalog,
     onClose: () -> Unit,
     onAccountOutcome: (FoundationAccountOutcome, FoundationAccountState) -> Unit
 ) {
@@ -36,10 +37,12 @@ internal fun FoundationLibraryDialog(
     var attempt by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(true) }
     var view by remember { mutableStateOf<LibraryView?>(null) }
+    var metadataIncomplete by remember { mutableStateOf(false) }
 
     LaunchedEffect(attempt) {
         busy = true
         view = null
+        metadataIncomplete = false
         try {
             val result = withContext(Dispatchers.IO) {
                 val loaded = account.library(FoundationLibraryQuery.FIRST_PAGE)
@@ -53,6 +56,14 @@ internal fun FoundationLibraryDialog(
             }
             view = result
             onAccountOutcome(result.outcome, result.accountState)
+            // Keep the authenticated library available even if public metadata fails.
+            // No session values or authenticated transport are passed to enrichment.
+            val original = result.library
+            if (original != null) {
+                val enriched = catalog.enrichUnknown(original)
+                view = LibraryView(enriched.library, result.outcome, result.accountState)
+                metadataIncomplete = enriched.incomplete
+            }
         } finally {
             busy = false
         }
@@ -88,6 +99,9 @@ internal fun FoundationLibraryDialog(
                         LibrarySection.MY_BOOKS -> loaded.library.books
                     }
                     if (!loaded.complete) Text(stringResource(R.string.litres_library_partial),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                    if (metadataIncomplete) Text(stringResource(R.string.litres_library_metadata_partial),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                     if (books.isEmpty()) Text(stringResource(R.string.litres_library_empty))

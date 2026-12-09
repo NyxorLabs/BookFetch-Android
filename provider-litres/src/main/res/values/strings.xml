@@ -50,7 +50,7 @@
     <string name="litres_website_home">Home</string>
     <string name="litres_website_catalog">Catalog</string>
     <string name="litres_website_library">My books</string>
-    <string name="litres_foundation_description">Native sign-in and personal library QA. Search and downloads are not enabled yet.</string>
+    <string name="litres_foundation_description">Native sign-in, personal library and public search QA. Downloads are not enabled yet.</string>
     <string name="litres_foundation_verified">Account verified; session saved</string>
     <string name="litres_foundation_check">Check saved session</string>
     <string name="litres_foundation_challenge">LitRes requires additional verification. Stop this test.</string>
@@ -70,4 +70,5 @@
     <string name="litres_library_comic">Comic</string>
     <string name="litres_library_unknown">Other type</string>
     <string name="litres_library_narrator">Narrator: %1$s</string>
+    <string name="litres_library_metadata_partial">Some genres could not be verified. Unknown types are preserved.</string>
 </resources>

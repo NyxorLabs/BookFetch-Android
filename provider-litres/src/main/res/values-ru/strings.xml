@@ -50,7 +50,7 @@
     <string name="litres_website_home">Главная</string>
     <string name="litres_website_catalog">Каталог</string>
     <string name="litres_website_library">Мои книги</string>
-    <string name="litres_foundation_description">Тест нативного входа и личной библиотеки. Поиск и загрузки пока отключены.</string>
+    <string name="litres_foundation_description">Тест нативного входа, личной библиотеки и поиска. Загрузки пока отключены.</string>
     <string name="litres_foundation_verified">Аккаунт подтверждён, сессия сохранена</string>
     <string name="litres_foundation_check">Проверить сохранённую сессию</string>
     <string name="litres_foundation_challenge">Литрес требует дополнительной проверки. Прекратите тест.</string>
@@ -70,4 +70,5 @@
     <string name="litres_library_comic">Комикс</string>
     <string name="litres_library_unknown">Другой тип</string>
     <string name="litres_library_narrator">Чтец: %1$s</string>
+    <string name="litres_library_metadata_partial">Не все жанры удалось уточнить. Неопределённые типы сохранены.</string>
 </resources>
