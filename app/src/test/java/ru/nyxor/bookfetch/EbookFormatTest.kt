@@ -26,7 +26,8 @@ class EbookFormatTest {
         assertEquals(EbookFormat.FB2_ZIP,EbookFormat.fromId("fb2.zip"))
     }
 
-    @Test fun originalFb2PreferredOverZipWhenEpubUnavailable() {
-        assertEquals(EbookFormat.FB2,EbookFormatOptions(listOf(EbookFormat.FB2_ZIP,EbookFormat.FB2)).preferred)
+    @Test fun zipPreferredOverRawFb2WhenEpubUnavailable() {
+        assertEquals(EbookFormat.FB2_ZIP,EbookFormatOptions(listOf(EbookFormat.FB2_ZIP,EbookFormat.FB2)).preferred)
+        assertEquals(EbookFormat.EPUB,EbookFormatOptions(EbookFormat.entries).preferred)
     }
 }
