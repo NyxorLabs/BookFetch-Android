@@ -15,6 +15,7 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -22,6 +23,8 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+    implementation("org.jsoup:jsoup:1.24.1")
     implementation(project(":provider-api"))
     implementation(project(":core-android"))
     implementation(platform("androidx.compose:compose-bom:2025.08.00"))
