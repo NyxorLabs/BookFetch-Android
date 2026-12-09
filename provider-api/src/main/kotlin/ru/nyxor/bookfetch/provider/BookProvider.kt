@@ -7,6 +7,7 @@ object BookKind {
     const val SERIAL = "TextSerial"
     const val COMIC = "ComicBook"
     const val SERIES = "Series"
+    const val AUTHOR = "Author"
     const val UNKNOWN = "unknown"
     fun downloadable(kind: String): Boolean = kind in setOf(TEXT, AUDIO, SERIAL, COMIC)
 }
@@ -82,7 +83,17 @@ interface BookProvider {
     /** Source-specific identifier validation; not an entitlement or export permission check. */
     fun acceptsDownloadReference(book: BookReference): Boolean =
         book.providerId == id && book.id.isNotBlank() && BookKind.downloadable(book.kind)
+    /** Server-side search options. Legacy providers advertise only unfiltered search. */
+    val searchCapabilities: SearchCapabilities get() = SearchCapabilities()
+
+    /** Temporary compatibility entry point, retained until providers are migrated. */
     suspend fun search(query: String, cursor: String? = null): SearchPage
+
+    /** All new callers use the normalized request; providers translate it into their own API. */
+    suspend fun search(request: SearchRequest): SearchResponse {
+        if (!request.isLegacyCompatible()) throw CatalogFailure("unavailable")
+        return SearchResponse.fromLegacy(search(request.query, request.cursor))
+    }
     /** Opt-in to original ebook format discovery; URLs and session state stay in the provider. */
     val supportsEbookFormats: Boolean get() = false
     val supportsOriginalComicFormats: Boolean get() = false

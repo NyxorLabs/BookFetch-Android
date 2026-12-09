@@ -1,0 +1,31 @@
+package ru.nyxor.bookfetch
+
+import ru.nyxor.bookfetch.provider.*
+
+/** Source-neutral orchestration. Providers alone own HTTP, session state, and
+ * the conversion of native responses into SearchResponse. No fallback requests. */
+object SearchEngine {
+    suspend fun execute(provider: BookProvider, request: SearchRequest): SearchResponse {
+        val query=request.query.trim()
+        if (query.isBlank() || query.length>200 ||
+            request.cursor?.isBlank()==true || request.pageSize?.let { it<=0 }==true)
+            throw CatalogFailure("invalid")
+        val normalized=request.copy(query=query,filters=request.filters.toSet())
+        if (!provider.supportsSearch || !provider.searchCapabilities.supports(normalized))
+            throw CatalogFailure("unavailable")
+        val response=provider.search(normalized)
+        val items=provider.validateBooks(response.items)
+        if (items.any { !normalized.category.matches(it) })
+            throw CatalogFailure("invalid")
+        if (response.totalCount?.let { it<0 }==true ||
+            response.categoryCounts?.values?.any { it<0 }==true ||
+            response.pageSize?.let { it<=0 }==true ||
+            response.availableFilters?.let { !provider.searchCapabilities.filters.containsAll(it) }==true)
+            throw CatalogFailure("invalid")
+        return response.copy(
+            items=items.toList(),
+            nextCursor=response.nextCursor?.takeIf { it.isNotBlank() },
+            categoryCounts=response.categoryCounts?.toMap(),
+            availableFilters=response.availableFilters?.toSet())
+    }
+}

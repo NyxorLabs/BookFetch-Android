@@ -184,6 +184,29 @@ class ProviderSearchStateTest {
         assertEquals(510,repeated.books.size)
     }
 
+    @Test fun searchOptionsAndOpaqueCursorBelongToOneQuery() {
+        val request=ru.nyxor.bookfetch.provider.SearchRequest("  fixture  ",
+            category=ru.nyxor.bookfetch.provider.SearchType.AUDIO,
+            filters=setOf(ru.nyxor.bookfetch.provider.SearchFilter.SUBSCRIPTION))
+        val first=requireNotNull(SearchResults().begin(request,false))
+        assertEquals(request.copy(query="fixture"),first.pendingRequest())
+        val loaded=first.complete(ru.nyxor.bookfetch.provider.SearchResponse(
+            listOf(BookReference("a","42","Audio",kind=BookKind.AUDIO)),
+            nextCursor="opaque-page-token",totalCount=20,
+            categoryCounts=mapOf(ru.nyxor.bookfetch.provider.SearchType.AUDIO to 20),
+            availableFilters=setOf(ru.nyxor.bookfetch.provider.SearchFilter.SUBSCRIPTION)))
+        assertNull(loaded.begin(request.copy(filters=emptySet()),true))
+        assertNull(loaded.begin(request.copy(category=ru.nyxor.bookfetch.provider.SearchType.ALL),true))
+        assertNull(loaded.begin(request.copy(query="different"),true))
+        assertNull(loaded.begin(request.copy(pageSize=20),true))
+        val pending=requireNotNull(loaded.begin(request,true))
+        assertEquals(request.copy(query="fixture",cursor="opaque-page-token"),pending.pendingRequest())
+        val next=pending.complete(ru.nyxor.bookfetch.provider.SearchResponse(emptyList(),nextCursor="next"))
+        assertEquals(loaded.categoryCounts,next.categoryCounts)
+        assertEquals(loaded.availableFilters,next.availableFilters)
+        assertNull(requireNotNull(next.begin(request.copy(filters=emptySet()),false)).categoryCounts)
+    }
+
     @Test fun boundedResultsPreventUnboundedPagination() {
         val loaded=requireNotNull(SearchResults().begin("book",false))
             .complete(SearchPage((1..501).map { book(it.toString()) },"next"))

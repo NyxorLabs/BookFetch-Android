@@ -187,16 +187,14 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     fun search(more: Boolean) {
         val current=searchState.results
         val started=current.begin(query,more,provider.maxLoadedSearchResults) ?: return
-        val next=if(more) current.cursor else null
         if(!more) scroll.requestScrollToItem(0)
         searchState.results=started
         focus.clearFocus()
         sourceOpenError=false
         searchState.job=searchScope.launch(start=CoroutineStart.UNDISPATCHED) {
             try {
-                val response=provider.search(started.activeQuery,next)
-                val page=response.copy(books=provider.validateBooks(response.books))
-                try { queue.rememberCovers(page.books) }
+                val page=SearchEngine.execute(provider,started.pendingRequest())
+                try { queue.rememberCovers(page.items) }
                 catch(e: CancellationException) { throw e }
                 catch(_: Exception) { /* optional cover backfill */ }
                 searchState.results=started.complete(page)
