@@ -486,4 +486,10 @@
     <string name="book_details_series">Series memberships</string>
     <string name="book_details_position">Position in series: %1$d</string>
     <string name="book_details_snapshot">Showing catalog search metadata.</string>
+    <string name="series_browse_partial">The series list may be incomplete.</string>
+    <string name="series_browse_empty">No confirmed members in the loaded results.</string>
+    <string name="series_browse_no_seed">Loading the series requires a known member. Return to search and find a book belonging to this series.</string>
+    <string name="series_browse_load">Load series members</string>
+    <string name="series_browse_refresh">Refresh series</string>
+    <string name="series_browse_back">Back</string>
 </resources>

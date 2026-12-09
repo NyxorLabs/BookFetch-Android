@@ -33,6 +33,9 @@ class FoundationUnifiedSearchTest {
         assertEquals(listOf(BookKind.TEXT,BookKind.COMIC,BookKind.AUDIO,BookKind.PERSON,BookKind.SERIES),
             result.items.map { it.kind })
         assertEquals(6,result.items.last().itemCount)
+        assertEquals(SeriesReference("7","Series"),result.items.last().seriesIdentity)
+        assertNull(result.items[3].seriesIdentity)
+        assertNull(result.items.first().seriesIdentity)
         assertEquals(100,result.totalCount)
         assertEquals(30,result.categoryCounts?.get(SearchType.TEXT_AND_COMICS))
         assertEquals(1,result.categoryCounts?.get(SearchType.PERSON))

@@ -17,6 +17,7 @@ import ru.nyxor.bookfetch.provider.SearchFacet
 import ru.nyxor.bookfetch.provider.SearchCapabilities
 import ru.nyxor.bookfetch.provider.SearchRequest
 import ru.nyxor.bookfetch.provider.SearchResponse
+import ru.nyxor.bookfetch.provider.SeriesReference
 
 internal object FoundationSearchProtocol {
     private val wireTypes = linkedMapOf(
@@ -67,7 +68,8 @@ internal object FoundationSearchProtocol {
         // IDs are namespaced; they cannot enter the numeric export path.
         return BookReference("litres", "$type:$nativeId", title,
             kind = if (person) BookKind.PERSON else BookKind.SERIES,
-            itemCount = count(row.opt("arts_count")))
+            itemCount = count(row.opt("arts_count")),
+            seriesIdentity = if (person) null else SeriesReference(nativeId,title))
     }
 
     private fun facets(extra: JSONObject): Map<SearchFilter,SearchFacet>? {

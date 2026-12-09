@@ -486,4 +486,10 @@
     <string name="book_details_series">Входит в серии</string>
     <string name="book_details_position">Позиция в серии: %1$d</string>
     <string name="book_details_snapshot">Показаны сведения из поисковой выдачи.</string>
+    <string name="series_browse_partial">Список произведений серии может быть неполным.</string>
+    <string name="series_browse_empty">В загруженных результатах нет подтверждённых произведений этой серии.</string>
+    <string name="series_browse_no_seed">Для загрузки состава нужна известная книга этой серии. Вернитесь к поиску и найдите произведение, входящее в неё.</string>
+    <string name="series_browse_load">Загрузить состав серии</string>
+    <string name="series_browse_refresh">Обновить состав серии</string>
+    <string name="series_browse_back">Назад</string>
 </resources>

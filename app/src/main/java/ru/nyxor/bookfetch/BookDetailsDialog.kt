@@ -17,7 +17,7 @@ import ru.nyxor.bookfetch.provider.*
 /** Immediate catalog metadata. Opening this dialog does not issue a request. */
 @Composable
 internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imageLoader: ImageLoader,
-    onClose: ()->Unit) {
+    onClose: ()->Unit, onOpenSeries: ((SeriesReference)->Unit)? = null) {
     val language=LocalConfiguration.current.locales[0].language
     val cover=remember(provider,book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
     val type=when(book.kind) {
@@ -65,7 +65,9 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                     HorizontalDivider()
                     Text(stringResource(R.string.book_details_series),style=MaterialTheme.typography.titleSmall)
                     book.relatedSeries.forEach { membership ->
-                        Text(membership.title)
+                        if(onOpenSeries!=null) TextButton(onClick={onOpenSeries(membership)},
+                            modifier=Modifier.testTag("book-details-series-"+membership.id)) { Text(membership.title) }
+                        else Text(membership.title)
                         membership.position?.let { Text(stringResource(R.string.book_details_position,it),
                             style=MaterialTheme.typography.bodySmall) }
                     }

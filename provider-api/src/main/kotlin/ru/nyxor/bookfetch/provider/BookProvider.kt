@@ -37,7 +37,9 @@ data class BookReference(
     val translators: List<String> = emptyList(),
     val narrators: List<String> = emptyList(),
     val relatedSeries: List<SeriesReference> = emptyList(),
-    val metadata: BookMetadata = BookMetadata()
+    val metadata: BookMetadata = BookMetadata(),
+    /** Native series identity for collection search results, not an edition ID. */
+    val seriesIdentity: SeriesReference? = null
 )
 
 data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false)

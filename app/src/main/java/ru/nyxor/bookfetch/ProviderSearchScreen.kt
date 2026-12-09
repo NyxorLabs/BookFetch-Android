@@ -64,7 +64,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val error=results.error
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
-    var detailsBook by remember { mutableStateOf<BookReference?>(null) }
+    var detailRoutes by remember { mutableStateOf(emptyList<CatalogDetailRoute>()) }
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
     var selectedComicFormat by remember { mutableStateOf(ComicFormat.CBZ) }
@@ -352,9 +352,35 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 Text(stringResource(R.string.search_cancel_action))
             }})
     }
-    detailsBook?.let { book ->
-        val source=providerFor(book) ?: return@let
-        BookDetailsDialog(source,book,imageLoader,onClose={detailsBook=null})
+    fun openCatalogSeries(target: SeriesBrowseTarget,seed: BookReference? = null) {
+        val candidates=(listOfNotNull(seed)+books).distinctBy { it.providerId to it.id }
+        // Avoid unbounded navigation if a member points back to its parent series.
+        val existing=detailRoutes.indexOfLast { it is CatalogDetailRoute.Series && it.state.target==target }
+        detailRoutes=if(existing>=0) detailRoutes.take(existing+1)
+            else detailRoutes+CatalogDetailRoute.Series(SeriesBrowseUiState(target,candidates))
+    }
+    fun closeCatalogDetails() { detailRoutes=detailRoutes.dropLast(1) }
+
+    when(val route=detailRoutes.lastOrNull()) {
+        is CatalogDetailRoute.Book -> {
+            val book=route.book
+            val source=providerFor(book)
+            if(source!=null) key(route) {
+                BookDetailsDialog(source,book,imageLoader,onClose={closeCatalogDetails()},
+                    onOpenSeries={ membership ->
+                        SeriesBrowse.fromMember(book,membership)?.let { target -> openCatalogSeries(target,book) }
+                    })
+            }
+        }
+        is CatalogDetailRoute.Series -> {
+            val source=registry.get(route.state.target.providerId)
+            if(source!=null) key(route) {
+                SeriesBrowseDialog(source,route.state,
+                    onOpenMember={ detailRoutes=detailRoutes+CatalogDetailRoute.Book(it) },
+                    onClose={closeCatalogDetails()})
+            }
+        }
+        null -> Unit
     }
     pending?.let { book ->
         val provider=providerFor(book) ?: return@let
@@ -530,9 +556,15 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             else -> R.string.kind_unknown
                         }))
                         BookEditionDetails(book)
-                        if (unified != null) TextButton(onClick={detailsBook=book},
-                            modifier=Modifier.testTag("book-details-"+bookKey(book))) {
-                            Text(stringResource(R.string.book_details_open))
+                        if (unified != null) TextButton(onClick={
+                            val target=SeriesBrowse.fromEntity(book)
+                            if(target!=null) {
+                                detailRoutes=emptyList()
+                                openCatalogSeries(target)
+                            } else detailRoutes=listOf(CatalogDetailRoute.Book(book))
+                        },modifier=Modifier.testTag("book-details-"+bookKey(book))) {
+                            Text(stringResource(if(SeriesBrowse.fromEntity(book)!=null) R.string.series_open
+                                else R.string.book_details_open))
                         }
                         if((editionCounts[listOf(book.providerId,book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
                             Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),style=MaterialTheme.typography.bodySmall)
