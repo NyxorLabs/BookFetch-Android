@@ -32,7 +32,7 @@ internal fun toggleUnifiedFilter(current: Set<SearchFilter>, option: SearchFilte
 internal class UnifiedSearchSession {
     val actions=ProviderSearchState()
     var category by mutableStateOf(SearchType.ALL)
-    var filters by mutableStateOf(emptySet<SearchFilter>())
+    val filters: Set<SearchFilter> get() = snapshot?.request?.filters.orEmpty()
     var snapshot by mutableStateOf<MultiSearchState?>(null)
         private set
     var failure by mutableStateOf<String?>(null)
@@ -42,10 +42,31 @@ internal class UnifiedSearchSession {
     private var job: Job?=null
     val busy: Boolean get()=snapshot?.isLoading==true
 
-    fun request(query: String)=SearchRequest(query.trim(),category,filters.toSet())
+    /** A new search starts unfiltered; refinements belong to the submitted request. */
+    fun request(query: String)=SearchRequest(query.trim(),category)
 
     fun changed(query: String, ids: Set<String>): Boolean =
-        snapshot?.let { it.request != request(query) || it.selectedIds != ids } ?: false
+        snapshot?.let { it.request.copy(filters=emptySet()) != request(query) || it.selectedIds != ids } ?: false
+
+    fun canRefine(registry: ProviderRegistry, options: Set<SearchFilter>): Boolean {
+        val active=snapshot ?: return false
+        if(busy || savingSources || active.sources.values.none { it.results.loadedPages>0 }) return false
+        val request=active.request.copy(filters=options.toSet())
+        return active.selectedIds.any { registry.get(it)?.searchCapabilities?.supportsUnifiedSearch(request)==true }
+    }
+
+    /** Refine the exact submitted query/category/selection; never a draft input.
+     * New tickets and first pages are issued for the new filter combination. */
+    fun refine(registry: ProviderRegistry, options: Set<SearchFilter>, scope: CoroutineScope,
+        onPage: suspend (List<BookReference>)->Unit = {}): Boolean {
+        val active=snapshot ?: return false
+        if (!canRefine(registry,options) || active.request.filters==options) return false
+        val batch=try { MultiSearchEngine.start(registry,active.selectedIds,active.request.copy(filters=options.toSet())) }
+        catch(e: CatalogFailure) { failure=e.code;return false }
+        cancel()
+        collect(batch,scope,onPage)
+        return true
+    }
 
     fun cancel() {
         snapshot=snapshot?.cancel()

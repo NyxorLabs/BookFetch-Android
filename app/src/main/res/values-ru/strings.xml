@@ -494,4 +494,8 @@
     <string name="series_browse_back">Назад</string>
     <string name="search_local_sources">Фильтрация загруженных страниц: %1$s. Другие совпадения могут появиться на следующих страницах.</string>
     <string name="search_multi_shown">Показано: %1$d</string>
+    <string name="search_choose_category">Искать по категории</string>
+    <string name="search_result_filters">Фильтры результатов</string>
+    <string name="search_refine_note">Фильтры уточняют выполненный поиск. Поддерживаемые источники выполнят запрос заново; остальные будут отмечены отдельно.</string>
+    <string name="search_compact_count">%1$d из %2$d</string>
 </resources>

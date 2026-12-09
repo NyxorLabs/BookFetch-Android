@@ -1,5 +1,7 @@
 package ru.nyxor.bookfetch
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -17,7 +20,13 @@ import ru.nyxor.bookfetch.provider.*
 /** Immediate catalog metadata. Opening this dialog does not issue a request. */
 @Composable
 internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imageLoader: ImageLoader,
-    onClose: ()->Unit, onOpenSeries: ((SeriesReference)->Unit)? = null) {
+    onClose: ()->Unit, onOpenSeries: ((SeriesReference)->Unit)? = null,
+    queued: DownloadJobEntity? = null,engineError: Boolean=false,adding: Boolean=false,
+    message: Int?=null,actionsEnabled: Boolean=true,onDownload: ()->Unit={},
+    onOpenDownloads: ()->Unit={},onOpenSerial: (()->Unit)?=null,
+    onOpenCollection: (()->Unit)?=null,onSourceError: ()->Unit={}) {
+    val context=LocalContext.current
+    var sourceError by remember(provider,book) { mutableStateOf(false) }
     val language=LocalConfiguration.current.locales[0].language
     val cover=remember(provider,book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
     val type=when(book.kind) {
@@ -73,6 +82,46 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                     }
                 }
                 Text(stringResource(R.string.book_details_snapshot),style=MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+                if(onOpenSerial!=null) OutlinedButton(onClick=onOpenSerial,enabled=actionsEnabled,
+                    modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.serial_open)) }
+                if(onOpenCollection!=null) OutlinedButton(onClick=onOpenCollection,enabled=actionsEnabled,
+                    modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.series_open)) }
+                if(queued!=null) {
+                    DownloadJobSummary(queued,compact=true)
+                    if(engineError && queued.state==QueueStates.QUEUED)
+                        Text(stringResource(R.string.download_service_failed),color=MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick=onOpenDownloads,modifier=Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.queue_open))
+                    }
+                } else if(adding) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.queue_adding))
+                } else if(provider.offersDownload(book)) {
+                    Button(enabled=actionsEnabled,onClick=onDownload,modifier=Modifier.fillMaxWidth()
+                        .testTag("book-details-download")) {
+                        Text(stringResource(when(book.kind) {
+                            BookKind.AUDIO -> R.string.audio_download
+                            BookKind.COMIC -> R.string.comic_download
+                            else -> if(provider.supportsEbookFormats && book.kind==BookKind.TEXT)
+                                R.string.ebook_download_book else R.string.epub_download
+                        }))
+                    }
+                    message?.let {
+                        Text(stringResource(it),style=MaterialTheme.typography.bodySmall,
+                            color=if(it==R.string.queue_error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        if(it!=R.string.queue_error) TextButton(onClick=onOpenDownloads) {
+                            Text(stringResource(R.string.queue_open))
+                        }
+                    }
+                }
+                provider.publicSourceUrl(book)?.let { url ->
+                    TextButton(onClick={
+                        try { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
+                        catch(_: Exception) { sourceError=true;onSourceError() }
+                    },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_source)) }
+                }
+                if(sourceError) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
             }
         },
         confirmButton={TextButton(onClick=onClose,modifier=Modifier.testTag("book-details-close")) {

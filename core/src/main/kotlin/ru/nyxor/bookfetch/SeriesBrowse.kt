@@ -42,7 +42,8 @@ object SeriesBrowse {
     /** Existing provider operation; no speculative lookup by series title or guessed ID. */
     suspend fun load(provider: BookProvider,target: SeriesBrowseTarget,seed: BookReference): SeriesContents {
         if (provider.id!=target.providerId || !provider.supportsSeriesFromBook ||
-            fromMember(seed,target.membership)!=target || !BookKind.downloadable(seed.kind))
+            fromMember(seed,target.membership)==null || seed.providerId!=target.providerId ||
+            !BookKind.downloadable(seed.kind))
             throw CatalogFailure("unavailable")
         val response=provider.seriesForBook(seed.id,target.membership.id)
         val checked=project(target,provider.validateBooks(response.books),response.limited)

@@ -3,6 +3,8 @@ package ru.nyxor.bookfetch
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
@@ -89,6 +91,13 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     var sourceOpenError by remember { mutableStateOf(false) }
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
+
+    fun prepareDownload(book: BookReference) {
+        selectedQuality=AudioQuality.MAX
+        selectedComicFormat=ComicFormat.CBZ
+        selectedProfile=AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
+        pending=book
+    }
 
     fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat, ebookFormat: EbookFormat? = null, audioSourceVariant: String? = null) {
         if (enqueueBusy != null || batchBusy || providerFor(book)?.offersDownload(book) != true) return
@@ -361,15 +370,31 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     }
     fun closeCatalogDetails() { detailRoutes=detailRoutes.dropLast(1) }
 
+    fun openCatalogBook(book: BookReference) {
+        val target=SeriesBrowse.fromEntity(book)
+        detailRoutes=emptyList()
+        if(target!=null) openCatalogSeries(target)
+        else detailRoutes=listOf(CatalogDetailRoute.Book(book))
+    }
+
     when(val route=detailRoutes.lastOrNull()) {
         is CatalogDetailRoute.Book -> {
             val book=route.book
             val source=providerFor(book)
-            if(source!=null) key(route) {
+            if(source!=null && pending==null && serialBook==null && seriesBook==null) key(route) {
+                val queued=byBook[book.providerId to book.id]
                 BookDetailsDialog(source,book,imageLoader,onClose={closeCatalogDetails()},
                     onOpenSeries={ membership ->
                         SeriesBrowse.fromMember(book,membership)?.let { target -> openCatalogSeries(target,book) }
-                    })
+                    },
+                    queued=queued,engineError=engineError,adding=enqueueBusy==bookKey(book),
+                    message=enqueueMessages[bookKey(book)],actionsEnabled=enqueueBusy==null && !batchBusy,
+                    onDownload={prepareDownload(book)},onOpenDownloads={
+                        detailRoutes=emptyList();onOpenDownloads()
+                    },
+                    onOpenSerial=if(book.kind==BookKind.SERIAL && source.supportsSerial) ({openSerial(book)}) else null,
+                    onOpenCollection=if(book.kind==BookKind.SERIES && source.supportsSeries) ({openSeries(book)}) else null,
+                    onSourceError={sourceOpenError=true})
             }
         }
         is CatalogDetailRoute.Series -> {
@@ -431,8 +456,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.search_cancel_action)) } })
     }
     val editionCounts=remember(books) { books.groupingBy { listOf(it.providerId,it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
-    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
-        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(if(unified!=null) 12.dp else 20.dp),
+        verticalArrangement=Arrangement.spacedBy(if(unified!=null) 6.dp else 16.dp)) {
         item(key="search-header",contentType="header") {
             if (unified != null) {
                 UnifiedSearchHeader(unified,registry,sources,selectedIds,query,onQueryChange,
@@ -535,7 +560,14 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         }
         items(books,key={"book-"+bookKey(it)},contentType={"book"}) { book ->
             val provider=providerFor(book) ?: return@items
-            Card(Modifier.fillMaxWidth()) {
+            if(unified!=null) {
+                CompactSearchBookCard(provider,book,imageLoader,language,
+                    duplicateEdition=(editionCounts[listOf(book.providerId,book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1,
+                    queued=byBook[book.providerId to book.id]!=null,
+                    adding=enqueueBusy==bookKey(book),message=enqueueMessages[bookKey(book)],
+                    modifier=Modifier.testTag("book-details-"+bookKey(book)),
+                    onOpen={openCatalogBook(book)})
+            } else Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val cover = remember(provider, book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
                     if (cover != null) AsyncImage(model = cover, imageLoader = imageLoader,
@@ -556,16 +588,6 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             else -> R.string.kind_unknown
                         }))
                         BookEditionDetails(book)
-                        if (unified != null) TextButton(onClick={
-                            val target=SeriesBrowse.fromEntity(book)
-                            if(target!=null) {
-                                detailRoutes=emptyList()
-                                openCatalogSeries(target)
-                            } else detailRoutes=listOf(CatalogDetailRoute.Book(book))
-                        },modifier=Modifier.testTag("book-details-"+bookKey(book))) {
-                            Text(stringResource(if(SeriesBrowse.fromEntity(book)!=null) R.string.series_open
-                                else R.string.book_details_open))
-                        }
                         if((editionCounts[listOf(book.providerId,book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
                             Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),style=MaterialTheme.typography.bodySmall)
                         book.itemCount?.let { Text(stringResource(if(book.kind=="TextSerial") R.string.serial_count else R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }

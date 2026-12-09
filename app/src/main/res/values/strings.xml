@@ -494,4 +494,8 @@
     <string name="series_browse_back">Back</string>
     <string name="search_local_sources">Local filtering of loaded pages: %1$s. More matches may appear on the next page.</string>
     <string name="search_multi_shown">Shown: %1$d</string>
+    <string name="search_choose_category">Search category</string>
+    <string name="search_result_filters">Filter results</string>
+    <string name="search_refine_note">Apply filters to the submitted search. Supporting sources will search again; unsupported sources will be marked separately.</string>
+    <string name="search_compact_count">%1$d of %2$d</string>
 </resources>

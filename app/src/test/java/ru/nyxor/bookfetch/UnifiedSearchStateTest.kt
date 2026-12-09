@@ -76,6 +76,42 @@ class UnifiedSearchStateTest {
         Unit
     }
 
+    @Test fun refiningUsesSubmittedQueryAndNewFirstPage()=runBlocking {
+        withTimeout(5000) {
+            val a=Fixture("a",SearchCapabilities(filters=setOf(SearchFilter.HIGH_RATED)))
+            val b=Fixture("b")
+            val registry=ProviderRegistry(listOf(a,b))
+            val session=UnifiedSearchSession()
+            val ids=setOf("a","b")
+            session.start(registry,ids,"first",this)
+            while(session.busy) yield()
+            assertTrue(session.canRefine(registry,setOf(SearchFilter.HIGH_RATED)))
+            session.category=SearchType.AUDIO
+            assertTrue(session.refine(registry,setOf(SearchFilter.HIGH_RATED),this))
+            while(session.busy) yield()
+            assertEquals(SearchRequest("first",filters=setOf(SearchFilter.HIGH_RATED)),a.requests.last())
+            assertEquals(1,b.requests.size)
+            assertEquals("unavailable",session.snapshot!!.sources.getValue("b").results.error)
+            assertEquals(setOf(SearchFilter.HIGH_RATED),session.filters)
+            assertTrue(session.changed("edited",ids))
+            session.category=SearchType.ALL
+            assertFalse(session.changed("first",ids))
+            session.more(registry,ids,"first",setOf("a"),false,this)
+            while(session.busy) yield()
+            assertEquals("next-a",a.requests.last().cursor)
+            assertEquals(setOf(SearchFilter.HIGH_RATED),a.requests.last().filters)
+            assertTrue(session.refine(registry,emptySet(),this))
+            while(session.busy) yield()
+            assertEquals(SearchRequest("first"),a.requests.last())
+            assertEquals(2,b.requests.size)
+            session.start(registry,ids,"second",this)
+            while(session.busy) yield()
+            assertEquals(SearchRequest("second"),a.requests.last())
+            assertTrue(session.filters.isEmpty())
+        }
+        Unit
+    }
+
     @Test fun unsupportedSourceIsReportedWithoutBroaderFallback()=runBlocking {
         withTimeout(5000) {
             val a=Fixture("a")

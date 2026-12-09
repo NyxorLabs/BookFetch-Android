@@ -1,6 +1,8 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -82,8 +84,12 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
     }
     val disabled=session.busy || session.savingSources
     val categories=(caps.flatMap { it.serverCategories+it.localCategories } + session.category + SearchType.ALL).toSet()
-    // Keep a selected filter visible so it can always be removed after a source change.
-    val filters=(caps.flatMap { it.filters } + session.filters).toSet()
+    val activeProviders=registry.all().filter { it.id in snapshot?.selectedIds.orEmpty() }
+    val activeCaps=activeProviders.map { it.searchCapabilities }
+    val activeRequest=snapshot?.request
+    // Filter controls are scoped to the submitted search, not its editable draft.
+    val filters=(activeCaps.flatMap { it.filters } + session.filters).toSet()
+    val canOpenFilters=!disabled && snapshot?.sources?.values?.any { it.results.loadedPages>0 }==true
     var choosingSources by remember { mutableStateOf(false) }
     var draftSources by remember { mutableStateOf(emptySet<String>()) }
     var choosingFilters by remember { mutableStateOf(false) }
@@ -122,12 +128,14 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
         },modifier=Modifier.testTag("multi-sources-apply")) { Text(stringResource(R.string.search_apply)) }},
         dismissButton={TextButton(onClick={choosingSources=false}) { Text(stringResource(R.string.search_cancel_action)) }})
 
-    if (choosingFilters) AlertDialog(
+    if (choosingFilters && activeRequest!=null) AlertDialog(
         onDismissRequest={choosingFilters=false},
-        title={Text(stringResource(R.string.search_filters_title))},
+        title={Text(stringResource(R.string.search_result_filters))},
         text={Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(stringResource(R.string.search_results_for,activeRequest.query),style=MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.search_refine_note),style=MaterialTheme.typography.bodySmall)
             SearchFilter.entries.filter { it in filters }.forEach { option ->
-                val details=if (changed) null else snapshot?.sources?.mapNotNull { (id,state) ->
+                val details=snapshot?.sources?.mapNotNull { (id,state) ->
                     val facet=state.results.filterFacets?.get(option) ?: return@mapNotNull null
                     val name=registry.get(id)?.displayName(language) ?: id
                     val selectedLabel=stringResource(if(facet.selected) R.string.search_server_selected else R.string.search_server_not_selected)
@@ -135,24 +143,29 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                 }?.joinToString("\n")?.takeIf { it.isNotBlank() }
                 SearchCheckRow(stringResource(filterLabel(option)),option in draftFilters,
                     modifier=Modifier.testTag("multi-filter-"+option.name),details=details) {
-                    draftFilters=toggleUnifiedFilter(draftFilters,option,caps)
+                    draftFilters=toggleUnifiedFilter(draftFilters,option,activeCaps)
                 }
             }
             TextButton(onClick={draftFilters=emptySet()}) { Text(stringResource(R.string.search_filters_reset)) }
+            val unsupported=activeProviders.filterNot {
+                it.searchCapabilities.supportsUnifiedSearch(activeRequest.copy(filters=draftFilters))
+            }
+            if(unsupported.isNotEmpty()) Text(stringResource(R.string.search_unsupported_sources,
+                unsupported.joinToString(", ") { it.displayName(language) }),
+                color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
         }},
-        confirmButton={TextButton(onClick={
-            session.filters=draftFilters.toSet()
-            choosingFilters=false
-        },modifier=Modifier.testTag("multi-filters-apply")) { Text(stringResource(R.string.search_apply)) }},
+        confirmButton={TextButton(enabled=session.canRefine(registry,draftFilters),
+            onClick={
+                choosingFilters=false
+                if(session.refine(registry,draftFilters,scope,onPage)) onReset()
+            },modifier=Modifier.testTag("multi-filters-apply")) { Text(stringResource(R.string.search_apply)) }},
         dismissButton={TextButton(onClick={choosingFilters=false}) { Text(stringResource(R.string.search_cancel_action)) }})
 
-    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.search),style=MaterialTheme.typography.headlineSmall)
-        OutlinedButton(onClick={draftSources=selectedIds.toSet();choosingSources=true},
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick={draftSources=selectedIds.toSet();choosingSources=true},
             enabled=!disabled,modifier=Modifier.fillMaxWidth().testTag("multi-sources")) {
             Text(stringResource(R.string.search_sources_title)+": "+selected.joinToString(", ") { it.displayName(language) })
         }
-        Text(stringResource(R.string.search_provider_note),style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
             label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth().testTag("search-query"),
             singleLine=true,enabled=!disabled,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
@@ -161,22 +174,13 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                     onQueryChange("");session.clear();onReset()
                 }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
             })
-        CompactSettingMenu(stringResource(R.string.search_category),
-            stringResource(unifiedCategoryLabel(session.category)),!disabled,Modifier.testTag("search-category")) { close ->
-            SearchType.entries.filter { it in categories }.forEach { type ->
-                val count=if(!changed) snapshot?.sources?.values?.singleOrNull()?.results?.categoryCounts?.get(type) else null
-                val label=stringResource(unifiedCategoryLabel(type))
-                DropdownMenuItem(text={Text(if(count==null) label else stringResource(R.string.search_category_count,label,count))},
-                    trailingIcon={if(type==session.category) Icon(Icons.Default.Check,contentDescription=null)},
-                    modifier=Modifier.testTag("multi-category-"+type.name),onClick={ close();session.category=type })
-            }
-        }
-        if (filters.isNotEmpty()) {
-            val label=if(session.filters.isEmpty()) stringResource(R.string.search_filters_none)
-                else session.filters.sortedBy { it.ordinal }.map { stringResource(filterLabel(it)) }.joinToString(", ")
-            OutlinedButton(onClick={draftFilters=session.filters.toSet();choosingFilters=true},
-                enabled=!disabled,modifier=Modifier.fillMaxWidth().testTag("multi-filters")) {
-                Text(stringResource(R.string.search_filters_title)+": "+label)
+        Text(stringResource(R.string.search_choose_category),style=MaterialTheme.typography.labelMedium)
+        LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth().testTag("search-category")) {
+            items(SearchType.entries.filter { it in categories },key={it.name}) { type ->
+                FilterChip(selected=session.category==type,enabled=!disabled,
+                    onClick={session.category=type},
+                    label={Text(stringResource(unifiedCategoryLabel(type)))},
+                    modifier=Modifier.testTag("multi-category-"+type.name))
             }
         }
         if(localSources.isNotEmpty()) Text(stringResource(R.string.search_local_sources,
@@ -186,7 +190,7 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
             Text(stringResource(R.string.search_unsupported_sources,unsupported),
                 color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
             if (supported.isEmpty()) TextButton(enabled=!disabled,onClick={
-                session.category=SearchType.ALL;session.filters=emptySet()
+                session.category=SearchType.ALL
             }) { Text(stringResource(R.string.search_options_reset)) }
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -198,11 +202,21 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
         if (session.settingsError) Text(stringResource(R.string.settings_error),color=MaterialTheme.colorScheme.error)
         if (sourceOpenError || session.failure!=null) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
         snapshot?.let { active ->
-            Text(stringResource(R.string.search_results_for,active.request.query),style=MaterialTheme.typography.titleSmall)
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text(stringResource(R.string.search_results_for,active.request.query),
+                    modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                if(filters.isNotEmpty()) TextButton(enabled=canOpenFilters,onClick={
+                    draftFilters=active.request.filters.toSet()
+                    choosingFilters=true
+                },modifier=Modifier.testTag("multi-filters")) {
+                    Text(stringResource(R.string.search_filters_title)+
+                        if(active.request.filters.isEmpty()) "" else " ("+active.request.filters.size+")")
+                }
+            }
             val filterText=active.request.filters.sortedBy { it.ordinal }.map { stringResource(filterLabel(it)) }.joinToString(", ")
             Text(listOf(stringResource(unifiedCategoryLabel(active.request.category)),filterText)
                 .filter { it.isNotBlank() }.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
-            Text(stringResource(R.string.search_multi_shown,active.books.size),style=MaterialTheme.typography.bodySmall)
             if (changed) Text(stringResource(R.string.search_options_changed),style=MaterialTheme.typography.bodySmall)
             if (active.books.isEmpty() && active.sources.values.all {
                 it.results.status==SearchStatus.SUCCESS && it.results.cursor==null
@@ -210,14 +224,10 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                 R.string.search_category_no_matches else R.string.search_no_results))
             active.sources.forEach { (id,source) ->
                 val sourceProvider=registry.get(id)
-                Text(sourceProvider?.displayName(language) ?: id,style=MaterialTheme.typography.labelLarge)
                 val projected=active.isLocalProjection(id)
-                SourceSearchStatusText(source.results,sourceProvider?.searchCapabilities?.supportsUnifiedSearch(active.request)==false,
+                SourceSearchStatusText(sourceProvider?.displayName(language) ?: id,source.results,
+                    sourceProvider?.searchCapabilities?.supportsUnifiedSearch(active.request)==false,
                     if(projected) active.visible(id).size else null)
-                val counts=if(projected) emptyMap() else source.results.categoryCounts.orEmpty()
-                if (counts.isNotEmpty()) Text(SearchType.entries.mapNotNull { type ->
-                    counts[type]?.let { stringResource(R.string.search_category_count,stringResource(unifiedCategoryLabel(type)),it) }
-                }.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
                 if(projected && source.results.loadedPages>0 && active.visible(id).isEmpty()) {
                     Text(stringResource(R.string.search_category_no_matches),style=MaterialTheme.typography.bodySmall)
                     if(source.results.cursor!=null) Text(stringResource(R.string.search_category_next_hint),
@@ -229,7 +239,7 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
 }
 
 @Composable
-private fun SourceSearchStatusText(results: SearchResults, unsupported: Boolean, projectedCount: Int?) {
+private fun SourceSearchStatusText(name: String, results: SearchResults, unsupported: Boolean, projectedCount: Int?) {
     val status=when (results.status) {
         SearchStatus.IDLE -> R.string.search_source_idle
         SearchStatus.LOADING -> R.string.search_source_loading
@@ -241,14 +251,15 @@ private fun SourceSearchStatusText(results: SearchResults, unsupported: Boolean,
             else -> R.string.search_failed
         }
     }
-    Text(stringResource(status),style=MaterialTheme.typography.bodySmall,
-        color=if(results.status==SearchStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-    if (results.loadedPages>0) {
+    val summary=if(results.loadedPages>0) {
         val total=results.totalItems
-        Text(if(projectedCount!=null) stringResource(R.string.search_category_loaded,projectedCount,results.books.size)
-            else if(total!=null) stringResource(R.string.search_total_loaded,results.books.size,total)
-            else stringResource(R.string.search_multi_loaded,results.books.size),style=MaterialTheme.typography.bodySmall)
-    }
+        if(projectedCount!=null) stringResource(R.string.search_category_loaded,projectedCount,results.books.size)
+        else if(total!=null) stringResource(R.string.search_compact_count,results.books.size,total)
+        else stringResource(R.string.search_multi_loaded,results.books.size)
+    } else null
+    val statusText=if(results.status==SearchStatus.SUCCESS && summary!=null) null else stringResource(status)
+    Text(listOfNotNull(name,summary,statusText).joinToString(" · "),style=MaterialTheme.typography.bodySmall,
+        color=if(results.status==SearchStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
