@@ -56,12 +56,28 @@ jobs:
         if: matrix.providers == 'litres'
         timeout-minutes: 6
         run: sdkmanager --install 'ndk;28.2.13676358'
+      - name: Resolve isolated QA version from Gradle
+        if: matrix.providers == 'litres'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          source = Path("app/build.gradle.kts").read_text(encoding="utf-8")
+          code = re.findall(r'^\s*versionCode\s*=\s*if\s*\(litresAuthQa\)\s*([1-9][0-9]*)\s+else\s+[0-9]+\s*$', source, re.M)
+          name = re.findall(r'^\s*versionName\s*=\s*if\s*\(litresAuthQa\)\s*"([0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+(?:\.[0-9]+)?-qa)"\s+else\s+"[^"]+"\s*$', source, re.M)
+          if len(code) != 1 or len(name) != 1:
+              raise SystemExit("Cannot resolve unique LitRes QA version from app/build.gradle.kts")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"LITRES_QA_VERSION_CODE={code[0]}\nLITRES_QA_VERSION_NAME={name[0]}\n")
+          print(f"Expected LitRes QA version: {name[0]} ({code[0]})")
+          PY
       - name: Verify and stage native MP3 encoder for isolated QA
         if: matrix.providers == 'litres'
         run: |
           set -euo pipefail
           bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
-          bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" 1.2.0-alpha.42-qa
+          bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" "$LITRES_QA_VERSION_NAME"
       - name: Assemble isolated sign-in QA APK
         if: matrix.providers == 'litres'
         env:
@@ -96,13 +112,13 @@ jobs:
               for name in ('COPYING','LICENSE','SOURCE.txt'):
                   assert 'assets/licenses/lame/' + name in files, name
           PY
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1650' versionName='1.2.0-alpha.42-qa'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='$LITRES_QA_VERSION_CODE' versionName='$LITRES_QA_VERSION_NAME'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.42-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-${LITRES_QA_VERSION_NAME}.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
@@ -110,7 +126,7 @@ jobs:
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.42-qa
+          name: BookFetch-LitRes-${{ env.LITRES_QA_VERSION_NAME }}
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
           retention-days: 7
