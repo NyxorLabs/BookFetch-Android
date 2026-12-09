@@ -1,0 +1,63 @@
+package ru.nyxor.bookfetch.provider.litres
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import ru.nyxor.bookfetch.provider.CatalogFailure
+
+class FoundationAudioExportTest {
+    private fun file(id: Long, name: String = "$id.mp3", size: Long = 123L) =
+        JSONObject().put("id", id).put("filename", name).put("size", size)
+            .put("is_additional", false).put("mime", "audio/mpeg")
+
+    private fun group(type: String, vararg files: JSONObject) =
+        JSONObject().put("file_type", type).put("files", JSONArray(files.toList()))
+
+    private fun payload(vararg groups: JSONObject) =
+        JSONObject().put("data", JSONArray(groups.toList()))
+
+    private fun rejected(block: () -> Unit) {
+        try {
+            block()
+            fail("Expected catalog failure")
+        } catch (_: CatalogFailure) {
+            // Expected: do not accept ambiguous or unauthorized exports.
+        }
+    }
+
+    @Test fun preservesOrderAndIgnoresAlternateGroups() {
+        val result = FoundationAudioExport.chapters(payload(
+            group("introductory_fragment_mp3", file(99)),
+            group("standard_quality_mp3", file(20), file(10)),
+            group("zip_with_mp3", file(98))
+        ), true)
+        assertEquals(listOf("20", "10"), result.map { it.id })
+        assertEquals(listOf(1, 2), result.map { it.position })
+        assertEquals(listOf("20.mp3", "10.mp3"), result.map { it.filename })
+    }
+
+    @Test fun rejectsMissingPermissionAndPreviewOnly() {
+        rejected { FoundationAudioExport.chapters(payload(group("standard_quality_mp3", file(1))), false) }
+        rejected { FoundationAudioExport.chapters(payload(group("introductory_fragment_mp3", file(1))), true) }
+    }
+
+    @Test fun rejectsDeniedProtectedAndMalformedFiles() {
+        for (row in listOf(
+            file(1).put("allowed", false),
+            file(1).put("can_be_downloaded", false),
+            file(1).put("drm", true),
+            file(1).put("encrypted", true),
+            file(1).put("is_additional", true),
+            file(1).put("mime", "text/html"),
+            file(1, "../x.mp3"),
+            file(1, size = 0)
+        )) rejected { FoundationAudioExport.chapters(payload(group("standard_quality_mp3", row)), true) }
+    }
+
+    @Test fun rejectsDuplicateIdsAmbiguousGroupsAndOverflow() {
+        rejected { FoundationAudioExport.chapters(payload(group("standard_quality_mp3", file(1), file(1))), true) }
+        rejected { FoundationAudioExport.chapters(payload(group("standard_quality_mp3", file(1)), group("standard_quality_mp3", file(2))), true) }
+        rejected { FoundationAudioExport.chapters(payload(group("standard_quality_mp3", file(1, size = Long.MAX_VALUE), file(2))), true) }
+    }
+}
