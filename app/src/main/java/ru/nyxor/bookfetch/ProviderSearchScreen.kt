@@ -193,7 +193,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         sourceOpenError=false
         searchState.job=searchScope.launch(start=CoroutineStart.UNDISPATCHED) {
             try {
-                val page=SearchEngine.execute(provider,started.pendingRequest())
+                val page=SearchEngine.executeLegacy(provider,started.pendingRequest())
                 try { queue.rememberCovers(page.items) }
                 catch(e: CancellationException) { throw e }
                 catch(_: Exception) { /* optional cover backfill */ }

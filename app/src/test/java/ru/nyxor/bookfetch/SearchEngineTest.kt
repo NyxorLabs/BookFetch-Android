@@ -47,6 +47,19 @@ class SearchEngineTest {
         assertNull(response.availableFilters)
     }
 
+    @Test fun existingScreenKeepsLegacySearchEvenForMigratedProvider() = runBlocking {
+        val source = Modern()
+        val result = SearchEngine.executeLegacy(source, SearchRequest(" fixture ", cursor = "opaque"))
+        assertEquals(listOf("fixture" to "opaque"), source.calls)
+        assertTrue(source.requests.isEmpty())
+        assertEquals(BookKind.TEXT, result.items.single().kind)
+        assertThrows(CatalogFailure::class.java) {
+            runBlocking { SearchEngine.executeLegacy(source, SearchRequest("fixture", SearchType.AUDIO)) }
+        }
+        assertEquals(1, source.calls.size)
+        Unit
+    }
+
     @Test fun unsupportedOptionsNeverReachLegacyTransport() {
         val source=Legacy()
         for (request in listOf(SearchRequest("fixture",category=SearchType.AUDIO),
