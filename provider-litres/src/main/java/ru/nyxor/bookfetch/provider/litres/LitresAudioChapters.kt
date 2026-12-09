@@ -88,6 +88,9 @@ internal class LitresAudioChapters(
             val plan = retryAudioNetwork { resolve(job.bookId, null, variant) }
             val chapters = plan.chapters
             if (chapters.size !in 1..AudioLimits.MAX_CHAPTERS) throw EpubFailure("audio_limit")
+            // Establish the representable cumulative length before adding partial progress.
+            try { ru.nyxor.bookfetch.TransferBytes.sum(chapters.map { it.bytes }) }
+            catch (_: IllegalArgumentException) { throw EpubFailure("audio_invalid") }
             val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
             val m4b = variant == FoundationAudioExport.M4B_VARIANT
             val m4bOutputValid = job.mergeAudio &&
@@ -122,19 +125,23 @@ internal class LitresAudioChapters(
                         throw EpubFailure("audio_link")
                     return result
                 }
+                fun partialBytes(): Long = cache.loadPartial(job.id,names[i],keys[i])
+                    ?.takeIf { it.total == chapter.bytes }?.bytes ?: 0L
                 val file = retryAudioNetwork(onRetry = {
-                    progress(EpubProgress("audio_network_retry", received,
+                    val retained = partialBytes()
+                    progress(EpubProgress("audio_network_retry", received+retained,
                         chaptersDone = completed, chaptersTotal = chapters.size, currentChapter = i+1,
-                        chapterBytes = 0L, chapterTotalBytes = chapter.bytes))
+                        chapterBytes = retained, chapterTotalBytes = chapter.bytes))
                 }) {
                     ctx.ensureActive()
                     val current = grant()
                     val cached = cache.load(job.id, names[i], keys[i]) { ctx.ensureActive() }
                     if (cached != null && cached.length() == chapter.bytes) cached
                     else {
-                        progress(EpubProgress("audio_connect", received, chaptersDone = completed,
+                        val retained = partialBytes()
+                        progress(EpubProgress("audio_connect", received+retained, chaptersDone = completed,
                             chaptersTotal = chapters.size, currentChapter = i+1,
-                            chapterBytes = 0L, chapterTotalBytes = chapter.bytes))
+                            chapterBytes = retained, chapterTotalBytes = chapter.bytes))
                         fetcher.fetch(job.id,job.bookId,chapter,current,names[i],keys[i]) { done ->
                             if (done !in 0..chapter.bytes || done > Long.MAX_VALUE-received)
                                 throw EpubFailure("audio_invalid")

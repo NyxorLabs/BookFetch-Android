@@ -35,18 +35,33 @@ jobs:
         run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.ProviderSearchStateTest'
       - name: Verify original ebook formats and validation
         if: matrix.providers == 'litres'
-        run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.EbookFormatTest' --tests 'ru.nyxor.bookfetch.EbookValidationTest' --tests 'ru.nyxor.bookfetch.SingleFileNamesTest' --tests 'ru.nyxor.bookfetch.ProviderDownloadRequestTest' --tests 'ru.nyxor.bookfetch.EbookFileTransferTest' --tests 'ru.nyxor.bookfetch.QueueStatesTest'
+        run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.EbookFormatTest' --tests 'ru.nyxor.bookfetch.EbookValidationTest' --tests 'ru.nyxor.bookfetch.SingleFileNamesTest' --tests 'ru.nyxor.bookfetch.ProviderDownloadRequestTest' --tests 'ru.nyxor.bookfetch.EbookFileTransferTest' --tests 'ru.nyxor.bookfetch.QueueStatesTest' --tests 'ru.nyxor.bookfetch.SavedBooksTest' --tests 'ru.nyxor.bookfetch.ResumeProtocolTest' --tests 'ru.nyxor.bookfetch.AudioProfilesTest'
+      - name: Check FFmpeg package cache key
+        if: matrix.providers == 'litres'
+        id: ffmpeg-cache
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore FFmpeg package cache
+        if: matrix.providers == 'litres'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/bookfetch-ffmpeg-debs
+          key: ffmpeg-debs-ubuntu24-${{ runner.arch }}-${{ hashFiles('native/mp3/install-ffmpeg-ci.sh') }}-${{ steps.ffmpeg-cache.outputs.week }}
+          restore-keys: |
+            ffmpeg-debs-ubuntu24-${{ runner.arch }}-${{ hashFiles('native/mp3/install-ffmpeg-ci.sh') }}-
+      - name: Install host FFmpeg
+        if: matrix.providers == 'litres'
+        timeout-minutes: 8
+        run: bash native/mp3/install-ffmpeg-ci.sh "$RUNNER_TEMP/bookfetch-ffmpeg-debs"
+      - name: Install native Android NDK
+        if: matrix.providers == 'litres'
+        timeout-minutes: 6
+        run: sdkmanager --install 'ndk;28.2.13676358'
       - name: Verify and stage native MP3 encoder for isolated QA
         if: matrix.providers == 'litres'
         run: |
           set -euo pipefail
-          sdkmanager --install 'ndk;28.2.13676358'
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update -o Acquire::Retries=3
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
           bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
-          bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" 1.2.0-alpha.37.1-qa
+          bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" 1.2.0-alpha.38-qa
       - name: Assemble isolated sign-in QA APK
         if: matrix.providers == 'litres'
         env:
@@ -81,13 +96,13 @@ jobs:
               for name in ('COPYING','LICENSE','SOURCE.txt'):
                   assert 'assets/licenses/lame/' + name in files, name
           PY
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1580' versionName='1.2.0-alpha.37.1-qa'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1590' versionName='1.2.0-alpha.38-qa'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.37.1-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.38-qa.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
@@ -95,7 +110,7 @@ jobs:
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.37.1-qa
+          name: BookFetch-LitRes-1.2.0-alpha.38-qa
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
           retention-days: 7

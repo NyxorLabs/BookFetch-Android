@@ -16,12 +16,15 @@ import okhttp3.Response
 import org.json.JSONObject
 import ru.nyxor.bookfetch.AudioChapterCache
 import ru.nyxor.bookfetch.EpubFailure
+import ru.nyxor.bookfetch.PartialTransfer
+import ru.nyxor.bookfetch.ResumeProtocol
+import ru.nyxor.bookfetch.TransferBytes
 import ru.nyxor.bookfetch.provider.CatalogFailure
 
 /** Provider-local transfer of a fresh, explicitly issued original export URL.
  * Only completed, length-checked and media-validated chapters enter the shared cache.
- * Never forward Foundation credentials or follow redirects. An interrupted chapter
- * restarts from byte zero; completed chapters are reusable by the orchestration layer.
+ * Never forward Foundation credentials or follow redirects. Resume only an exact
+ * range with the same strong ETag and original manifest size; otherwise restart.
  */
 internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
     private val http = OkHttpClient.Builder()
@@ -40,54 +43,100 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
         val url = try {
             FoundationAudioExport.link(JSONObject().put("link", supplied.toString()), bookId, chapter)
         } catch (e: CatalogFailure) { throw EpubFailure(e.code) }
-        val tmp = cache.temporary(jobId)
+        var saved = cache.loadPartial(jobId,cacheName,identity)
+        if (saved != null && saved.total != chapter.bytes) {
+            cache.discardPartial(jobId)
+            saved = null
+        }
         try {
-            if (tmp.usableSpace < chapter.bytes) throw EpubFailure("space")
-            val call = http.newCall(Request.Builder().url(url)
-                .header("Accept", when (chapter.mime) {
-                    "application/zip" -> "application/zip, application/x-zip-compressed, application/octet-stream"
-                    "audio/m4b" -> "audio/m4b, audio/mp4, application/octet-stream"
-                    else -> "audio/mpeg, application/octet-stream"
-                })
-                .header("Accept-Encoding", "identity")
-                .header("User-Agent", "BookFetch-Android/1.0")
-                .build())
-            coroutineScope {
-                val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
-                    try { awaitCancellation() } finally { call.cancel() }
-                }
-                try {
-                    call.execute().use { response ->
-                        checkResponse(response, chapter.bytes, chapter.mime)
-                        val body = response.body ?: throw EpubFailure("audio_invalid")
-                        var last = 0L
-                        FileOutputStream(tmp).use { output ->
-                            body.byteStream().use { input ->
-                                copyExact(input, output, chapter.bytes, { ctx.ensureActive() }) { done ->
-                                    val now = SystemClock.elapsedRealtime()
-                                    if (done == chapter.bytes || now - last >= 250) {
-                                        progress(done)
-                                        last = now
-                                    }
-                                }
-                            }
-                            output.fd.sync()
+            // At most one clean fallback for a stale/unsupported range. The
+            // original authorized URL is not modified and explicit denials stop.
+            repeat(2) {
+                ctx.ensureActive()
+                val part = saved
+                val request = Request.Builder().url(url)
+                    .header("Accept", when (chapter.mime) {
+                        "application/zip" -> "application/zip, application/x-zip-compressed, application/octet-stream"
+                        "audio/m4b" -> "audio/m4b, audio/mp4, application/octet-stream"
+                        else -> "audio/mpeg, application/octet-stream"
+                    })
+                    .header("Accept-Encoding", "identity")
+                    .header("User-Agent", "BookFetch-Android/1.0")
+                    .apply {
+                        if (part != null) {
+                            header("Range","bytes=" + part.bytes + "-")
+                            header("If-Range",part.etag)
                         }
+                    }.build()
+                val call = http.newCall(request)
+                val finished = coroutineScope {
+                    val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                        try { awaitCancellation() } finally { call.cancel() }
                     }
-                } catch (_: IOException) {
+                    try {
+                        call.execute().use { response ->
+                            ctx.ensureActive()
+                            val disposition = responseDisposition(response,chapter.bytes,chapter.mime,part)
+                            if (disposition == ResponseDisposition.RESTART) return@use false
+                            val append = disposition == ResponseDisposition.APPEND
+                            val offset = if (append) requireNotNull(part).bytes else 0L
+                            val file = if (append) cache.partialFile(jobId)
+                                else cache.beginPartial(jobId,cacheName,identity,response.header("ETag"),chapter.bytes)
+                            if (file.length() != offset) throw EpubFailure("audio_cache")
+                            TransferBytes.requireSpace(file,chapter.bytes-offset)
+                            val body = response.body ?: throw EpubFailure("audio_invalid")
+                            var last = 0L
+                            progress(offset)
+                            try {
+                                FileOutputStream(file,append).use { output ->
+                                    try {
+                                        body.byteStream().use { input ->
+                                            copyExact(input,output,chapter.bytes-offset,{ ctx.ensureActive() }) { done ->
+                                                val absolute = offset+done
+                                                val now = SystemClock.elapsedRealtime()
+                                                if (absolute == chapter.bytes || now-last >= 250) {
+                                                    progress(absolute)
+                                                    last = now
+                                                }
+                                            }
+                                        }
+                                    } finally { output.fd.sync() }
+                                }
+                            } catch (_: IOException) {
+                                throw EpubFailure("audio_cache")
+                            }
+                            true
+                        }
+                    } catch (_: IOException) {
+                        ctx.ensureActive()
+                        throw EpubFailure("network")
+                    } finally { watcher.cancel() }
+                }
+                if (!finished) {
+                    cache.discardPartial(jobId)
+                    saved = null
+                } else {
+                    val file = cache.partialFile(jobId)
                     ctx.ensureActive()
-                    throw EpubFailure("network")
-                } finally { watcher.cancel() }
+                    if (file.length() != chapter.bytes) throw EpubFailure("audio_invalid")
+                    when (chapter.mime) {
+                        "application/zip" -> LitresAudioZip.verify(file) { ctx.ensureActive() }
+                        "audio/m4b" -> verifyM4b(file) { ctx.ensureActive() }
+                        else -> verifyMp3(file) { ctx.ensureActive() }
+                    }
+                    val verified = cache.commit(jobId,cacheName,identity,file) { ctx.ensureActive() }
+                    cache.discardPartial(jobId)
+                    return@withContext verified
+                }
             }
-            ctx.ensureActive()
-            if (tmp.length() != chapter.bytes) throw EpubFailure("audio_invalid")
-            when (chapter.mime) {
-                "application/zip" -> LitresAudioZip.verify(tmp) { ctx.ensureActive() }
-                "audio/m4b" -> verifyM4b(tmp) { ctx.ensureActive() }
-                else -> verifyMp3(tmp) { ctx.ensureActive() }
-            }
-            cache.commit(jobId, cacheName, identity, tmp) { ctx.ensureActive() }
-        } finally { tmp.delete() }
+            throw EpubFailure("audio_invalid")
+        } catch (e: CancellationException) {
+            // Only a prefix with an exact stored validator is reusable later.
+            throw e
+        } catch (e: EpubFailure) {
+            if (e.code !in setOf("network","rate","storage_full")) cache.discardPartial(jobId)
+            throw e
+        }
     }
 
     internal fun verifyMp3(file: File, check: () -> Unit) {
@@ -147,7 +196,23 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
         finally { extractor.release() }
     }
 
+    internal enum class ResponseDisposition { FULL, APPEND, RESTART }
+
     companion object {
+        internal fun responseDisposition(response: Response, expected: Long, sourceMime: String,
+            part: PartialTransfer?): ResponseDisposition {
+            if (part != null && response.code == 416) return ResponseDisposition.RESTART
+            if (part != null && response.code == 206) {
+                if (part.total != expected || !ResumeProtocol.validRange(part,response.header("ETag"),
+                        response.header("Content-Range"),response.body?.contentLength() ?: -2L))
+                    return ResponseDisposition.RESTART
+                validateBody(response,expected-part.bytes,sourceMime)
+                return ResponseDisposition.APPEND
+            }
+            checkResponse(response,expected,sourceMime)
+            return ResponseDisposition.FULL
+        }
+
         internal fun checkResponse(response: Response, expected: Long, sourceMime: String = "audio/mpeg") {
             if (response.code != 200) throw EpubFailure(when (response.code) {
                 401, 403 -> "auth"
@@ -157,6 +222,11 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                 in 300..399 -> "audio_origin"
                 else -> "audio_invalid"
             })
+            if (response.header("Content-Range") != null) throw EpubFailure("audio_invalid")
+            validateBody(response,expected,sourceMime)
+        }
+
+        private fun validateBody(response: Response, expected: Long, sourceMime: String) {
             if (expected <= 0 ||
                 !response.header("Content-Encoding", "identity").equals("identity", true))
                 throw EpubFailure("audio_invalid")
@@ -181,7 +251,8 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
             var done = 0L
             while (true) {
                 check()
-                val count = input.read(buffer)
+                val count = try { input.read(buffer) }
+                catch (_: IOException) { check(); throw EpubFailure("network") }
                 if (count < 0) break
                 if (count == 0) continue
                 if (count.toLong() > expected - done) throw EpubFailure("audio_invalid")

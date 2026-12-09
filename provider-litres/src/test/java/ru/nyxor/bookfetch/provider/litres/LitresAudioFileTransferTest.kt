@@ -11,6 +11,10 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 import ru.nyxor.bookfetch.EpubFailure
+import ru.nyxor.bookfetch.PartialTransfer
+import ru.nyxor.bookfetch.AudioChapterCache
+import java.util.UUID
+import java.nio.file.Files
 
 class LitresAudioFileTransferTest {
     private fun response(code: Int = 200, mime: String = "audio/mpeg",
@@ -19,6 +23,60 @@ class LitresAudioFileTransferTest {
             .protocol(Protocol.HTTP_1_1).code(code).message("Synthetic")
             .header("Content-Encoding", encoding)
             .body(byteArrayOf(1,2,3).toResponseBody(mime.toMediaType())).build()
+
+    @Test fun exactRangeAndStrongValidatorRequiredToAppend() {
+        val partial = PartialTransfer(2,5,"\"v1\"")
+        fun range(etag: String = "\"v1\"", header: String = "bytes 2-4/5", mime: String = "audio/mpeg"): Response =
+            response(206,mime).newBuilder().header("ETag",etag).header("Content-Range",header).build()
+        range().use {
+            assertEquals(LitresAudioFileTransfer.ResponseDisposition.APPEND,
+                LitresAudioFileTransfer.responseDisposition(it,5,"audio/mpeg",partial))
+        }
+        for (r in listOf(range("\"v2\""),range("W/\"v1\""),range(header="bytes 1-3/5"),
+            range(header="bytes 2-4/6"),range(header="bytes 2-3/5"),response(416))) {
+            r.use { assertEquals(LitresAudioFileTransfer.ResponseDisposition.RESTART,
+                LitresAudioFileTransfer.responseDisposition(it,5,"audio/mpeg",partial)) }
+        }
+        range(mime="text/html").use {
+            assertThrows(EpubFailure::class.java) {
+                LitresAudioFileTransfer.responseDisposition(it,5,"audio/mpeg",partial)
+            }
+        }
+        range().use {
+            assertThrows(EpubFailure::class.java) {
+                LitresAudioFileTransfer.responseDisposition(it,5,"audio/mpeg",null)
+            }
+        }
+        response().use {
+            assertEquals(LitresAudioFileTransfer.ResponseDisposition.FULL,
+                LitresAudioFileTransfer.responseDisposition(it,3,"audio/mpeg",PartialTransfer(1,3,"\"v1\"")))
+        }
+        for (code in listOf(401,403,429,302)) response(code).use {
+            assertThrows(EpubFailure::class.java) {
+                LitresAudioFileTransfer.responseDisposition(it,5,"audio/mpeg",partial)
+            }
+        }
+    }
+
+    @Test fun partialCacheSupportsEveryLitresFormatAndRejectsChangedIdentity() {
+        val dir = Files.createTempDirectory("litres-resume").toFile()
+        try {
+            val cache = AudioChapterCache(dir)
+            val id = UUID.randomUUID().toString()
+            val owner = "a".repeat(64)
+            val key = "b".repeat(64)
+            cache.prepare(id,owner,1)
+            for (name in listOf("01.mp3","01.m4b","01.zip")) {
+                cache.beginPartial(id,name,key,"\"v1\"",5).writeBytes(byteArrayOf(1,2))
+                assertEquals(PartialTransfer(2,5,"\"v1\""),cache.loadPartial(id,name,key))
+                assertEquals(2L,cache.snapshot(id)?.bytes)
+                assertNull(cache.loadPartial(id,name,"c".repeat(64)))
+                assertFalse(cache.partialFile(id).exists())
+                cache.beginPartial(id,name,key,"W/\"v1\"",5).writeBytes(byteArrayOf(1,2))
+                assertNull(cache.loadPartial(id,name,key))
+            }
+        } finally { dir.deleteRecursively() }
+    }
 
     @Test fun validatesResponseBeforeWriting() {
         response().use { LitresAudioFileTransfer.checkResponse(it, 3) }
