@@ -18,11 +18,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     override val supportsSeries = true
     override val supportsSerial = true
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC, BookKind.SERIES)
-    // The existing GraphQL request is verified only with an empty types array.
-    // These are host projections, not claimed server capabilities.
-    override val searchCapabilities = SearchCapabilities(localCategories=setOf(
-        SearchType.TEXT_ALL, SearchType.TEXT, SearchType.TEXT_AND_COMICS,
-        SearchType.AUDIO, SearchType.SERIAL, SearchType.COMIC, SearchType.SERIES))
+    override val searchCapabilities = SearchCapabilities(serverCategories=categoryTypes.keys)
     override val downloadKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC)
     override fun displayBookId(book: BookReference) = book.id.substringAfter(':')
     override fun publicSourceUrl(book: BookReference): String? {
@@ -41,15 +37,21 @@ class YandexCatalogProvider(private val client: OkHttpClient,
 
     override suspend fun search(request: SearchRequest): SearchResponse {
         if (!searchCapabilities.supports(request)) throw CatalogFailure("unavailable")
-        return SearchResponse.fromLegacy(search(request.query,request.cursor))
+        val page=searchPage(request.query,request.cursor,categoryTypes.getValue(request.category))
+        // The server must honor the requested category; never retry as ALL.
+        if (page.books.any { !request.category.matches(it) }) throw CatalogFailure("invalid")
+        return SearchResponse.fromLegacy(page)
     }
 
-    override suspend fun search(query: String, cursor: String?): SearchPage {
+    override suspend fun search(query: String, cursor: String?): SearchPage =
+        searchPage(query,cursor,emptyList())
+
+    private suspend fun searchPage(query: String,cursor: String?,types: List<String>): SearchPage {
         val text = query.trim()
         require(text.length in 1..200 && (cursor?.length ?: 0) <= 4096)
         val payload = JSONObject().put("operationName", "Search").put("query", QUERY)
             .put("variables", JSONObject().put("query", JSONObject().put("query", text)
-                .put("cursor", cursor ?: "").put("noMisspell", false).put("types", org.json.JSONArray())))
+                .put("cursor", cursor ?: "").put("noMisspell", false).put("types", org.json.JSONArray(types))))
         val request = Request.Builder().url("https://api-gateway.bookmate.yandex.net/graphql")
             .header("Accept", "application/json").header("User-Agent", "BookFetch-Android/1")
             .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
@@ -178,6 +180,16 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         }
 
     companion object {
+        // Verified live SearchParamsInput types, combinations use OR.
+        private val categoryTypes = mapOf(
+            SearchType.ALL to emptyList(),
+            SearchType.TEXT to listOf("TEXTBOOK"),
+            SearchType.TEXT_ALL to listOf("TEXTBOOK","SERIAL"),
+            SearchType.TEXT_AND_COMICS to listOf("TEXTBOOK","SERIAL","COMICBOOK"),
+            SearchType.AUDIO to listOf("AUDIOBOOK"),
+            SearchType.SERIAL to listOf("SERIAL"),
+            SearchType.COMIC to listOf("COMICBOOK"),
+            SearchType.SERIES to listOf("SERIES"))
         private const val MAX_BYTES = 2 * 1024 * 1024
         private val paths = mapOf("TextBook" to "books", "AudioBook" to "audiobooks",
             "ComicBook" to "comicbooks", "TextSerial" to "serials", "Series" to "series")

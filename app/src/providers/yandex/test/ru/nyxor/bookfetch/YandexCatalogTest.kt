@@ -13,33 +13,56 @@ import okhttp3.Response
 import okhttp3.Protocol
 
 class YandexCatalogTest {
-    @Test fun unifiedAdapterUsesOnlyDeclaredUnfilteredRequest() = runBlocking {
+    @Test fun unifiedAdapterUsesVerifiedServerTypesAndCursor() = runBlocking {
         val bodies=mutableListOf<JSONObject>()
         val client=OkHttpClient.Builder().addInterceptor { chain ->
             val buffer=okio.Buffer()
             chain.request().body!!.writeTo(buffer)
-            bodies.add(JSONObject(buffer.readUtf8()))
+            val payload=JSONObject(buffer.readUtf8())
+            bodies.add(payload)
+            val query=payload.getJSONObject("variables").getJSONObject("query")
+            val types=query.getJSONArray("types")
+            val names=(0 until types.length()).map { types.getString(it) }
+            val rows=when(names) {
+                listOf("AUDIOBOOK") -> """{"__typename":"AudioBook","book":{"uuid":"aud","name":"Audio"}}"""
+                listOf("TEXTBOOK","SERIAL") -> """{"__typename":"TextBook","book":{"uuid":"txt","name":"Book"}},{"__typename":"TextSerial","book":{"uuid":"ser","name":"Serial"}}"""
+                else -> error("Unexpected types")
+            }
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(200).message("Fixture").body("""{"data":{"search":{"page":[
-                    {"__typename":"TextBook","book":{"uuid":"abc","name":"Book"}},
-                    {"__typename":"AudioBook","book":{"uuid":"def","name":"Audio"}}],"cursor":"next"}}}"""
+                .code(200).message("Fixture").body("""{"data":{"search":{"page":[$rows],"cursor":"next"}}}"""
                     .toResponseBody("application/json".toMediaType())).build()
         }.build()
         val provider=YandexCatalogProvider(client)
         val requested=SearchRequest("fixture",category=SearchType.AUDIO)
-        val planned=provider.searchCapabilities.requestForUnifiedSearch(requested)
-        assertEquals(SearchType.ALL,planned?.category)
-        assertFalse(provider.searchCapabilities.supports(requested))
-        assertTrue(provider.searchCapabilities.supportsUnifiedSearch(requested))
+        assertTrue(provider.searchCapabilities.supports(requested))
+        assertEquals(requested,provider.searchCapabilities.requestForUnifiedSearch(requested))
         assertNull(provider.searchCapabilities.requestForUnifiedSearch(requested.copy(filters=setOf(SearchFilter.HIGH_RATED))))
-        val response=provider.search(requireNotNull(planned))
-        assertEquals(listOf(BookKind.TEXT,BookKind.AUDIO),response.items.map { it.kind })
+        val response=provider.search(requested)
+        assertEquals(listOf(BookKind.AUDIO),response.items.map { it.kind })
         assertEquals("next",response.nextCursor)
         assertNull(response.totalCount)
         assertNull(response.categoryCounts)
-        val query=bodies.single().getJSONObject("variables").getJSONObject("query")
-        assertEquals(0,query.getJSONArray("types").length())
-        assertEquals("fixture",query.getString("query"))
+        provider.search(requested.copy(cursor=response.nextCursor))
+        val combined=provider.search(requested.copy(category=SearchType.TEXT_ALL))
+        assertEquals(listOf(BookKind.TEXT,BookKind.SERIAL),combined.items.map { it.kind })
+        val queries=bodies.map { it.getJSONObject("variables").getJSONObject("query") }
+        assertEquals("AUDIOBOOK",queries[0].getJSONArray("types").getString(0))
+        assertEquals("next",queries[1].getString("cursor"))
+        assertEquals(2,queries[2].getJSONArray("types").length())
+        assertEquals("fixture",queries[0].getString("query"))
+        Unit
+    }
+
+    @Test fun unsupportedCategoryAndFiltersNeverReachTransport() = runBlocking {
+        val client=OkHttpClient.Builder().addInterceptor { error("Unexpected request") }.build()
+        val provider=YandexCatalogProvider(client)
+        for(request in listOf(SearchRequest("fixture",SearchType.PERSON),
+            SearchRequest("fixture",SearchType.AUDIO,setOf(SearchFilter.HIGH_RATED)))) {
+            try {
+                provider.search(request)
+                fail("Expected unsupported options")
+            } catch(e: CatalogFailure) { assertEquals("unavailable",e.code) }
+        }
         Unit
     }
 
