@@ -16,7 +16,8 @@ class FoundationAudioGrantTest {
         .put("purchased_at", JSONObject.NULL).put("is_available_with_subscription", true)
         .put("is_available_with_litres_subscription", true)
         .put("art_subscription_status_for_user", "active_subscription")
-        .put("is_art_online_readable", true)
+        .put("is_subscription_art", true).put("my_art_status", 0)
+        .put("is_art_online_readable", false)
     private fun rejected(block: () -> Unit) {
         try { block(); fail("Expected catalog failure") } catch (_: CatalogFailure) {}
     }
@@ -28,6 +29,20 @@ class FoundationAudioGrantTest {
         rejected { FoundationAudioExport.requireCandidate(subscription().put("art_subscription_status_for_user","expired"), "10") }
         rejected { FoundationAudioExport.requireCandidate(subscription().put("is_files_pending_for_download",true), "10") }
         rejected { FoundationAudioExport.requireCandidate(owned(), "11") }
+    }
+
+    @Test fun audio003SubscriptionMetadataIsOnlyAnExportCandidate() {
+        for (id in listOf(33579126, 2469805)) {
+            val art = subscription().put("id",id)
+            FoundationAudioExport.requireCandidate(art,id.toString())
+        }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("is_subscription_art",false),"10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("is_available_with_subscription",false),"10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("is_available_with_litres_subscription",false),"10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("can_be_downloaded",false),"10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("allowed",false),"10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("is_drm",true),"10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().apply { remove("art_subscription_status_for_user") },"10") }
     }
 
     @Test fun requiresExactOfficialLinkAndChapterIdentity() {

@@ -23,18 +23,22 @@ internal object FoundationAudioExport {
     fun requireCandidate(art: JSONObject, bookId: String) {
         if (positiveLong(art.opt("id")).toString() != FoundationEbookExport.requireId(bookId) ||
             art.opt("art_type") != 1 || art.opt("is_drm") != false ||
-            art.opt("is_files_pending_for_download") != false)
+            art.opt("is_files_pending_for_download") != false ||
+            art.opt("can_be_downloaded") == false || art.opt("allowed") == false)
             throw CatalogFailure("unavailable")
         val purchasedAt = art.opt("purchased_at")
         val purchased = (purchasedAt is String && purchasedAt.isNotBlank() &&
             purchasedAt.none { it.isISOControl() }) || (purchasedAt is Number && purchasedAt.toLong() > 0)
         val owned = purchased && art.opt("my_art_status") == 1 &&
             art.opt("is_subscription_art") == false
+        // AUDIO-003: both verified subscription audiobooks report online_readable=false.
+        // This is a candidate for the official export request, not permission to
+        // download. A fresh server-issued export link remains mandatory.
         val subscription = art.has("purchased_at") && art.isNull("purchased_at") &&
+            art.opt("is_subscription_art") == true &&
             art.opt("is_available_with_subscription") == true &&
             art.opt("is_available_with_litres_subscription") == true &&
-            art.opt("art_subscription_status_for_user") == "active_subscription" &&
-            art.opt("is_art_online_readable") == true
+            art.opt("art_subscription_status_for_user") == "active_subscription"
         if (!owned && !subscription) throw CatalogFailure("unavailable")
     }
 
