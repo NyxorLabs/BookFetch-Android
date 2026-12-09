@@ -32,7 +32,7 @@ jobs:
         run: gradle --no-daemon -PbookfetchProviders=litres :provider-litres:testDebugUnitTest
       - name: Verify search pagination state
         if: matrix.providers == 'litres'
-        run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.ProviderSearchStateTest' --tests 'ru.nyxor.bookfetch.SearchEngineTest' --tests 'ru.nyxor.bookfetch.MultiSearchEngineTest'
+        run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.ProviderSearchStateTest' --tests 'ru.nyxor.bookfetch.SearchEngineTest' --tests 'ru.nyxor.bookfetch.MultiSearchEngineTest' --tests 'ru.nyxor.bookfetch.UnifiedSearchStateTest'
       - name: Verify original ebook formats and validation
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.EbookFormatTest' --tests 'ru.nyxor.bookfetch.EbookValidationTest' --tests 'ru.nyxor.bookfetch.SingleFileNamesTest' --tests 'ru.nyxor.bookfetch.ProviderDownloadRequestTest' --tests 'ru.nyxor.bookfetch.EbookFileTransferTest' --tests 'ru.nyxor.bookfetch.QueueStatesTest' --tests 'ru.nyxor.bookfetch.SavedBooksTest' --tests 'ru.nyxor.bookfetch.ResumeProtocolTest' --tests 'ru.nyxor.bookfetch.AudioProfilesTest'

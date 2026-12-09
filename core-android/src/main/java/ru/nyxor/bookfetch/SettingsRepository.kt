@@ -20,7 +20,8 @@ enum class AppTheme {
 }
 
 data class AppSettings(val theme: AppTheme = AppTheme.SYSTEM, val folderUri: String? = null, val parallelDownloads: Int = 1,
-    val audioProfiles: List<AudioProfile> = emptyList(), val defaultAudioProfile: String = AudioProfiles.DEFAULT)
+    val audioProfiles: List<AudioProfile> = emptyList(), val defaultAudioProfile: String = AudioProfiles.DEFAULT,
+    val searchSourceIds: Set<String>? = null)
 private val Context.settingsStore by preferencesDataStore(name = "bookfetch_settings")
 
 class SettingsRepository(context: Context) {
@@ -32,11 +33,18 @@ class SettingsRepository(context: Context) {
     private val parallelKey = intPreferencesKey("parallel_downloads")
     private val profilesKey = stringPreferencesKey("audio_profiles_v1")
     private val defaultProfileKey = stringPreferencesKey("audio_default_profile")
+    private val searchSourcesKey = stringSetPreferencesKey("search_source_ids_v1")
     private val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
     val settings: Flow<AppSettings> = store.data.map {
         AppSettings(AppTheme.fromStored(it[themeKey]), it[folderKey], normalizeParallelism(it[parallelKey] ?: 1),
-            AudioProfiles.decode(it[profilesKey]), it[defaultProfileKey] ?: AudioProfiles.DEFAULT)
+            AudioProfiles.decode(it[profilesKey]), it[defaultProfileKey] ?: AudioProfiles.DEFAULT,
+            it[searchSourcesKey]?.toSet())
+    }
+
+    suspend fun setSearchSources(ids: Set<String>) {
+        require(ids.isNotEmpty() && ids.all { it.isNotBlank() })
+        store.edit { it[searchSourcesKey] = ids.toSet() }
     }
 
     suspend fun upsertAudioProfile(profile: AudioProfile) {

@@ -102,6 +102,11 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     var selectedSourceId by rememberSaveable { mutableStateOf("") }
     val searchProvider=searchSources.firstOrNull { it.id==selectedSourceId } ?: searchSources.firstOrNull()
     val searchQueryState=rememberSaveableStateHolder()
+    // Until Yandex migration, keep its existing local-category screen in legacy-only builds.
+    val useUnifiedSearch=searchSources.any { it.searchCapabilities.serverCategories.any { type -> type != ru.nyxor.bookfetch.provider.SearchType.ALL } }
+    val unifiedSearch=remember { UnifiedSearchSession() }
+    var unifiedQuery by rememberSaveable { mutableStateOf("") }
+    val unifiedSourceIds=effectiveSearchSources(settings.searchSourceIds,searchSources)
     var catalogOpened by rememberSaveable { mutableStateOf<String?>(null) }
     val openedProvider = catalogOpened?.let(app.providers::get)
     val catalogsScroll=rememberScrollState()
@@ -156,6 +161,12 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                     if(provider==null) Column(modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                                         Text(stringResource(R.string.search),style=MaterialTheme.typography.headlineSmall)
                                         Text(stringResource(R.string.search_empty))
+                                    } else if (useUnifiedSearch) {
+                                        ProviderSearchScreen(provider,app.coverLoader,queue,settings,
+                                            unifiedSearch.actions,searchScope,unifiedSearch.actions.scroll,
+                                            unifiedQuery,{unifiedQuery=it},jobs.value.orEmpty(),modifier,
+                                            sources=searchSources,unified=unifiedSearch,selectedIds=unifiedSourceIds,
+                                            onSelectSources={ app.settings.setSearchSources(it) }) { selected=Page.DOWNLOADS.name }
                                     } else key(provider.id) {
                                         searchQueryState.SaveableStateProvider(provider.id) {
                                             var searchQuery by rememberSaveable { mutableStateOf("") }

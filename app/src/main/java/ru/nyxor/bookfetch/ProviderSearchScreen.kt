@@ -40,6 +40,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     searchState: ProviderSearchState, searchScope: CoroutineScope, scroll: LazyListState,
     query: String, onQueryChange: (String)->Unit, jobs: List<DownloadJobEntity>, modifier: Modifier,
     sources: List<BookProvider> = listOf(provider), onSelectSource: (String) -> Unit = {},
+    unified: UnifiedSearchSession? = null, selectedIds: Set<String> = setOf(provider.id),
+    onSelectSources: suspend (Set<String>) -> Unit = {},
     onOpenDownloads: () -> Unit) {
     val context=LocalContext.current
     val language=LocalConfiguration.current.locales[0].language
@@ -51,7 +53,11 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     LaunchedEffect(searchState,provider.searchKinds) {
         if(searchState.category!=category) searchState.category=category
     }
-    val books=remember(results.books,category) { results.visible(category) }
+    val books=if (unified != null) unified.snapshot?.books.orEmpty()
+        else remember(results.books,category) { results.visible(category) }
+    val registry=remember(sources) { ProviderRegistry(sources) }
+    fun providerFor(book: BookReference): BookProvider? = registry.get(book.providerId)
+    fun bookKey(book: BookReference): String = if (unified == null) book.id else unifiedBookKey(book)
     val cursor=results.cursor
     val busy=results.status==SearchStatus.LOADING
     val changed=results.activeQuery.isNotBlank() && results.activeQuery!=query.trim()
@@ -84,9 +90,10 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
     fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat, ebookFormat: EbookFormat? = null, audioSourceVariant: String? = null) {
-        if (enqueueBusy != null || batchBusy) return
-        enqueueBusy = book.id
-        enqueueMessages.remove(book.id)
+        if (enqueueBusy != null || batchBusy || providerFor(book)?.offersDownload(book) != true) return
+        val key=bookKey(book)
+        enqueueBusy = key
+        enqueueMessages.remove(key)
         searchScope.launch {
             try {
                 val added = queue.enqueue(book, exportAuthorized = true, quality = quality, mergeAudio = selected.mode.merge,
@@ -94,15 +101,16 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes },
                     comicFormat = comicFormat.stored.takeIf { book.kind=="ComicBook" },
                     ebookFormat = ebookFormat?.id, audioSourceVariant = audioSourceVariant)
-                enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
+                enqueueMessages[key] = if (added) R.string.queue_added else R.string.queue_duplicate
                 if (added) DownloadForegroundService.requestStart(context, queue)
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { enqueueMessages[book.id] = R.string.queue_error }
+            catch (_: Exception) { enqueueMessages[key] = R.string.queue_error }
             finally { enqueueBusy = null }
         }
     }
 
     fun openSerial(book: BookReference) {
+        val provider=providerFor(book) ?: return
         serialJob?.cancel()
         val request=++serialRequest
         serialBook=book
@@ -128,6 +136,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     }
 
     fun openSeries(book: BookReference, membership: SeriesReference? = null) {
+        val provider=providerFor(book) ?: return
         seriesJob?.cancel()
         seriesMembership=membership
         seriesBook=book
@@ -152,7 +161,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
 
     fun enqueueSeries(items: List<BookReference>, profile: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat) {
         if (batchBusy || items.isEmpty()) return
-        val seriesId=seriesBook?.id ?: return
+        val seriesId=seriesBook?.let(::bookKey) ?: return
         batchBusy=true
         batchResult=null
         var added=0
@@ -259,6 +268,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             })
     }
     seriesBook?.let { series ->
+        val provider=providerFor(series) ?: return@let
         val individual=seriesMembership != null
         val available=seriesContents?.books.orEmpty().filter {
             provider.offersDownload(it) && (it.providerId to it.id) !in byBook
@@ -342,6 +352,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             }})
     }
     pending?.let { book ->
+        val provider=providerFor(book) ?: return@let
         if ((provider.supportsEbookFormats && book.kind == BookKind.TEXT) ||
             (provider.supportsOriginalComicFormats && book.kind == BookKind.COMIC)) {
             EbookExportDialog(provider, book, onClose = { pending = null }, onConfirm = { format ->
@@ -388,11 +399,16 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.search_cancel_action)) } })
     }
-    val editionCounts=remember(results.books) { results.books.groupingBy { listOf(it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
+    val editionCounts=remember(books) { books.groupingBy { listOf(it.providerId,it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         item(key="search-header",contentType="header") {
-            Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            if (unified != null) {
+                UnifiedSearchHeader(unified,registry,sources,selectedIds,query,onQueryChange,
+                    searchScope,onSelectSources,sourceOpenError,
+                    onReset={ sourceOpenError=false; scroll.requestScrollToItem(0); focus.clearFocus() },
+                    onPage={ queue.rememberCovers(it) })
+            } else Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(R.string.search),style=MaterialTheme.typography.headlineSmall)
                 if (sources.size > 1) {
                     var expanded by remember { mutableStateOf(false) }
@@ -486,7 +502,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 }
             }
         }
-        items(books,key={"book-"+it.id},contentType={"book"}) { book ->
+        items(books,key={"book-"+bookKey(it)},contentType={"book"}) { book ->
+            val provider=providerFor(book) ?: return@items
             Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val cover = remember(provider, book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
@@ -494,6 +511,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         contentDescription = null, modifier = Modifier.width(64.dp).height(90.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(book.title, style = MaterialTheme.typography.titleMedium)
+                        if (unified != null) Text(stringResource(R.string.search_source,provider.displayName(language)),
+                            style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
                         if (book.authors.isNotEmpty()) Text(book.authors.joinToString(", "))
                         Text(stringResource(when(book.kind) {
                             "TextBook" -> R.string.kind_text
@@ -501,10 +520,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             "ComicBook" -> if (book.providerId == "litres") R.string.kind_comic_pdf else R.string.kind_comic
                             "TextSerial" -> R.string.kind_serial
                             "Series" -> R.string.kind_series
+                            BookKind.PERSON -> R.string.search_kind_person
+                            BookKind.AUTHOR -> R.string.search_kind_author
                             else -> R.string.kind_unknown
                         }))
                         BookEditionDetails(book)
-                        if((editionCounts[listOf(book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
+                        if((editionCounts[listOf(book.providerId,book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
                             Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),style=MaterialTheme.typography.bodySmall)
                         book.itemCount?.let { Text(stringResource(if(book.kind=="TextSerial") R.string.serial_count else R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
                         if (book.kind=="TextSerial" && provider.supportsSerial) {
@@ -512,7 +533,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         }
                         if (book.kind == "Series" && provider.supportsSeries) {
                             Button(enabled=!batchBusy,onClick={openSeries(book)},modifier=Modifier.testTag("search-series-"+book.id)) { Text(stringResource(R.string.series_open)) }
-                            seriesResults[book.id]?.let { result ->
+                            seriesResults[bookKey(book)]?.let { result ->
                                 Text(stringResource(R.string.series_result,result.first,result.second),
                                     style=MaterialTheme.typography.bodySmall,
                                     color=if(result.second>0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
@@ -523,8 +544,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         }
                         if (provider.offersDownload(book)) {
                             val queued = byBook[book.providerId to book.id]
-                            val adding = enqueueBusy == book.id
-                            val message = enqueueMessages[book.id]
+                            val adding = enqueueBusy == bookKey(book)
+                            val message = enqueueMessages[bookKey(book)]
                             if (queued != null) {
                                 DownloadJobSummary(queued, compact = true)
                                 if (engineError && queued.state == QueueStates.QUEUED) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -567,7 +588,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 }
             }
         }
-        if(cursor!=null || (results.totalItems!=null && results.books.isNotEmpty()))
+        if (unified != null) {
+            item(key="search-unified-more",contentType="footer") {
+                UnifiedSearchFooter(unified,registry,selectedIds,query,searchScope,
+                    onPage={ queue.rememberCovers(it) })
+            }
+        } else if(cursor!=null || (results.totalItems!=null && results.books.isNotEmpty()))
             item(key="search-more",contentType="footer") {
                 Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     SearchPaginationSummary(results)
