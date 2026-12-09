@@ -56,6 +56,11 @@ internal class FoundationSearchCatalog(
     override val id = "litres"
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
+    override val supportsSeriesFromBook get() = exportAccount != null
+    override suspend fun seriesForBook(bookId: String, seriesId: String) = withContext(Dispatchers.IO) {
+        val account = exportAccount ?: throw CatalogFailure("unavailable")
+        account.seriesForBook(bookId,seriesId).contents
+    }
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC)
     override val supportsEbookFormats get() = exportAccount != null
     override val supportsOriginalComicFormats get() = exportAccount != null

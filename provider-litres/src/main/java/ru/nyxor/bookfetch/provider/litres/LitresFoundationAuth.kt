@@ -55,7 +55,9 @@ internal class LitresFoundationAuth(
         SEARCH("https://api.litres.ru/foundation/api/search".toHttpUrl()),
         EBOOK_ART("https://api.litres.ru/foundation/api/arts".toHttpUrl()),
         EBOOK_GROUPED("https://api.litres.ru/foundation/api/arts".toHttpUrl()),
-        EBOOK_LINK("https://api.litres.ru/foundation/api/arts/files".toHttpUrl())
+        EBOOK_LINK("https://api.litres.ru/foundation/api/arts/files".toHttpUrl()),
+        SERIES_DETAIL("https://api.litres.ru/foundation/api/series".toHttpUrl()),
+        SERIES_AROUND("https://api.litres.ru/foundation/api/arts".toHttpUrl())
     }
 
     private class State {
@@ -325,6 +327,47 @@ internal class LitresFoundationAuth(
         catch (_: IOException) { throw CatalogFailure("network") }
         catch (_: JSONException) { throw CatalogFailure(phase) }
         catch (_: IllegalArgumentException) { throw CatalogFailure(phase) }
+    }
+
+    /** Read-only catalog discovery, independent of export authorization. */
+    fun seriesForBook(session: FoundationSession, bookId: String, seriesId: String): FoundationSeriesResult {
+        FoundationEbookExport.requireId(bookId)
+        FoundationEbookExport.requireId(seriesId)
+        if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
+            !headerValue(session.sid) || !headerValue(session.supersid))
+            throw CatalogFailure("auth")
+        return try {
+            val state = State()
+            state.sid = session.sid
+            state.supersid = session.supersid
+            state.cookies.addAll(session.cookies.filter {
+                it.domain in allowedDomains && it.expiresAt > System.currentTimeMillis()
+            })
+            if (profile(state) != session.accountId) throw CatalogFailure("auth")
+            val art = data(request(state,Endpoint.EBOOK_ART,segments=listOf(bookId)))
+            if (art.opt("id").toString() != bookId ||
+                FoundationSeriesProtocol.memberships(art).none { it.id == seriesId })
+                throw CatalogFailure("unavailable")
+            val detail = data(request(state,Endpoint.SERIES_DETAIL,segments=listOf(seriesId)))
+            val payload = apiPayload(request(state,Endpoint.SERIES_AROUND,
+                segments=listOf(bookId,"series","arts","around")))
+            FoundationSeriesResult(verified(state,session.accountId).session,
+                FoundationSeriesProtocol.normalize(detail,payload,seriesId))
+        } catch (e: ProtocolError) {
+            throw CatalogFailure(when(val reason=e.result) {
+                is FoundationAuthResult.Rejected -> when(reason.status) {
+                    401,403 -> "auth"
+                    429 -> "rate"
+                    in 500..599 -> "network"
+                    else -> "unavailable"
+                }
+                FoundationAuthResult.ChallengeRequired -> "auth"
+                else -> "invalid"
+            })
+        } catch (e: CatalogFailure) { throw e }
+        catch (_: IOException) { throw CatalogFailure("network") }
+        catch (_: JSONException) { throw CatalogFailure("invalid") }
+        catch (_: IllegalArgumentException) { throw CatalogFailure("invalid") }
     }
 
     private fun profile(state: State): Long {

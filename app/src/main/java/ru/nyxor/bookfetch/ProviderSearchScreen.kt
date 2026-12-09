@@ -69,6 +69,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     var serialJob by remember { mutableStateOf<Job?>(null) }
     var serialRequest by remember { mutableIntStateOf(0) }
     var seriesBook by remember { mutableStateOf<BookReference?>(null) }
+    var seriesMembership by remember { mutableStateOf<SeriesReference?>(null) }
     var seriesContents by remember { mutableStateOf<SeriesContents?>(null) }
     var seriesError by remember { mutableStateOf<String?>(null) }
     var seriesBusy by remember { mutableStateOf(false) }
@@ -126,8 +127,9 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         serialBusy=false
     }
 
-    fun openSeries(book: BookReference) {
+    fun openSeries(book: BookReference, membership: SeriesReference? = null) {
         seriesJob?.cancel()
+        seriesMembership=membership
         seriesBook=book
         seriesContents=null
         seriesError=null
@@ -139,7 +141,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         seriesBusy=true
         seriesJob=scope.launch {
             try {
-                val response=provider.series(book.id)
+                val response=if (membership != null) provider.seriesForBook(book.id,membership.id) else provider.series(book.id)
                 seriesContents=response.copy(books=provider.validateBooks(response.books))
             } catch (e: CancellationException) { throw e }
             catch (e: CatalogFailure) { seriesError=e.code }
@@ -259,25 +261,26 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             })
     }
     seriesBook?.let { series ->
+        val individual=seriesMembership != null
         val available=seriesContents?.books.orEmpty().filter {
             provider.offersDownload(it) && (it.providerId to it.id) !in byBook
         }
         val selection=available.filter { it.id in seriesSelected }
         val hasAudio=selection.any { it.kind=="AudioBook" }
         AlertDialog(onDismissRequest={ if (!batchBusy) { seriesJob?.cancel(); seriesBook=null } },
-            title={Text(series.title)},
+            title={Text(seriesMembership?.title ?: series.title)},
             text={
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     if (seriesBusy || batchBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     seriesError?.let {
                         Text(stringResource(if (it=="auth") R.string.series_auth else R.string.search_failed),
                             color=MaterialTheme.colorScheme.error)
-                        TextButton(onClick={openSeries(series)}) { Text(stringResource(R.string.search)) }
+                        TextButton(onClick={openSeries(series,seriesMembership)}) { Text(stringResource(R.string.search)) }
                     }
                     seriesContents?.let { contents ->
                         if(contents.limited) Text(stringResource(R.string.series_limited))
                         if(contents.books.isEmpty()) Text(stringResource(R.string.search_no_results))
-                        Row {
+                        if (!individual) Row {
                             TextButton(enabled=!batchBusy && available.isNotEmpty(),
                                 onClick={seriesSelected=available.map { it.id }.toSet()}) { Text(stringResource(R.string.series_select_all)) }
                             TextButton(enabled=!batchBusy,onClick={seriesSelected=emptySet()}) { Text(stringResource(R.string.series_clear)) }
@@ -286,12 +289,14 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             val eligible=book in available && !batchBusy
                             val checked=book.id in seriesSelected && book in available
                             Row(Modifier.fillMaxWidth().heightIn(min=48.dp)
-                                .toggleable(value=checked,enabled=eligible,role=Role.Checkbox,
-                                    onValueChange={ selected -> seriesSelected=if(selected) seriesSelected+book.id else seriesSelected-book.id })
+                                .then(if (individual) Modifier else Modifier.toggleable(value=checked,enabled=eligible,role=Role.Checkbox,
+                                    onValueChange={ selected -> seriesSelected=if(selected) seriesSelected+book.id else seriesSelected-book.id }))
                                 .padding(vertical=4.dp),
                                 verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                                Checkbox(checked=checked,enabled=eligible,onCheckedChange=null)
-                                Spacer(Modifier.width(8.dp))
+                                if (!individual) {
+                                    Checkbox(checked=checked,enabled=eligible,onCheckedChange=null)
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 Column(Modifier.weight(1f)) {
                                     Text(listOfNotNull(book.position,book.title).joinToString(". "))
                                     Text(stringResource(when(book.kind) {
@@ -303,6 +308,14 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                                     if ((book.providerId to book.id) in byBook) Text(stringResource(R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
                                     else if (!provider.offersDownload(book)) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
                                 }
+                                if (individual && eligible) TextButton(enabled=enqueueBusy==null,onClick={
+                                    seriesJob?.cancel()
+                                    seriesBook=null
+                                    selectedQuality=AudioQuality.MAX
+                                    selectedComicFormat=ComicFormat.CBZ
+                                    selectedProfile=AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
+                                    pending=book
+                                }) { Text(stringResource(R.string.ebook_download)) }
                             }
                         }
                         if(hasAudio) {
@@ -322,7 +335,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     }
                 }
             },
-            confirmButton={TextButton(enabled=selection.isNotEmpty() && !batchBusy && !seriesBusy,
+            confirmButton={if (!individual) TextButton(enabled=selection.isNotEmpty() && !batchBusy && !seriesBusy,
                 onClick={enqueueSeries(selection,selectedProfile.selection,selectedQuality,selectedComicFormat)}) {
                 Text(stringResource(R.string.series_download_selected,selection.size))
             }},
@@ -498,6 +511,14 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         book.itemCount?.let { Text(stringResource(if(book.kind=="TextSerial") R.string.serial_count else R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }
                         if (book.kind=="TextSerial" && provider.supportsSerial) {
                             Button(enabled=!batchBusy,onClick={openSerial(book)}) { Text(stringResource(R.string.serial_open)) }
+                        }
+                        if (provider.supportsSeriesFromBook) {
+                            book.relatedSeries.forEach { membership ->
+                                TextButton(enabled=!batchBusy,onClick={openSeries(book,membership)},
+                                    modifier=Modifier.testTag("book-series-"+book.id+"-"+membership.id)) {
+                                    Text(stringResource(R.string.series_open)+" · "+membership.title)
+                                }
+                            }
                         }
                         if (book.kind == "Series" && provider.supportsSeries) {
                             Button(enabled=!batchBusy,onClick={openSeries(book)},modifier=Modifier.testTag("search-series-"+book.id)) { Text(stringResource(R.string.series_open)) }

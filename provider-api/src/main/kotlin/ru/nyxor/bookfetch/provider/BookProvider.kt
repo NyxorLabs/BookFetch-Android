@@ -11,6 +11,8 @@ object BookKind {
     fun downloadable(kind: String): Boolean = kind in setOf(TEXT, AUDIO, SERIAL, COMIC)
 }
 
+data class SeriesReference(val id: String, val title: String, val position: Int? = null)
+
 data class BookReference(
     val providerId: String,
     val id: String,
@@ -23,7 +25,8 @@ data class BookReference(
     val itemCount: Int? = null,
     val publisher: String? = null,
     val translators: List<String> = emptyList(),
-    val narrators: List<String> = emptyList()
+    val narrators: List<String> = emptyList(),
+    val relatedSeries: List<SeriesReference> = emptyList()
 )
 
 data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false)
@@ -57,6 +60,7 @@ interface BookProvider {
     val supportsSearch: Boolean get() = true
     val publicSearch: Boolean get() = false
     val supportsSeries: Boolean get() = false
+    val supportsSeriesFromBook: Boolean get() = false
     val supportsSerial: Boolean get() = false
     /** Categories returned by search, including non-downloadable collections. */
     val searchKinds: Set<String> get() = emptySet()
@@ -83,6 +87,7 @@ interface BookProvider {
     suspend fun ebookFormats(bookId: String): List<EbookFormat> = throw CatalogFailure("unavailable")
     suspend fun acquisitions(bookId: String): List<Acquisition>
     suspend fun series(bookId: String): SeriesContents = throw CatalogFailure("unavailable")
+    suspend fun seriesForBook(bookId: String, seriesId: String): SeriesContents = throw CatalogFailure("unavailable")
     suspend fun serial(bookId: String): SerialContents = throw CatalogFailure("unavailable")
 }
 

@@ -111,7 +111,8 @@ internal object FoundationLibraryProtocol {
             books.putIfAbsent(id, BookReference("litres", id, title,
                 authors = names("author"), coverUrl = clean(row.opt("cover_url"))?.let(::cover),
                 kind = kind, sourceUrl = source, publisher = names("publisher").firstOrNull(),
-                translators = names("translator"), narrators = names("reader")))
+                translators = names("translator"), narrators = names("reader"),
+                relatedSeries = FoundationSeriesProtocol.memberships(row)))
         }
         val pagination = payload.optJSONObject("pagination")
         val next = if (pagination == null || !pagination.has("next_page")) null
