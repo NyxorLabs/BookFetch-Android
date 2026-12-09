@@ -1,0 +1,46 @@
+package ru.nyxor.bookfetch.provider.litres
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import ru.nyxor.bookfetch.provider.CatalogFailure
+
+class FoundationAudioGrantTest {
+    private val chapter = FoundationAudioChapter("20", 1, "01.mp3", 123L)
+    private fun owned() = JSONObject().put("id", 10).put("art_type", 1)
+        .put("is_drm", false).put("is_files_pending_for_download", false)
+        .put("purchased_at", "2026-01-01").put("my_art_status", 1)
+        .put("is_subscription_art", false)
+    private fun subscription() = JSONObject().put("id", 10).put("art_type", 1)
+        .put("is_drm", false).put("is_files_pending_for_download", false)
+        .put("purchased_at", JSONObject.NULL).put("is_available_with_subscription", true)
+        .put("is_available_with_litres_subscription", true)
+        .put("art_subscription_status_for_user", "active_subscription")
+        .put("is_art_online_readable", true)
+    private fun rejected(block: () -> Unit) {
+        try { block(); fail("Expected catalog failure") } catch (_: CatalogFailure) {}
+    }
+    @Test fun permitsCandidateButRejectsUnentitledOrProtectedArt() {
+        FoundationAudioExport.requireCandidate(owned(), "10")
+        FoundationAudioExport.requireCandidate(subscription(), "10")
+        rejected { FoundationAudioExport.requireCandidate(owned().put("is_drm",true), "10") }
+        rejected { FoundationAudioExport.requireCandidate(owned().put("my_art_status",0), "10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("art_subscription_status_for_user","expired"), "10") }
+        rejected { FoundationAudioExport.requireCandidate(subscription().put("is_files_pending_for_download",true), "10") }
+        rejected { FoundationAudioExport.requireCandidate(owned(), "11") }
+    }
+
+    @Test fun requiresExactOfficialLinkAndChapterIdentity() {
+        val url = "https://content.litres.ru/download_book?art_id=10&file_id=20&mimetype=audio%2Fmpeg&fname=01.mp3&md5=synthetic"
+        fun data(value: String) = JSONObject().put("link", value)
+        assertEquals(url, FoundationAudioExport.link(data(url),"10",chapter).toString())
+        for (invalid in listOf(
+            url.replace("content.litres.ru","example.org"),
+            url.replace("file_id=20","file_id=21"),
+            url.replace("art_id=10","art_id=11"),
+            url.replace("01.mp3","02.mp3"),
+            url.replace("audio%2Fmpeg","text%2Fhtml"),
+            url + "&file_id=21"
+        )) rejected { FoundationAudioExport.link(data(invalid),"10",chapter) }
+    }
+}

@@ -249,6 +249,51 @@ internal class LitresFoundationAuth(
         catch (_: IllegalArgumentException) { throw CatalogFailure("invalid") }
     }
 
+    /** Discover original chapters or resolve one fresh official export link.
+     * Revalidate account and candidate for each call. Refusal is terminal.
+     */
+    fun audioExport(session: FoundationSession, bookId: String, chapterId: String?): FoundationAudioResult {
+        FoundationEbookExport.requireId(bookId)
+        chapterId?.let { FoundationEbookExport.requireId(it) }
+        if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
+            !headerValue(session.sid) || !headerValue(session.supersid))
+            throw CatalogFailure("auth")
+        return try {
+            val state = State()
+            state.sid = session.sid
+            state.supersid = session.supersid
+            state.cookies.addAll(session.cookies.filter {
+                it.domain in allowedDomains && it.expiresAt > System.currentTimeMillis()
+            })
+            if (profile(state) != session.accountId) invalid()
+            val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
+            FoundationAudioExport.requireCandidate(art, bookId)
+            val chapters = FoundationAudioExport.chapters(
+                apiPayload(request(state, Endpoint.EBOOK_GROUPED,
+                    segments = listOf(bookId, "files", "grouped"))), true)
+            val link = chapterId?.let { id ->
+                val chapter = chapters.singleOrNull { it.id == id } ?: throw CatalogFailure("unavailable")
+                FoundationAudioExport.link(data(request(state, Endpoint.EBOOK_LINK,
+                    segments = listOf(id, "link"))), bookId, chapter)
+            }
+            FoundationAudioResult(verified(state, session.accountId).session, chapters, link)
+        } catch (e: ProtocolError) {
+            throw CatalogFailure(when(val reason=e.result) {
+                is FoundationAuthResult.Rejected -> when(reason.status) {
+                    401,403 -> "auth"
+                    429 -> "rate"
+                    in 500..599 -> "network"
+                    else -> "unavailable"
+                }
+                FoundationAuthResult.ChallengeRequired -> "auth"
+                else -> "invalid"
+            })
+        } catch (e: CatalogFailure) { throw e }
+        catch (_: IOException) { throw CatalogFailure("network") }
+        catch (_: JSONException) { throw CatalogFailure("invalid") }
+        catch (_: IllegalArgumentException) { throw CatalogFailure("invalid") }
+    }
+
     private fun profile(state: State): Long {
         val raw = data(request(state, Endpoint.PROFILE)).opt("id")
         val id = when (raw) {

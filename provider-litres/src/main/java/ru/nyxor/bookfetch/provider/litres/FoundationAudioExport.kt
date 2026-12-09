@@ -1,5 +1,6 @@
 package ru.nyxor.bookfetch.provider.litres
 
+import okhttp3.HttpUrl
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.CatalogFailure
 
@@ -15,6 +16,37 @@ internal data class FoundationAudioChapter(
  * Preserve source ordering and exclude preview and alternate container groups.
  */
 internal object FoundationAudioExport {
+    /** Eligibility for asking the normal export endpoint, not a file grant. */
+    fun requireCandidate(art: JSONObject, bookId: String) {
+        if (positiveLong(art.opt("id")).toString() != FoundationEbookExport.requireId(bookId) ||
+            art.opt("art_type") != 1 || art.opt("is_drm") != false ||
+            art.opt("is_files_pending_for_download") != false)
+            throw CatalogFailure("unavailable")
+        val purchasedAt = art.opt("purchased_at")
+        val purchased = (purchasedAt is String && purchasedAt.isNotBlank() &&
+            purchasedAt.none { it.isISOControl() }) || (purchasedAt is Number && purchasedAt.toLong() > 0)
+        val owned = purchased && art.opt("my_art_status") == 1 &&
+            art.opt("is_subscription_art") == false
+        val subscription = art.has("purchased_at") && art.isNull("purchased_at") &&
+            art.opt("is_available_with_subscription") == true &&
+            art.opt("is_available_with_litres_subscription") == true &&
+            art.opt("art_subscription_status_for_user") == "active_subscription" &&
+            art.opt("is_art_online_readable") == true
+        if (!owned && !subscription) throw CatalogFailure("unavailable")
+    }
+
+    /** Bind the official returned export link to the requested book and chapter.
+     * Do not change the returned URL or use the preview/reader endpoints.
+     */
+    fun link(data: JSONObject, bookId: String, chapter: FoundationAudioChapter): HttpUrl {
+        val url = FoundationEbookExport.link(data)
+        val expected = mapOf("art_id" to FoundationEbookExport.requireId(bookId),
+            "file_id" to chapter.id, "mimetype" to "audio/mpeg", "fname" to chapter.filename)
+        if (expected.any { (key, value) -> url.queryParameterValues(key) != listOf(value) })
+            throw CatalogFailure("invalid")
+        return url
+    }
+
     private fun positiveLong(value: Any?): Long {
         if (value !is Int && value !is Long) throw CatalogFailure("invalid")
         return (value as Number).toLong().takeIf { it > 0 }
@@ -52,3 +84,10 @@ internal object FoundationAudioExport {
         }
     }
 }
+
+/** A fresh export response. The link is present only for the requested chapter. */
+internal class FoundationAudioResult(
+    val session: FoundationSession,
+    val chapters: List<FoundationAudioChapter>,
+    val url: HttpUrl? = null
+)
