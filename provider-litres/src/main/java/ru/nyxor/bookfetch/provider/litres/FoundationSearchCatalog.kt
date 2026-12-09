@@ -56,6 +56,7 @@ internal class FoundationSearchCatalog(
     override val id = "litres"
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
+    override val maxLoadedSearchResults: Int? = null
     override val supportsSeriesFromBook get() = exportAccount != null
     override suspend fun seriesMemberships(bookId: String) = withContext(Dispatchers.IO) {
         val account = exportAccount ?: throw CatalogFailure("unavailable")

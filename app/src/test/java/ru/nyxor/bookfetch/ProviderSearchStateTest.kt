@@ -169,6 +169,21 @@ class ProviderSearchStateTest {
         assertNull(different.totalPages)
     }
 
+    @Test fun explicitServerPaginationCanContinueBeyondLegacyLimit() {
+        val first=requireNotNull(SearchResults().begin("query",false,limit=null))
+            .complete(SearchPage((1..500).map { book(it.toString()) },"500",2040,500))
+        assertEquals(500,first.books.size)
+        assertEquals("500",first.cursor)
+        val second=requireNotNull(first.begin("query",true))
+            .complete(SearchPage((501..510).map { book(it.toString()) },"510",2040,10))
+        assertEquals(510,second.books.size)
+        assertEquals("510",second.cursor)
+        val repeated=requireNotNull(second.begin("query",true))
+            .complete(SearchPage(emptyList(),"500"))
+        assertNull(repeated.cursor)
+        assertEquals(510,repeated.books.size)
+    }
+
     @Test fun boundedResultsPreventUnboundedPagination() {
         val loaded=requireNotNull(SearchResults().begin("book",false))
             .complete(SearchPage((1..501).map { book(it.toString()) },"next"))

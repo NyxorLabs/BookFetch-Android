@@ -59,6 +59,8 @@ interface BookProvider {
     fun displayName(language: String): String = id
     val supportsSearch: Boolean get() = true
     val publicSearch: Boolean get() = false
+    /** Optional host accumulation limit; null retains explicit server-driven pagination. */
+    val maxLoadedSearchResults: Int? get() = 500
     val supportsSeries: Boolean get() = false
     val supportsSeriesFromBook: Boolean get() = false
     val supportsSerial: Boolean get() = false

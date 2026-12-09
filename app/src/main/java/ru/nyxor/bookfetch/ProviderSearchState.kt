@@ -39,7 +39,9 @@ internal data class SearchResults(
     val loadedPages: Int=0,
     val totalItems: Int?=null,
     val pageSize: Int?=null,
-    val pageSizeInconsistent: Boolean=false
+    val pageSizeInconsistent: Boolean=false,
+    val maxLoadedResults: Int?=500,
+    val seenCursors: Set<String> = emptySet()
 ) {
     /** Estimate from the observed page size; never derive from deduplicated book count. */
     val totalPages: Int? get() {
@@ -57,19 +59,23 @@ internal data class SearchResults(
         if(category==SearchCategory.ALL) books.size else books.count(category::matches)
     fun noCategoryMatches(category: SearchCategory): Boolean =
         category!=SearchCategory.ALL && books.isNotEmpty() && count(category)==0
-    fun begin(input: String,more: Boolean): SearchResults? {
+    fun begin(input: String,more: Boolean, limit: Int?=500): SearchResults? {
+        require(limit==null || limit>0)
         val term=input.trim()
         if(status==SearchStatus.LOADING || term.isBlank() || term.length>200) return null
         if(more) {
-            if(term!=activeQuery || cursor==null || books.size>=500) return null
+            if(term!=activeQuery || cursor==null || maxLoadedResults?.let { books.size>=it }==true) return null
             return copy(status=SearchStatus.LOADING,error=null,append=true)
         }
-        return SearchResults(activeQuery=term,status=SearchStatus.LOADING)
+        return SearchResults(activeQuery=term,status=SearchStatus.LOADING,maxLoadedResults=limit)
     }
     fun complete(page: SearchPage): SearchResults {
         check(status==SearchStatus.LOADING)
-        val combined=(if(append) books+page.books else page.books).distinctBy { it.providerId to it.id }.take(500)
-        val next=page.nextCursor?.takeIf { it.isNotBlank() && it!=cursor && combined.size<500 }
+        val unique=(if(append) books+page.books else page.books).distinctBy { it.providerId to it.id }
+        val combined=maxLoadedResults?.let { unique.take(it) } ?: unique
+        val used=if (append) seenCursors + listOfNotNull(cursor) else emptySet()
+        val next=page.nextCursor?.takeIf { it.isNotBlank() && it !in used &&
+            maxLoadedResults?.let { limit -> combined.size<limit }!=false }
         val count = (page.totalItems ?: if (append) totalItems else null)
             ?.takeIf { it >= combined.size }
         val observedSize = page.pageSize?.takeIf { it > 0 }
@@ -79,7 +85,7 @@ internal data class SearchResults(
             loadedPages=if(append) loadedPages+1 else 1,
             totalItems=count,
             pageSize=observedSize ?: if(append) pageSize else null,
-            pageSizeInconsistent=inconsistent)
+            pageSizeInconsistent=inconsistent,seenCursors=used)
     }
     fun cancel()=copy(status=SearchStatus.CANCELLED,error=null,append=false)
     fun fail(code: String)=copy(status=SearchStatus.ERROR,error=code,append=false)

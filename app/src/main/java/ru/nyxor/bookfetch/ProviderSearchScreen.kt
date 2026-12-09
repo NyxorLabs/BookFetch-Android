@@ -68,10 +68,6 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     var serialBusy by remember { mutableStateOf(false) }
     var serialJob by remember { mutableStateOf<Job?>(null) }
     var serialRequest by remember { mutableIntStateOf(0) }
-    var seriesLookupBook by remember(provider) { mutableStateOf<BookReference?>(null) }
-    var seriesLookupAttempt by remember(provider) { mutableIntStateOf(0) }
-    var seriesLookupResult by remember(provider) { mutableStateOf<List<SeriesReference>?>(null) }
-    var seriesLookupError by remember(provider) { mutableStateOf<String?>(null) }
     var seriesBook by remember { mutableStateOf<BookReference?>(null) }
     var seriesMembership by remember { mutableStateOf<SeriesReference?>(null) }
     var seriesContents by remember { mutableStateOf<SeriesContents?>(null) }
@@ -154,55 +150,6 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         }
     }
 
-    // On-demand full metadata lookup when the guest search omits memberships.
-    LaunchedEffect(provider,seriesLookupBook?.id,seriesLookupAttempt) {
-        val book=seriesLookupBook ?: return@LaunchedEffect
-        seriesLookupResult=null
-        seriesLookupError=null
-        try {
-            val memberships=provider.seriesMemberships(book.id)
-            if (memberships.size==1) {
-                seriesLookupBook=null
-                openSeries(book,memberships.single())
-            } else seriesLookupResult=memberships
-        } catch (e: CancellationException) { throw e }
-        catch (e: CatalogFailure) { seriesLookupError=e.code }
-        catch (_: Exception) { seriesLookupError="invalid" }
-    }
-    seriesLookupBook?.let { book ->
-        AlertDialog(onDismissRequest={seriesLookupBook=null},
-            title={Text(book.title)},
-            text={
-                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    val error=seriesLookupError
-                    val memberships=seriesLookupResult
-                    when {
-                        error!=null -> {
-                            Text(stringResource(when(error) {
-                                "auth" -> R.string.series_auth
-                                "network" -> R.string.search_network
-                                "rate" -> R.string.search_rate
-                                else -> R.string.search_failed
-                            }),color=MaterialTheme.colorScheme.error)
-                            TextButton(onClick={seriesLookupError=null;seriesLookupAttempt++}) {
-                                Text(stringResource(R.string.search))
-                            }
-                        }
-                        memberships==null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                        memberships.isEmpty() -> Text(stringResource(R.string.series_membership_empty))
-                        else -> memberships.forEach { membership ->
-                            TextButton(onClick={seriesLookupBook=null;openSeries(book,membership)}) {
-                                Text(membership.title)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton={TextButton(onClick={seriesLookupBook=null}) {
-                Text(stringResource(R.string.search_cancel_action))
-            }})
-    }
-
     fun enqueueSeries(items: List<BookReference>, profile: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat) {
         if (batchBusy || items.isEmpty()) return
         val seriesId=seriesBook?.id ?: return
@@ -239,7 +186,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
 
     fun search(more: Boolean) {
         val current=searchState.results
-        val started=current.begin(query,more) ?: return
+        val started=current.begin(query,more,provider.maxLoadedSearchResults) ?: return
         val next=if(more) current.cursor else null
         if(!more) scroll.requestScrollToItem(0)
         searchState.results=started
@@ -565,22 +512,6 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         if (book.kind=="TextSerial" && provider.supportsSerial) {
                             Button(enabled=!batchBusy,onClick={openSerial(book)}) { Text(stringResource(R.string.serial_open)) }
                         }
-                        if (provider.supportsSeriesFromBook && BookKind.downloadable(book.kind)) {
-                            if (book.relatedSeries.isEmpty()) TextButton(enabled=!batchBusy,onClick={
-                                seriesLookupResult=null
-                                seriesLookupError=null
-                                seriesLookupBook=book
-                                seriesLookupAttempt++
-                            },modifier=Modifier.testTag("book-series-lookup-"+book.id)) {
-                                Text(stringResource(R.string.series_open))
-                            }
-                            book.relatedSeries.forEach { membership ->
-                                TextButton(enabled=!batchBusy,onClick={openSeries(book,membership)},
-                                    modifier=Modifier.testTag("book-series-"+book.id+"-"+membership.id)) {
-                                    Text(stringResource(R.string.series_open)+" · "+membership.title)
-                                }
-                            }
-                        }
                         if (book.kind == "Series" && provider.supportsSeries) {
                             Button(enabled=!batchBusy,onClick={openSeries(book)},modifier=Modifier.testTag("search-series-"+book.id)) { Text(stringResource(R.string.series_open)) }
                             seriesResults[book.id]?.let { result ->
@@ -663,7 +594,7 @@ private fun SearchPaginationSummary(results: SearchResults) {
         Text(if(pages != null) stringResource(R.string.search_total_pages,results.loadedPages,pages)
             else stringResource(R.string.search_pages_loaded,results.loadedPages),
             style=MaterialTheme.typography.bodySmall)
-        if(results.cursor==null && results.books.size>=500 && results.books.size<total)
+        if(results.cursor==null && results.maxLoadedResults?.let { results.books.size>=it }==true && results.books.size<total)
             Text(stringResource(R.string.search_loaded_limit),style=MaterialTheme.typography.bodySmall)
     }
 }
