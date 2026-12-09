@@ -10,6 +10,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONException
 import org.json.JSONObject
+import ru.nyxor.bookfetch.provider.CatalogFailure
+import ru.nyxor.bookfetch.provider.SearchPage
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -48,7 +50,8 @@ internal class LitresFoundationAuth(
         LOGIN("https://api.litres.ru/foundation/api/auth/login".toHttpUrl()),
         PROFILE("https://api.litres.ru/foundation/api/users/me".toHttpUrl()),
         LIBRARY("https://api.litres.ru/foundation/api/users/me/arts".toHttpUrl()),
-        IN_PROGRESS("https://api.litres.ru/foundation/api/users/me/arts/in-progress".toHttpUrl())
+        IN_PROGRESS("https://api.litres.ru/foundation/api/users/me/arts/in-progress".toHttpUrl()),
+        SEARCH("https://api.litres.ru/foundation/api/search".toHttpUrl())
     }
 
     private class State {
@@ -74,6 +77,53 @@ internal class LitresFoundationAuth(
     private class ProtocolError(val result: FoundationAuthResult) : Exception()
 
     private fun validAppId() = appId.matches(Regex("[1-9][0-9]{0,17}"))
+
+    // Independent guest state, never populated from the authenticated account.
+    private var guestSearchState: State? = null
+
+    /** First page matches the verified Linux request. Subsequent offsets are server-provided.
+     * Call from an IO dispatcher; serialize access to guest cookies and rotating SID.
+     */
+    @Synchronized fun search(query: String, offset: Int): SearchPage {
+        if (!validAppId()) throw CatalogFailure("auth")
+        if (query.trim().length !in 3..200 || offset < 0) throw CatalogFailure("invalid")
+        return try {
+            val state = guestSearchState ?: State().also { fresh ->
+                request(fresh, Endpoint.HOME)
+                fresh.supersid = fresh.cookiesFor(Endpoint.HOME.url)
+                    .firstOrNull { it.name == "supersid" }?.value ?: invalid()
+                if (!headerValue(fresh.supersid)) invalid()
+                request(fresh, Endpoint.GUEST)
+                if (!headerValue(fresh.sid)) invalid()
+                guestSearchState = fresh
+            }
+            val params = mutableListOf("q" to query.trim(), "types" to "text_book",
+                "types" to "audiobook")
+            if (offset > 0) params.add("offset" to offset.toString())
+            FoundationSearchProtocol.normalize(apiPayload(request(state, Endpoint.SEARCH,
+                query = params)), offset)
+        } catch (e: ProtocolError) {
+            val code = when (val reason = e.result) {
+                is FoundationAuthResult.Rejected -> when (reason.status) {
+                    429 -> "rate"
+                    401, 403 -> "auth"
+                    else -> "unavailable"
+                }
+                FoundationAuthResult.ChallengeRequired -> "auth"
+                else -> "invalid"
+            }
+            // No fallback, automatic reauthorization or replay after refusal.
+            throw CatalogFailure(code)
+        } catch (e: CatalogFailure) {
+            throw e
+        } catch (_: IOException) {
+            throw CatalogFailure("network")
+        } catch (_: JSONException) {
+            throw CatalogFailure("invalid")
+        } catch (_: IllegalArgumentException) {
+            throw CatalogFailure("invalid")
+        }
+    }
 
     fun login(login: String, password: String): FoundationAuthResult {
         if (!validAppId()) return FoundationAuthResult.ConfigurationRequired
@@ -183,6 +233,7 @@ internal class LitresFoundationAuth(
                 .header("supersid", state.supersid)
                 .header("app-id", appId)
         }
+        if (endpoint == Endpoint.SEARCH) builder.header("accept-version", "2")
         val cookies = state.cookiesFor(url)
         if (cookies.isNotEmpty())
             builder.header("Cookie", cookies.joinToString("; ") { it.name + "=" + it.value })

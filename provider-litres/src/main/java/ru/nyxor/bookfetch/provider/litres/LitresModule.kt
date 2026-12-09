@@ -16,6 +16,7 @@ object LitresModule : ProviderModuleFactory {
             else LitresAccountUi(LitresAccount(null,
                 LitresSessionStore(services.context.applicationContext)::read,
                 { false }, LitresSessionStore(services.context.applicationContext)::clear))
-        return ProviderModule(publicCatalog ?: LitresCatalog(), account)
+        // HTML is retained only for optional library metadata enrichment.
+        return ProviderModule(if (qa) FoundationSearchCatalog() else LitresCatalog(), account)
     }
 }

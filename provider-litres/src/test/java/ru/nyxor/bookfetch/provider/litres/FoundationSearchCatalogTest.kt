@@ -1,0 +1,124 @@
+package ru.nyxor.bookfetch.provider.litres
+
+import kotlinx.coroutines.runBlocking
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import ru.nyxor.bookfetch.provider.BookKind
+import ru.nyxor.bookfetch.provider.CatalogFailure
+
+class FoundationSearchCatalogTest {
+    private fun result(next: String = "10") = """{
+        "data":[
+          {"type":"text_book","instance":{"id":1,"title":"Fixture","art_type":0,
+            "persons":[{"role":"author","full_name":"Author"}],"cover_url":"/pub/c/cover/1.jpg",
+            "url":"/book/a/fixture-1/"}},
+          {"type":"audiobook","instance":{"id":2,"title":"Fixture","art_type":1,
+            "persons":[{"role":"reader","full_name":"Reader"}]}},
+          {"type":"text_book","instance":{"id":3,"title":"Fixture PDF","art_type":4,
+            "symbols_count":154,"labels":{"is_new":false}}},
+          {"type":"text_book","instance":{"id":1,"title":"Duplicate","art_type":0}}
+        ],"extra":{"pagination":{"next_offset":$next},"counters":{"all":2040}}
+    }"""
+
+    @Test fun normalizesVerifiedSchemaAndRetainsUnknownType() {
+        val page = FoundationSearchProtocol.normalize(JSONObject(result()), 0)
+        assertEquals(listOf("1", "2", "3"), page.books.map { it.id })
+        assertEquals(listOf(BookKind.TEXT, BookKind.AUDIO, BookKind.UNKNOWN), page.books.map { it.kind })
+        assertEquals(listOf("Author"), page.books[0].authors)
+        assertEquals(listOf("Reader"), page.books[1].narrators)
+        assertEquals("https://cdn.litres.ru/pub/c/cover/1.jpg", page.books[0].coverUrl)
+        assertEquals("10", page.nextCursor)
+        assertNull(FoundationSearchProtocol.normalize(JSONObject(result("null")), 10).nextCursor)
+    }
+
+    @Test fun rejectsRepeatedOrInvalidOffset() {
+        assertThrows(IllegalArgumentException::class.java) {
+            FoundationSearchProtocol.normalize(JSONObject(result()), 10)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            FoundationSearchProtocol.normalize(JSONObject(result("-1")), 0)
+        }
+    }
+
+    @Test fun emptyResponseIsValid() {
+        val page = FoundationSearchProtocol.normalize(
+            JSONObject("""{"data":[],"extra":{"pagination":{"next_offset":null}}}"""), 0)
+        assertTrue(page.books.isEmpty())
+        assertNull(page.nextCursor)
+    }
+
+    private class Fixture {
+        val requests = mutableListOf<Request>()
+        var refusal = 200
+        val client = LitresFoundationAuth("1") { request ->
+            requests.add(request)
+            val path = request.url.encodedPath
+            val builder = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .message("fixture").code(if (path.endsWith("/search")) refusal else 200)
+            val body = when {
+                path == "/" -> {
+                    builder.header("Set-Cookie", "supersid=fixture-super; Path=/; Secure")
+                    "<html></html>"
+                }
+                path.endsWith("/auth/socials") -> {
+                    builder.header("Request-Session-Id", "guest")
+                    "{}"
+                }
+                path.endsWith("/search") -> {
+                    builder.header("Request-Session-Id", "rotated-" + requests.size)
+                    val offset = request.url.queryParameter("offset")
+                    """{"status":200,"error":null,"payload":{"data":[],"extra":{"pagination":{"next_offset":""" +
+                        (if (offset == null) "10" else "null") + "}}}}"
+                }
+                else -> error("Unexpected endpoint")
+            }
+            builder.body(body.toResponseBody()).build()
+        }
+    }
+
+    @Test fun firstSearchCreatesGuestAndNextPageReusesIt() {
+        val f = Fixture()
+        val catalog = FoundationSearchCatalog(f.client::search)
+        val first = runBlocking { catalog.search("Пушкин") }
+        val next = runBlocking { catalog.search("Пушкин", first.nextCursor) }
+        assertEquals("10", first.nextCursor)
+        assertNull(next.nextCursor)
+        assertEquals(4, f.requests.size)
+        assertTrue(f.requests.all { it.method == "GET" && it.body == null })
+        val search = f.requests[2]
+        assertEquals("2", search.header("accept-version"))
+        assertEquals("1", search.header("app-id"))
+        assertEquals("guest", search.header("Session-Id"))
+        assertEquals("fixture-super", search.header("supersid"))
+        assertEquals("Пушкин", search.url.queryParameter("q"))
+        assertEquals(listOf("text_book", "audiobook"), search.url.queryParameterValues("types"))
+        assertNull(search.url.queryParameter("offset"))
+        assertEquals("10", f.requests[3].url.queryParameter("offset"))
+        assertEquals("rotated-3", f.requests[3].header("Session-Id"))
+    }
+
+    @Test fun refusesWithoutRetryOrHtmlFallback() {
+        val f = Fixture()
+        f.refusal = 429
+        val e = assertThrows(CatalogFailure::class.java) { f.client.search("fixture", 0) }
+        assertEquals("rate", e.code)
+        assertEquals(3, f.requests.size)
+    }
+
+    @Test fun invalidInputAndCursorNeverUseTransport() {
+        val catalog = FoundationSearchCatalog { _, _ -> error("Unexpected request") }
+        for (cursor in listOf("-1", "0", "99999999999", "https://example.org")) {
+            assertThrows(CatalogFailure::class.java) {
+                runBlocking { catalog.search("fixture", cursor) }; Unit
+            }
+        }
+        assertThrows(CatalogFailure::class.java) {
+            runBlocking { catalog.search("a") }; Unit
+        }
+    }
+}
