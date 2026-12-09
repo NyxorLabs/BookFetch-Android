@@ -331,10 +331,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             }})
     }
     pending?.let { book ->
-        if (provider.supportsEbookFormats && book.kind == BookKind.TEXT) {
+        if ((provider.supportsEbookFormats && book.kind == BookKind.TEXT) ||
+            (provider.supportsOriginalComicFormats && book.kind == BookKind.COMIC)) {
             EbookExportDialog(provider, book, onClose = { pending = null }, onConfirm = { format ->
                 pending = null
-                startDownload(book, AudioSelection(), AudioQuality.MAX, selectedComicFormat, format)
+                startDownload(book, AudioSelection(), AudioQuality.MAX,
+                    if (format == EbookFormat.PDF) ComicFormat.PDF else selectedComicFormat, format)
             })
         } else if (provider.supportsAudioSourceVariants && book.kind == BookKind.AUDIO) {
             AudioSourceExportDialog(provider, book, settings, selectedProfile,

@@ -32,6 +32,16 @@ class OriginalEbookIntegrationTest {
     private fun fixture(format: EbookFormat): ByteArray {
         if (format==EbookFormat.FB2) return xml
         val out=ByteArrayOutputStream()
+        if (format == EbookFormat.PDF) {
+            val document=android.graphics.pdf.PdfDocument()
+            try {
+                val page=document.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(100,100,1).create())
+                page.canvas.drawColor(android.graphics.Color.WHITE)
+                document.finishPage(page)
+                document.writeTo(out)
+            } finally { document.close() }
+            return out.toByteArray()
+        }
         ZipOutputStream(out).use { zip ->
             fun put(name: String, data: ByteArray, stored: Boolean=false) {
                 val entry=ZipEntry(name)
@@ -57,7 +67,8 @@ class OriginalEbookIntegrationTest {
     private class FixtureCatalog : BookProvider {
         override val id="ebook-fixture"
         override val supportsEbookFormats=true
-        override val downloadKinds=setOf(BookKind.TEXT)
+        override val downloadKinds=setOf(BookKind.TEXT,BookKind.COMIC)
+        override val supportsOriginalComicFormats=true
         override suspend fun search(query: String,cursor: String?)=SearchPage(emptyList())
         override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
         override suspend fun ebookFormats(bookId: String)=EbookFormat.entries.toList()
@@ -79,6 +90,7 @@ class OriginalEbookIntegrationTest {
 
     private suspend fun scenario(format: EbookFormat,respond: (Request,Int)->Response,
         wireFormat: EbookFormat = format,
+        fixturePdfBytes: Long? = null,
         check: suspend (DownloadQueue,DownloadDao,EpubPartialCache,PublicationJournal,BookReference,java.util.concurrent.atomic.AtomicInteger,java.util.concurrent.atomic.AtomicInteger)->Unit) {
         assertTrue(Build.VERSION.SDK_INT>=29)
         val root=File(context.cacheDir,"ebook-qa-"+UUID.randomUUID()).apply { check(mkdir()) }
@@ -96,7 +108,9 @@ class OriginalEbookIntegrationTest {
             assertEquals(format,selected)
             grants.incrementAndGet()
             EbookExportGrant(job.providerId,job.bookId,selected,"fixture-account",
-                Request.Builder().url("https://fixture.invalid/export").build(),wireFormat)
+                Request.Builder().url("https://fixture.invalid/export").build(),wireFormat,
+                if (format==EbookFormat.PDF) fixturePdfBytes else null,
+                if (format==EbookFormat.PDF) "fixture-release" else null)
         },storage,EbookFileTransfer(partials,client))
         val modules=ProviderModuleRegistry(listOf(ProviderModule(catalog,transfer=downloader)))
         val dao=db.downloads()
@@ -105,10 +119,11 @@ class OriginalEbookIntegrationTest {
         }),deleteOutput=storage::deleteSavedOutput,clearPartial={partials.clear(it)},
             readPartial={id -> partials.load(id)?.let { it.bytes to it.total } ?: (0L to null)},
             publicationJournal=journal,providers=modules.catalogs)
-        val book=BookReference(catalog.id,"fixture","BookFetch ebook QA "+UUID.randomUUID(),kind=BookKind.TEXT)
+        val book=BookReference(catalog.id,"fixture","BookFetch ebook QA "+UUID.randomUUID(),kind=if (format==EbookFormat.PDF) BookKind.COMIC else BookKind.TEXT)
+        val comicFormat=if (format==EbookFormat.PDF) "pdf" else null
         try {
-            assertTrue(queue.enqueue(book,true,ebookFormat=format.id))
-            assertFalse(queue.enqueue(book,true,ebookFormat=format.id))
+            assertTrue(queue.enqueue(book,true,ebookFormat=format.id,comicFormat=comicFormat))
+            assertFalse(queue.enqueue(book,true,ebookFormat=format.id,comicFormat=comicFormat))
             check(queue,dao,partials,journal,book,requests,grants)
             assertFalse(queue.engineError.value)
         } finally {
@@ -151,7 +166,8 @@ class OriginalEbookIntegrationTest {
         withTimeout(60000) {
             for (format in EbookFormat.entries) {
                 val payload=fixture(format)
-                scenario(format,{request,_ -> response(request,200,payload,format)}) {
+                scenario(format,{request,_ -> response(request,200,payload,format)},
+                    fixturePdfBytes=if(format==EbookFormat.PDF) payload.size.toLong() else null) {
                     queue,dao,partials,journal,book,requests,grants ->
                     queue.runUntilIdle()
                     val row=completed(dao,book,format,payload,partials,journal)

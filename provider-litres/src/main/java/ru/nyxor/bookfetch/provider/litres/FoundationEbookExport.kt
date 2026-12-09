@@ -55,6 +55,58 @@ internal object FoundationEbookExport {
         return numericId(art.opt("release_file_id"))
     }
 
+    private fun denied(row: JSONObject): Boolean =
+        row.opt("allowed") == false || row.opt("can_be_downloaded") == false ||
+            row.opt("drm") == true || row.opt("encrypted") == true || row.opt("is_drm") == true
+
+    // Only the verified subscription PDF case. No reader fallback.
+    fun pdfCandidateRelease(art: JSONObject, bookId: String): String {
+        if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 4 ||
+            art.opt("is_drm") != false || art.opt("is_files_pending_for_download") != false ||
+            denied(art) || !art.has("purchased_at") || !art.isNull("purchased_at") ||
+            art.opt("is_subscription_art") != true ||
+            art.opt("is_available_with_subscription") != true ||
+            art.opt("is_available_with_litres_subscription") != true ||
+            art.opt("art_subscription_status_for_user") != "active_subscription")
+            throw CatalogFailure("unavailable")
+        return numericId(art.opt("release_file_id"))
+    }
+
+    fun pdfBytes(payload: JSONObject, releaseId: String): Long {
+        requireId(releaseId)
+        val groups = payload.optJSONArray("data") ?: throw CatalogFailure("invalid")
+        val matches = mutableListOf<JSONObject>()
+        for (i in 0 until groups.length()) {
+            val group = groups.getJSONObject(i)
+            if (group.opt("file_type") != "pdf_book") continue
+            val rows = group.getJSONArray("files")
+            for (j in 0 until rows.length()) {
+                val row = rows.getJSONObject(j)
+                val id = row.opt("id")
+                if ((id is Int || id is Long) && id.toString() == releaseId) matches.add(row)
+            }
+        }
+        val row = matches.singleOrNull() ?: throw CatalogFailure("unavailable")
+        val size = row.opt("size")
+        if (row.opt("mime") != "application/pdf" || row.opt("is_additional") != false ||
+            denied(row) || (size !is Int && size !is Long) || (size as Number).toLong() <= 0)
+            throw CatalogFailure("unavailable")
+        return (size as Number).toLong()
+    }
+
+    fun pdfLink(data: JSONObject, bookId: String, releaseId: String): HttpUrl {
+        val url = link(data)
+        val filename = url.queryParameterValues("fname").singleOrNull()
+        if (url.queryParameterValues("art_id") != listOf(requireId(bookId)) ||
+            url.queryParameterValues("file_id") != listOf(requireId(releaseId)) ||
+            url.queryParameterValues("mimetype") != listOf("application/pdf") ||
+            filename.isNullOrBlank() || filename.length <= 4 ||
+            !filename.endsWith(".pdf",ignoreCase=true) ||
+            filename.any { it.isISOControl() || it == '/' || it.code == 92 })
+            throw CatalogFailure("unavailable")
+        return url
+    }
+
     fun formats(payload: JSONObject, releaseId: String, epubPending: Boolean): List<EbookFormat> {
         requireId(releaseId)
         val groups = payload.optJSONArray("data") ?: throw CatalogFailure("invalid")
@@ -67,7 +119,7 @@ internal object FoundationEbookExport {
                 val raw = row.opt("id")
                 if ((raw !is Int && raw !is Long) || raw.toString() != releaseId) continue
                 val format = (row.opt("extension") as? String)?.let { EbookFormat.fromId(it) } ?: continue
-                if (format == EbookFormat.EPUB && epubPending) continue
+                if (format == EbookFormat.PDF || (format == EbookFormat.EPUB && epubPending)) continue
                 val size = row.opt("size")
                 if (size !is Int && size !is Long) continue
                 if ((size as Number).toLong() <= 0) continue
@@ -108,5 +160,7 @@ internal class FoundationEbookResult(
     val session: FoundationSession,
     val formats: List<EbookFormat>,
     val url: HttpUrl? = null,
-    val transferFormat: EbookFormat? = null
+    val transferFormat: EbookFormat? = null,
+    val expectedBytes: Long? = null,
+    val releaseId: String? = null
 )

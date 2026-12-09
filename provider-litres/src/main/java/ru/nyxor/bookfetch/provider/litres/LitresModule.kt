@@ -33,7 +33,7 @@ object LitresModule : ProviderModuleFactory {
                     .header("Accept",wireFormat.mediaType + ", application/octet-stream")
                     .header("User-Agent","BookFetch-Android/1.0").build()
                 EbookExportGrant("litres",job.bookId,format,
-                    "litres-account:" + result.session.accountId,request,wireFormat)
+                    "litres-account:" + result.session.accountId,request,wireFormat,result.expectedBytes,result.releaseId)
             },services.storage,EbookFileTransfer(services.partials))
             return ProviderModule(FoundationSearchCatalog(account),
                 FoundationAccountUi(account,services.coverLoader),LitresDownloads(downloader,
@@ -55,6 +55,8 @@ internal class LitresDownloads(private val ebook: ProviderTransfer,
         if (!job.exportAuthorized) throw EpubFailure("consent")
         return when (job.bookKind) {
             BookKind.TEXT -> ebook.download(job, folder, progress)
+            BookKind.COMIC -> if (job.comicFormat == "pdf" && job.ebookFormat == "pdf")
+                ebook.download(job,folder,progress) else throw EpubFailure("unavailable")
             BookKind.AUDIO -> audio?.download(job, folder, progress) ?: throw EpubFailure("unavailable")
             else -> throw EpubFailure("unavailable")
         }

@@ -21,6 +21,7 @@ object EbookValidation {
         if (!file.isFile || file.length() <= 0) throw EpubFailure("ebook_invalid")
         when (format) {
             EbookFormat.EPUB -> EpubArchive.validate(file, check)
+            EbookFormat.PDF -> validatePdfEnvelope(file,check)
             EbookFormat.FB2, EbookFormat.FB2_ZIP -> try {
                 if (format == EbookFormat.FB2) {
                     file.inputStream().buffered().use { verifyXml(it, file.length(), null, check) }
@@ -33,6 +34,27 @@ object EbookValidation {
                 throw EpubFailure("ebook_invalid")
             }
         }
+    }
+
+    /** Basic PDF signature and terminal marker; Android storage also opens every page. */
+    private fun validatePdfEnvelope(file: File, check: () -> Unit) {
+        try {
+            check()
+            java.io.RandomAccessFile(file,"r").use { input ->
+                if (input.length() < 12) throw EpubFailure("pdf_invalid")
+                val header = ByteArray(5)
+                input.readFully(header)
+                if (String(header,Charsets.US_ASCII) != "%PDF-") throw EpubFailure("pdf_invalid")
+                val tail = ByteArray(minOf(1024L,input.length()).toInt())
+                input.seek(input.length()-tail.size)
+                input.readFully(tail)
+                if (!String(tail,Charsets.ISO_8859_1).trimEnd { it in " \t\r\n\u0000\u000c" }.endsWith("%%EOF"))
+                    throw EpubFailure("pdf_invalid")
+            }
+            check()
+        } catch (e: CancellationException) { throw e }
+        catch (e: EpubFailure) { throw e }
+        catch (_: Exception) { throw EpubFailure("pdf_invalid") }
     }
 
     private fun verifyZip(file: File, check: () -> Unit) {

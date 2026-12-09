@@ -31,7 +31,7 @@ internal object SavedBookAccess {
     fun mime(name: String,audio: Boolean,comic: Boolean=false,ebookFormat: String?=null, audioZip: Boolean=false): String? {
         if (ebookFormat != null) {
             val format=EbookFormat.fromId(ebookFormat) ?: return null
-            return format.mediaType.takeIf { !audio && !comic &&
+            return format.mediaType.takeIf { !audio && comic == (format == EbookFormat.PDF) &&
                 name.length > format.extension.length && name.endsWith(format.extension,ignoreCase=true) }
         }
         return when(name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {

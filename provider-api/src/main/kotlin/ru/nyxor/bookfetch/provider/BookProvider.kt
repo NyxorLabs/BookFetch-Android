@@ -79,6 +79,7 @@ interface BookProvider {
     suspend fun search(query: String, cursor: String? = null): SearchPage
     /** Opt-in to original ebook format discovery; URLs and session state stay in the provider. */
     val supportsEbookFormats: Boolean get() = false
+    val supportsOriginalComicFormats: Boolean get() = false
     suspend fun ebookFormats(bookId: String): List<EbookFormat> = throw CatalogFailure("unavailable")
     suspend fun acquisitions(bookId: String): List<Acquisition>
     suspend fun series(bookId: String): SeriesContents = throw CatalogFailure("unavailable")

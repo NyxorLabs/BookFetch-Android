@@ -37,7 +37,8 @@ internal object QueueStates {
         else job.isAudio && retainsAudioCache(error)
     fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "storage_full", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
     fun retainsEbookCache(job: DownloadJobEntity, error: String?) =
-        job.bookKind == BookKind.TEXT && job.ebookFormat?.let { EbookFormat.fromId(it) } != null &&
+        ((job.bookKind == BookKind.TEXT && job.ebookFormat?.let { EbookFormat.fromId(it) }?.let { it != EbookFormat.PDF } == true) ||
+            (job.bookKind == BookKind.COMIC && job.comicFormat == "pdf" && job.ebookFormat == "pdf")) &&
             error in setOf("network","rate","storage_full")
     fun canResume(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && (canResume(job.state) ||
         (job.state == FAILED && (retainsChapterCache(job,job.errorCode) ||
@@ -252,8 +253,12 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             ((audioContainer == "m4b" && audioEncoding == null) ||
              (audioContainer == "mp3" && Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE))))
         val needsEbookFormat = book.kind == BookKind.TEXT && provider?.supportsEbookFormats == true
-        require(if (needsEbookFormat) ebookFormat != null && EbookFormat.fromId(ebookFormat) != null
-            else ebookFormat == null)
+        val originalComic = book.kind == BookKind.COMIC && provider?.supportsOriginalComicFormats == true
+        require(when {
+            originalComic -> comicFormat == "pdf" && ebookFormat == "pdf"
+            needsEbookFormat -> ebookFormat != null && EbookFormat.fromId(ebookFormat)?.let { it != EbookFormat.PDF } == true
+            else -> ebookFormat == null
+        })
         require(comicFormat == null || (book.kind=="ComicBook" && comicFormat in setOf("cbz","pdf")))
         require(audioContainer == null || (book.kind == "AudioBook" &&
             ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))

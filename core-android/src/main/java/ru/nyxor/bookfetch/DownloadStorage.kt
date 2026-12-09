@@ -160,12 +160,32 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     suspend fun saveEbook(folder: String?, fileStem: String, file: File, format: EbookFormat,
         jobId: String? = null, beforePublish: suspend () -> Unit = {}, check: () -> Unit): SavedEpub {
         EbookValidation.validate(file,format,check)
+        if (format == EbookFormat.PDF) validateOriginalPdf(file,check)
         check()
         beforePublish()
         check()
         return saveFile(folder,fileStem,file,format.extension,format.mediaType,check).also {
             recordPublication(jobId,it)
         }
+    }
+
+    private fun validateOriginalPdf(file: File, check: () -> Unit) {
+        try {
+            android.os.ParcelFileDescriptor.open(file,android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                android.graphics.pdf.PdfRenderer(fd).use { reader ->
+                    if (reader.pageCount <= 0) throw EpubFailure("pdf_invalid")
+                    for (i in 0 until reader.pageCount) {
+                        check()
+                        reader.openPage(i).use { page ->
+                            if (page.width <= 0 || page.height <= 0) throw EpubFailure("pdf_invalid")
+                        }
+                    }
+                }
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (e: EpubFailure) { throw e }
+        catch (_: SecurityException) { throw EpubFailure("protected") }
+        catch (_: Exception) { throw EpubFailure("pdf_invalid") }
     }
 
     fun saveCbz(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =

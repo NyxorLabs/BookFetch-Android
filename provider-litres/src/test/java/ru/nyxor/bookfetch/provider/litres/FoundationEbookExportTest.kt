@@ -24,6 +24,26 @@ class FoundationEbookExportTest {
         {"id":20,"extension":"fb2","size":500,"is_additional":true}
     ]}]}""")
 
+    @Test fun originalPdfManifestAndLinkExcludePreviewAndDenial() {
+        val art = art().put("art_type",4).put("purchased_at",JSONObject.NULL)
+            .put("is_subscription_art",true).put("is_available_with_subscription",true)
+            .put("is_available_with_litres_subscription",true)
+            .put("art_subscription_status_for_user","active_subscription")
+            .put("is_art_online_readable",false)
+        assertEquals("20",FoundationEbookExport.pdfCandidateRelease(art,"10"))
+        val groups=JSONObject("""{"data":[
+            {"file_type":"pdf_book","files":[{"id":20,"extension":null,"mime":"application/pdf","size":500,"is_additional":false}]},
+            {"file_type":"introductory_fragment_pdf","files":[{"id":21,"mime":"application/pdf","size":10,"is_additional":false}]}
+        ]}""")
+        assertEquals(500L,FoundationEbookExport.pdfBytes(groups,"20"))
+        assertThrows(CatalogFailure::class.java) { FoundationEbookExport.pdfBytes(groups,"21") }
+        val url="https://content.litres.ru/download_book?art_id=10&file_id=20&mimetype=application%2Fpdf&fname=book.pdf"
+        assertEquals(url,FoundationEbookExport.pdfLink(JSONObject().put("link",url),"10","20").toString())
+        assertThrows(CatalogFailure::class.java) { FoundationEbookExport.pdfLink(JSONObject().put("link",url),"10","21") }
+        art.put("allowed",false)
+        assertThrows(CatalogFailure::class.java) { FoundationEbookExport.pdfCandidateRelease(art,"10") }
+    }
+
     @Test fun onlyOriginalSupportedReleaseFormatsAreOffered() {
         assertEquals("20",FoundationEbookExport.purchasedRelease(art(),"10"))
         assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2_ZIP),

@@ -20,6 +20,7 @@ internal fun ebookFormatLabel(format: EbookFormat): String = when(format) {
     EbookFormat.EPUB -> "EPUB"
     EbookFormat.FB2 -> "FB2"
     EbookFormat.FB2_ZIP -> "FB2.ZIP"
+    EbookFormat.PDF -> "PDF"
 }
 
 /** No URL, token or account state is exposed to the host. A transfer handler
@@ -35,9 +36,11 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
     LaunchedEffect(provider, book.id) {
         try {
             val available = withContext(Dispatchers.IO) {
-                if (book.providerId != provider.id || !provider.supportsEbookFormats)
+                val comic = book.kind == BookKind.COMIC
+                if (book.providerId != provider.id ||
+                    (if (comic) !provider.supportsOriginalComicFormats else !provider.supportsEbookFormats))
                     throw CatalogFailure("unavailable")
-                provider.ebookFormats(book.id)
+                provider.ebookFormats(book.id).filter { (it == EbookFormat.PDF) == comic }
             }
             val result = EbookFormatOptions(available)
             options = result
@@ -52,7 +55,7 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
         title = { Text(stringResource(R.string.queue_add)) },
         text = {
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                DownloadConfirmationIdentity(book.title,R.string.kind_text,selected?.let(::ebookFormatLabel),book.authors)
+                DownloadConfirmationIdentity(book.title,if (book.kind == BookKind.COMIC) R.string.kind_comic_pdf else R.string.kind_text,selected?.let(::ebookFormatLabel),book.authors)
                 if (busy) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(stringResource(R.string.ebook_formats_loading))

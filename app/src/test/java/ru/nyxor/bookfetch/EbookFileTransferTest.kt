@@ -114,6 +114,39 @@ class EbookFileTransferTest {
         }
     }
 
+    @Test fun originalPdfResumesAcrossFreshSignedUrlsAndRequiresManifestLength() {
+        val pdfJob=job.copy(bookKind=BookKind.COMIC,comicFormat="pdf",ebookFormat="pdf")
+        fun pdfGrant(url: String, size: Long = payload.size.toLong()) =
+            EbookExportGrant(job.providerId,job.bookId,EbookFormat.PDF,"fixture-account",
+                Request.Builder().url(url).build(),EbookFormat.PDF,size,"release-1")
+        var calls=0
+        val f=Fixture(temp.newFolder()) { req ->
+            calls++
+            if (calls==1) {
+                interrupted(req).newBuilder().body(object : ResponseBody() {
+                    private val buffer=okio.Buffer().write(payload.copyOfRange(0,split))
+                    override fun contentType() = "application/pdf".toMediaType()
+                    override fun contentLength() = payload.size.toLong()
+                    override fun source(): okio.BufferedSource = buffer
+                }).build()
+            } else {
+                assertEquals("bytes="+split+"-",req.header("Range"))
+                response(req,206,payload.copyOfRange(split,payload.size),
+                    "bytes "+split+"-"+(payload.size-1)+"/"+payload.size,type="application/pdf")
+            }
+        }
+        assertEquals("network",assertThrows(EpubFailure::class.java) {
+            runBlocking { f.transfer.fetch(pdfJob,pdfGrant("https://fixture.invalid/export?signature=first")) {} }
+        }.code)
+        assertArrayEquals(payload,runBlocking {
+            f.transfer.fetch(pdfJob,pdfGrant("https://fixture.invalid/export?signature=second")) {}
+        }.readBytes())
+        val bad=Fixture(temp.newFolder()) { response(it,200,payload,type="application/pdf") }
+        assertThrows(EpubFailure::class.java) {
+            runBlocking { bad.transfer.fetch(pdfJob,pdfGrant("https://fixture.invalid/export",payload.size.toLong()+1)) {} }
+        }
+    }
+
     @Test fun refusesMismatchedFormatOrMissingConsentBeforeNetwork() {
         val f=Fixture(temp.newFolder()) { error("Unexpected network request") }
         for ((request,offer) in listOf(job to grant(EbookFormat.EPUB),

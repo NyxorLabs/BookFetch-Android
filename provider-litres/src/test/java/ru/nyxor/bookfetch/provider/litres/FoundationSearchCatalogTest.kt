@@ -51,7 +51,7 @@ class FoundationSearchCatalogTest {
         assertFalse(catalog.offersDownload(book))
     }
 
-    @Test fun qaCatalogOffersTextAndAudioButNotComics() {
+    @Test fun qaCatalogOffersTextAudioAndOriginalPdf() {
         val account = FoundationAccount(
             { _, _, _ -> error("Unexpected login") },
             { _ -> error("Unexpected restore") },
@@ -60,7 +60,8 @@ class FoundationSearchCatalogTest {
         val books = FoundationSearchProtocol.normalize(JSONObject(result()),0).books
         assertTrue(catalog.offersDownload(books[0]))
         assertTrue(catalog.offersDownload(books[1]))
-        assertFalse(catalog.offersDownload(books[2]))
+        assertTrue(catalog.offersDownload(books[2]))
+        assertTrue(catalog.supportsOriginalComicFormats)
         assertFalse(catalog.offersDownload(books[1].copy(id="invalid")))
         assertFalse(catalog.offersDownload(books[1].copy(providerId="yandex")))
         assertFalse(catalog.supportsAudioQualitySelection)

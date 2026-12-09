@@ -23,7 +23,9 @@ class EbookExportGrant(
     val format: EbookFormat,
     val accountBinding: String,
     val request: Request,
-    val transferFormat: EbookFormat = format
+    val transferFormat: EbookFormat = format,
+    val expectedBytes: Long? = null,
+    val releaseId: String? = null
 )
 
 fun interface EbookExportResolver {
@@ -32,9 +34,12 @@ fun interface EbookExportResolver {
 
 private fun selectedFormat(job: ProviderDownloadRequest): EbookFormat {
     if (!job.exportAuthorized) throw EpubFailure("consent")
-    if (job.bookKind != BookKind.TEXT || job.providerId.isBlank() || job.bookId.isBlank())
-        throw EpubFailure("unavailable")
-    return job.ebookFormat?.let { EbookFormat.fromId(it) } ?: throw EpubFailure("unavailable")
+    if (job.providerId.isBlank() || job.bookId.isBlank()) throw EpubFailure("unavailable")
+    val format = job.ebookFormat?.let { EbookFormat.fromId(it) } ?: throw EpubFailure("unavailable")
+    if (format == EbookFormat.PDF) {
+        if (job.bookKind != BookKind.COMIC || job.comicFormat != "pdf") throw EpubFailure("unavailable")
+    } else if (job.bookKind != BookKind.TEXT) throw EpubFailure("unavailable")
+    return format
 }
 
 /** Common HTTP byte transfer; the provider owns entitlement and origin policy.
@@ -54,11 +59,17 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
             EbookFormat.FB2 -> mime in setOf("application/x-fictionbook+xml", "application/fb2+xml",
                 "application/x-fb2", "application/xml", "text/xml")
             EbookFormat.FB2_ZIP -> mime in setOf("application/zip", "application/x-zip-compressed")
+            EbookFormat.PDF -> mime == "application/pdf"
         }
 
     private fun binding(job: ProviderDownloadRequest, grant: EbookExportGrant): String {
-        val identity = listOf("original-ebook-v1", job.providerId, job.bookId, grant.format.id, grant.transferFormat.id,
-            grant.request.url.toString()).joinToString("") { it.length.toString() + ":" + it }
+        // A newly authorized PDF link may rotate its signature. Bind to the
+        // validated release and length instead, then require an exact strong ETag.
+        val source = if (grant.format == EbookFormat.PDF)
+            listOf("original-pdf-v1", requireNotNull(grant.releaseId), requireNotNull(grant.expectedBytes).toString())
+            else listOf("original-ebook-v1", grant.request.url.toString())
+        val identity = (listOf(source.first(), job.providerId, job.bookId, grant.format.id,
+            grant.transferFormat.id) + source.drop(1)).joinToString("") { it.length.toString() + ":" + it }
         return partials.identity(identity,grant.accountBinding)
     }
 
@@ -79,11 +90,14 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
             (grant.transferFormat != format &&
                 !(format == EbookFormat.FB2 && grant.transferFormat == EbookFormat.FB2_ZIP)) ||
             grant.accountBinding.isBlank() || grant.request.method != "GET" || grant.request.body != null ||
-            !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null)
+            !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null ||
+            (format == EbookFormat.PDF && (grant.expectedBytes == null || grant.expectedBytes <= 0 ||
+                grant.releaseId.isNullOrBlank())))
             throw EpubFailure("unavailable")
         val owner = binding(job,grant)
         try {
             var partial = partials.load(job.id,owner)
+            if (partial != null && grant.expectedBytes != null && partial.total != grant.expectedBytes) partial = null
             if (partial == null) partials.clear(job.id)
             repeat(2) {
                 ctx.ensureActive()
@@ -123,7 +137,9 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
                             response.header("Content-Range"),length)) return@execute false
                     if (!append && response.header("Content-Range") != null)
                         throw EpubFailure("ebook_invalid")
-                    val total = if (append) requireNotNull(saved).total else length.takeIf { it >= 0 }
+                    if (!append && grant.expectedBytes != null && length >= 0 && length != grant.expectedBytes)
+                        throw EpubFailure("ebook_invalid")
+                    val total = if (append) requireNotNull(saved).total else grant.expectedBytes ?: length.takeIf { it >= 0 }
                     if (total != null && total <= 0) throw EpubFailure("ebook_invalid")
                     if (!append) partials.begin(job.id,owner,response.header("ETag"),total)
                     var done = if (append) requireNotNull(saved).bytes else 0L
