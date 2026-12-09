@@ -1,0 +1,136 @@
+package ru.nyxor.bookfetch.provider.litres
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import ru.nyxor.bookfetch.AudioChapterCache
+import ru.nyxor.bookfetch.AudioLimits
+import ru.nyxor.bookfetch.AudioOutput
+import ru.nyxor.bookfetch.EpubFailure
+import ru.nyxor.bookfetch.EpubProgress
+import ru.nyxor.bookfetch.ProviderDownloadRequest
+import ru.nyxor.bookfetch.retryAudioNetwork
+import ru.nyxor.bookfetch.provider.BookKind
+import ru.nyxor.bookfetch.provider.CatalogFailure
+
+/** Stable private cache identities. Signed URLs and session secrets are excluded. */
+internal object LitresAudioCacheIdentity {
+    private fun hash(vararg fields: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        fields.forEach {
+            val bytes = it.toByteArray(Charsets.UTF_8)
+            digest.update(ByteBuffer.allocate(4).putInt(bytes.size).array())
+            digest.update(bytes)
+        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+
+    fun owner(accountId: Long, bookId: String): String {
+        require(accountId > 0)
+        return hash("litres-audio-owner-v1", accountId.toString(), FoundationEbookExport.requireId(bookId))
+    }
+
+    fun chapter(owner: String, chapter: FoundationAudioChapter, name: String): String =
+        hash("litres-audio-chapter-v1", owner, chapter.id, chapter.position.toString(),
+            chapter.filename, chapter.bytes.toString(), name)
+}
+
+internal data class LitresStagedAudio(
+    val files: List<File>,
+    val keys: List<String>,
+    val owner: String,
+    val bytes: Long
+)
+
+internal fun interface LitresAudioResolver {
+    fun resolve(bookId: String, chapterId: String?): FoundationAudioResult
+}
+
+internal fun interface LitresChapterFetcher {
+    suspend fun fetch(jobId: String, bookId: String, chapter: FoundationAudioChapter,
+        grant: FoundationAudioResult, name: String, identity: String,
+        progress: suspend (Long) -> Unit): File
+}
+
+/** Source-local staging. The publication and shared profile processing layer
+ * consumes only fully verified chapters, in the original manifest order.
+ */
+internal class LitresAudioChapters(
+    private val cache: AudioChapterCache,
+    private val resolver: LitresAudioResolver,
+    private val fetcher: LitresChapterFetcher
+) {
+    constructor(account: FoundationAccount, cache: AudioChapterCache) :
+        this(cache, LitresAudioResolver(account::audioExport),
+            LitresChapterFetcher(LitresAudioFileTransfer(cache)::fetch))
+
+    private fun resolve(bookId: String, chapterId: String?): FoundationAudioResult =
+        try { resolver.resolve(bookId, chapterId) }
+        catch (e: CatalogFailure) { throw EpubFailure(e.code) }
+
+    suspend fun stage(job: ProviderDownloadRequest, progress: suspend (EpubProgress) -> Unit): LitresStagedAudio =
+        withContext(Dispatchers.IO) {
+            val ctx = currentCoroutineContext()
+            if (job.providerId != "litres" || job.bookKind != BookKind.AUDIO)
+                throw EpubFailure("unavailable")
+            if (!job.exportAuthorized) throw EpubFailure("consent")
+            progress(EpubProgress("metadata", job.bytesDownloaded,
+                chaptersDone = job.chaptersDone, chaptersTotal = job.chaptersTotal))
+            val plan = retryAudioNetwork { resolve(job.bookId, null) }
+            val chapters = plan.chapters
+            if (chapters.size !in 1..AudioLimits.MAX_CHAPTERS) throw EpubFailure("audio_limit")
+            val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
+            val names = chapters.mapIndexed { i, _ -> AudioOutput.chapterName(i+1, chapters.size, "mp3") }
+            val keys = chapters.mapIndexed { i, chapter -> LitresAudioCacheIdentity.chapter(owner,chapter,names[i]) }
+            cache.prepare(job.id, owner, chapters.size)
+            val verified = arrayOfNulls<File>(chapters.size)
+            var received = 0L
+            var completed = 0
+            // A fresh official export grant is required even for a completed cache hit.
+            // A changed account or manifest invalidates this staging attempt.
+            for ((i, chapter) in chapters.withIndex()) {
+                ctx.ensureActive()
+                fun grant(): FoundationAudioResult {
+                    val result = resolve(job.bookId, chapter.id)
+                    if (result.session.accountId != plan.session.accountId ||
+                        result.session.appId != plan.session.appId ||
+                        result.chapters != chapters || result.url == null)
+                        throw EpubFailure("unavailable")
+                    return result
+                }
+                val file = retryAudioNetwork(onRetry = {
+                    progress(EpubProgress("audio_network_retry", received,
+                        chaptersDone = completed, chaptersTotal = chapters.size, currentChapter = i+1,
+                        chapterBytes = 0L, chapterTotalBytes = chapter.bytes))
+                }) {
+                    ctx.ensureActive()
+                    val current = grant()
+                    val cached = cache.load(job.id, names[i], keys[i]) { ctx.ensureActive() }
+                    if (cached != null && cached.length() == chapter.bytes) cached
+                    else {
+                        progress(EpubProgress("audio_connect", received, chaptersDone = completed,
+                            chaptersTotal = chapters.size, currentChapter = i+1,
+                            chapterBytes = 0L, chapterTotalBytes = chapter.bytes))
+                        fetcher.fetch(job.id,job.bookId,chapter,current,names[i],keys[i]) { done ->
+                            if (done !in 0..chapter.bytes || done > Long.MAX_VALUE-received)
+                                throw EpubFailure("audio_invalid")
+                            progress(EpubProgress("download", received+done,
+                                chaptersDone = completed, chaptersTotal = chapters.size,
+                                currentChapter = i+1, chapterBytes = done, chapterTotalBytes = chapter.bytes))
+                        }
+                    }
+                }
+                if (!file.isFile || file.length() != chapter.bytes || chapter.bytes > Long.MAX_VALUE-received)
+                    throw EpubFailure("audio_invalid")
+                verified[i] = file
+                received += chapter.bytes
+                completed++
+                progress(EpubProgress("download", received, chaptersDone = completed, chaptersTotal = chapters.size))
+            }
+            LitresStagedAudio(verified.map { requireNotNull(it) }, keys, owner, received)
+        }
+}
