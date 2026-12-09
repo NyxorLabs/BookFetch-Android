@@ -35,6 +35,17 @@ class LitresAudioFileTransferTest {
         }
     }
 
+    @Test fun m4bMimeIsAcceptedOnlyForM4bSource() {
+        response(mime="audio/m4b").use { LitresAudioFileTransfer.checkResponse(it,3,"audio/m4b") }
+        response(mime="audio/mp4").use { LitresAudioFileTransfer.checkResponse(it,3,"audio/m4b") }
+        response(mime="audio/m4b").use {
+            assertThrows(EpubFailure::class.java) { LitresAudioFileTransfer.checkResponse(it,3) }
+        }
+        response(mime="audio/mpeg").use {
+            assertThrows(EpubFailure::class.java) { LitresAudioFileTransfer.checkResponse(it,3,"audio/m4b") }
+        }
+    }
+
     @Test fun copiesExactBytesAndReportsProgress() = runBlocking {
         val data = ByteArray(150000) { (it % 127).toByte() }
         val output = ByteArrayOutputStream()

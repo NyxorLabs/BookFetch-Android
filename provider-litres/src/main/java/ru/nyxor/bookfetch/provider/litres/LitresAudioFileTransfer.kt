@@ -44,7 +44,8 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
         try {
             if (tmp.usableSpace < chapter.bytes) throw EpubFailure("space")
             val call = http.newCall(Request.Builder().url(url)
-                .header("Accept", "audio/mpeg, application/octet-stream")
+                .header("Accept", if (chapter.mime == "audio/m4b")
+                    "audio/m4b, audio/mp4, application/octet-stream" else "audio/mpeg, application/octet-stream")
                 .header("Accept-Encoding", "identity")
                 .header("User-Agent", "BookFetch-Android/1.0")
                 .build())
@@ -54,7 +55,7 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                 }
                 try {
                     call.execute().use { response ->
-                        checkResponse(response, chapter.bytes)
+                        checkResponse(response, chapter.bytes, chapter.mime)
                         val body = response.body ?: throw EpubFailure("audio_invalid")
                         var last = 0L
                         FileOutputStream(tmp).use { output ->
@@ -77,7 +78,8 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
             }
             ctx.ensureActive()
             if (tmp.length() != chapter.bytes) throw EpubFailure("audio_invalid")
-            verifyMp3(tmp) { ctx.ensureActive() }
+            if (chapter.mime == "audio/m4b") verifyM4b(tmp) { ctx.ensureActive() }
+            else verifyMp3(tmp) { ctx.ensureActive() }
             cache.commit(jobId, cacheName, identity, tmp) { ctx.ensureActive() }
         } finally { tmp.delete() }
     }
@@ -104,8 +106,43 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
         finally { extractor.release() }
     }
 
+    /** Validate the original AAC sample stream without touching embedded chapter or cover atoms.
+     * MediaExtractor inspection is not a full PCM decode. */
+    internal fun verifyM4b(file: File, check: () -> Unit) {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            if (extractor.drmInitData != null) throw EpubFailure("protected")
+            val audio = (0 until extractor.trackCount).filter {
+                if (extractor.getCasInfo(it) != null) throw EpubFailure("protected")
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+            val track = audio.singleOrNull() ?: throw EpubFailure("audio_invalid")
+            val format = extractor.getTrackFormat(track)
+            if (format.getString(MediaFormat.KEY_MIME) != "audio/mp4a-latm" ||
+                !format.containsKey(MediaFormat.KEY_DURATION) ||
+                format.getLong(MediaFormat.KEY_DURATION) <= 0 ||
+                !format.containsKey(MediaFormat.KEY_SAMPLE_RATE) ||
+                format.getInteger(MediaFormat.KEY_SAMPLE_RATE) <= 0 ||
+                !format.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ||
+                format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) <= 0)
+                throw EpubFailure("audio_invalid")
+            extractor.selectTrack(track)
+            if (extractor.sampleTrackIndex != track) throw EpubFailure("audio_invalid")
+            do {
+                check()
+                if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0)
+                    throw EpubFailure("protected")
+                if (extractor.sampleSize <= 0) throw EpubFailure("audio_invalid")
+            } while (extractor.advance())
+        } catch (e: CancellationException) { throw e }
+        catch (e: EpubFailure) { throw e }
+        catch (_: Exception) { throw EpubFailure("audio_invalid") }
+        finally { extractor.release() }
+    }
+
     companion object {
-        internal fun checkResponse(response: Response, expected: Long) {
+        internal fun checkResponse(response: Response, expected: Long, sourceMime: String = "audio/mpeg") {
             if (response.code != 200) throw EpubFailure(when (response.code) {
                 401, 403 -> "auth"
                 404 -> "unavailable"
@@ -119,7 +156,12 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                 throw EpubFailure("audio_invalid")
             val body = response.body ?: throw EpubFailure("audio_invalid")
             val mime = body.contentType()?.toString()?.substringBefore(';')
-            if (mime !in setOf("audio/mpeg", "application/octet-stream"))
+            val permitted = when (sourceMime) {
+                "audio/mpeg" -> setOf("audio/mpeg", "application/octet-stream")
+                "audio/m4b" -> setOf("audio/m4b", "audio/mp4", "video/mp4", "application/octet-stream")
+                else -> emptySet()
+            }
+            if (mime !in permitted)
                 throw EpubFailure("audio_invalid")
             if (body.contentLength() >= 0 && body.contentLength() != expected)
                 throw EpubFailure("audio_invalid")

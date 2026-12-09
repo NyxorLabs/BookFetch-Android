@@ -244,6 +244,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         val provider = providers.get(book.providerId)
         require(audioSourceVariant == null || (book.kind == BookKind.AUDIO && provider?.acceptsAudioSourceVariant(audioSourceVariant) == true))
         require(book.kind != BookKind.AUDIO || provider?.supportsAudioSourceVariants != true || audioSourceVariant != null)
+        require(audioSourceVariant != "mobile_version_mp4" || (mergeAudio && audioContainer == "m4b" && audioEncoding == null))
         val needsEbookFormat = book.kind == BookKind.TEXT && provider?.supportsEbookFormats == true
         require(if (needsEbookFormat) ebookFormat != null && EbookFormat.fromId(ebookFormat) != null
             else ebookFormat == null)

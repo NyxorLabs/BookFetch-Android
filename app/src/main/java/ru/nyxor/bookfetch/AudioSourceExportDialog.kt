@@ -22,6 +22,7 @@ import ru.nyxor.bookfetch.provider.*
 internal fun audioSourceVariantLabel(id: String?): String? = when(id) {
     "standard_quality_mp3" -> stringResource(R.string.audio_source_mp3)
     "standard_quality_mp3_64kbps" -> stringResource(R.string.audio_source_mp3_64)
+    "mobile_version_mp4" -> stringResource(R.string.audio_source_m4b)
     else -> null
 }
 
@@ -98,16 +99,20 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                         }
                     }
                     Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleSmall)
+                    if (selected == "mobile_version_mp4") {
+                        Text(stringResource(R.string.audio_source_m4b_original))
+                    } else {
                     AudioProfilePicker(settings.audioProfiles,profileLabel(profile.id,settings.audioProfiles),true,
                         selectedId=profile.id) { id,value -> profile=AudioProfileChoice(id,value) }
                     AudioProfileSummary(profile.selection)
                     Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
+                    }
                     Text(stringResource(R.string.audio_confirm))
                 }
             }
         },
         confirmButton={ TextButton(enabled=!busy && failure==null && options.any { it.id==selected },
-            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,profile.selection) } },
+            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,if (it == "mobile_version_mp4") AudioSelection(mode=AudioSaveMode.M4B) else profile.selection) } },
             modifier=Modifier.testTag("audio-source-confirm")) { Text(stringResource(R.string.audio_download)) } },
         dismissButton={TextButton(onClick=onClose){Text(stringResource(R.string.search_cancel_action))}})
 }

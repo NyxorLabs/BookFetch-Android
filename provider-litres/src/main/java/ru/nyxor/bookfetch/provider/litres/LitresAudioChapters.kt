@@ -89,7 +89,13 @@ internal class LitresAudioChapters(
             val chapters = plan.chapters
             if (chapters.size !in 1..AudioLimits.MAX_CHAPTERS) throw EpubFailure("audio_limit")
             val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
-            val names = chapters.mapIndexed { i, _ -> AudioOutput.chapterName(i+1, chapters.size, "mp3") }
+            val m4b = variant == FoundationAudioExport.M4B_VARIANT
+            if (m4b && (chapters.size != 1 || chapters.single().mime != "audio/m4b" ||
+                    !job.mergeAudio || job.audioContainer != "m4b" || job.audioEncoding != null))
+                throw EpubFailure("audio_manifest")
+            if (!m4b && chapters.any { it.mime != "audio/mpeg" }) throw EpubFailure("audio_manifest")
+            val names = if (m4b) listOf("01.m4b")
+                else chapters.mapIndexed { i, _ -> AudioOutput.chapterName(i+1, chapters.size, "mp3") }
             val keys = chapters.mapIndexed { i, chapter -> LitresAudioCacheIdentity.chapter(owner,chapter,names[i]) }
             cache.prepare(job.id, owner, chapters.size)
             val verified = arrayOfNulls<File>(chapters.size)

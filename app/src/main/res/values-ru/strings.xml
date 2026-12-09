@@ -430,4 +430,6 @@
     <string name="audio_access_subscription_missing">Поле is_subscription_art отсутствует (A08-M).</string>
     <string name="audio_access_subscription_null">Источник вернул is_subscription_art=null (A08-N).</string>
     <string name="audio_access_subscription_type">Неожиданный тип поля is_subscription_art (A08-T).</string>
+    <string name="audio_source_m4b">M4B — оригинал</string>
+    <string name="audio_source_m4b_original">Без перекодирования, с сохранением встроенных глав и метаданных.</string>
 </resources>

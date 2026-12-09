@@ -430,4 +430,6 @@
     <string name="audio_access_subscription_missing">The is_subscription_art field is missing (A08-M).</string>
     <string name="audio_access_subscription_null">The source returned is_subscription_art=null (A08-N).</string>
     <string name="audio_access_subscription_type">Unexpected is_subscription_art field type (A08-T).</string>
+    <string name="audio_source_m4b">M4B — original file</string>
+    <string name="audio_source_m4b_original">Keep original M4B without conversion, including embedded chapters and tags.</string>
 </resources>

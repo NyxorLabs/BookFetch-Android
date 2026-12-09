@@ -75,6 +75,24 @@ class FoundationAudioExportTest {
         rejected { FoundationAudioExport.chapters(data,false,options[1].id) }
     }
 
+    @Test fun originalM4bRequiresExplicitChoiceAndSinglePermittedFile() {
+        val type = FoundationAudioExport.M4B_VARIANT
+        val original = file(98,"book.m4b").put("mime","audio/m4b")
+        val mixed = payload(group("standard_quality_mp3",file(1)),group(type,original))
+        assertEquals(listOf("standard_quality_mp3",type),FoundationAudioExport.variants(mixed).map { it.id })
+        assertEquals("1",FoundationAudioExport.chapters(mixed,true).single().id)
+        val selected = FoundationAudioExport.chapters(mixed,true,type).single()
+        assertEquals("audio/m4b", selected.mime)
+        assertEquals("book.m4b", selected.filename)
+        val url = "https://content.litres.ru/download_book?art_id=10&file_id=98&mimetype=audio%2Fm4b&fname=book.m4b"
+        assertEquals(url, FoundationAudioExport.link(JSONObject().put("link",url),"10",selected).toString())
+        rejected { FoundationAudioExport.link(JSONObject().put("link",url.replace("m4b","mpeg")),"10",selected) }
+        rejected { FoundationAudioExport.chapters(mixed,false,type) }
+        rejected { FoundationAudioExport.chapters(payload(group(type,original,original)),true,type) }
+        rejected { FoundationAudioExport.chapters(payload(group(type,file(99,"bad.mp3").put("mime","audio/m4b"))),true,type) }
+        rejected { FoundationAudioExport.chapters(payload(group(type,original.put("allowed",false))),true,type) }
+    }
+
     @Test fun discoveryExcludesDuplicateAndDeniedVariants() {
         val data = payload(group("standard_quality_mp3",file(1)),
             group("standard_quality_mp3",file(2)),

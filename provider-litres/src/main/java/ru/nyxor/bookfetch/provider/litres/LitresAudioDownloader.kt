@@ -93,12 +93,26 @@ internal class LitresAudioDownloader(
         val metadata = File(directory,"metadata.json")
         val coverTarget = File(directory,"cover.jpg")
         try {
-            val processed = processing.process(job,staged,progress)
+            val originalM4b = job.audioQuality == FoundationAudioExport.M4B_VARIANT
+            val processed = if (originalM4b) {
+                val source = staged.files.singleOrNull() ?: throw EpubFailure("audio_invalid")
+                if (source.name != "01.m4b" || !job.mergeAudio || job.audioContainer != "m4b")
+                    throw EpubFailure("audio_invalid")
+                ProcessedAudio(listOf(source), merged = true)
+            } else processing.process(job,staged,progress)
             val tags = LitresAudioMetadata.tags(staged.book,job)
             progress(EpubProgress("audio_cover",staged.bytes,chaptersDone=count,chaptersTotal=count))
             val cover = artwork(staged.book?.coverUrl ?: job.coverUrl,coverTarget)
             ctx.ensureActive()
             AudioMetadata.write(tags,metadata)
+            if (originalM4b) {
+                // Preserve original container bytes, including embedded chapters,
+                // tags and cover. Public artwork is an independent optional sidecar.
+                ctx.ensureActive()
+                progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))
+                return@withContext storage.saveAudioFolder(folder,LitresAudioMetadata.path(tags,job.title),
+                    processed.files,cover,metadata,merged=true,jobId=job.id) { ctx.ensureActive() }
+            }
             if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
             val tagData = AudioMetadata.tags(tags)
             val jpeg = cover?.takeIf { it.length() in 4..AudioTags.MAX_ARTWORK.toLong() }

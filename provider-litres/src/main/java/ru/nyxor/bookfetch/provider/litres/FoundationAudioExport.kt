@@ -12,7 +12,8 @@ internal data class FoundationAudioChapter(
     val id: String,
     val position: Int,
     val filename: String,
-    val bytes: Long
+    val bytes: Long,
+    val mime: String = "audio/mpeg"
 )
 
 /** Metadata normalization only. Playback metadata alone is not an export grant.
@@ -73,7 +74,7 @@ internal object FoundationAudioExport {
     fun link(data: JSONObject, bookId: String, chapter: FoundationAudioChapter): HttpUrl {
         val url = FoundationEbookExport.link(data)
         val expected = mapOf("art_id" to FoundationEbookExport.requireId(bookId),
-            "file_id" to chapter.id, "mimetype" to "audio/mpeg", "fname" to chapter.filename)
+            "file_id" to chapter.id, "mimetype" to chapter.mime, "fname" to chapter.filename)
         if (expected.any { (key, value) -> url.queryParameterValues(key) != listOf(value) })
             throw CatalogFailure("invalid")
         return url
@@ -94,7 +95,9 @@ internal object FoundationAudioExport {
             ?: throw CatalogFailure("invalid")
     }
 
-    val variantIds = listOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
+    const val M4B_VARIANT = "mobile_version_mp4"
+    private val mp3Variants = listOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
+    val variantIds = mp3Variants + M4B_VARIANT
 
     fun variants(payload: JSONObject): List<AudioSourceVariant> {
         val groups = payload.optJSONArray("data") ?: throw CatalogFailure("invalid")
@@ -118,12 +121,15 @@ internal object FoundationAudioExport {
             // AUDIO-006: both group names describe full original MP3 chapters.
             // A unique group is still required; never mix alternate editions
             // or select a preview when an export group is unavailable.
-            it.optString("file_type") in variantIds &&
-                (variant == null || it.optString("file_type") == variant)
+            val type = it.optString("file_type")
+            if (variant == null) type in mp3Variants else type == variant
         }
         val files = matching.singleOrNull()?.optJSONArray("files")
             ?: throw CatalogFailure("unavailable")
-        if (files.length() == 0) throw CatalogFailure("unavailable")
+        val m4b = variant == M4B_VARIANT
+        if (files.length() == 0 || (m4b && files.length() != 1)) throw CatalogFailure("unavailable")
+        val mime = if (m4b) "audio/m4b" else "audio/mpeg"
+        val extension = if (m4b) ".m4b" else ".mp3"
         val seen = mutableSetOf<String>()
         var total = 0L
         return (0 until files.length()).map { index ->
@@ -131,18 +137,18 @@ internal object FoundationAudioExport {
             if (file.opt("is_additional") != false ||
                 file.opt("drm") == true || file.opt("encrypted") == true ||
                 file.opt("allowed") == false || file.opt("can_be_downloaded") == false ||
-                file.optString("mime") != "audio/mpeg")
+                file.optString("mime") != mime)
                 throw CatalogFailure("unavailable")
             val id = FoundationEbookExport.requireId(positiveLong(file.opt("id")).toString())
             if (!seen.add(id)) throw CatalogFailure("invalid")
             val name = file.opt("filename") as? String ?: throw CatalogFailure("invalid")
-            if (!name.endsWith(".mp3", ignoreCase = true) ||
+            if (!name.endsWith(extension, ignoreCase = true) ||
                 name.any { it.isISOControl() || it == '/' || it == '\\' } ||
                 name.isBlank()) throw CatalogFailure("invalid")
             val bytes = positiveLong(file.opt("size"))
             if (bytes > Long.MAX_VALUE - total) throw CatalogFailure("invalid")
             total += bytes
-            FoundationAudioChapter(id, index + 1, name, bytes)
+            FoundationAudioChapter(id, index + 1, name, bytes, mime)
         }
     }
 }
