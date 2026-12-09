@@ -36,8 +36,12 @@ internal object QueueStates {
         if (usesEpisodeCache(job)) error in setOf("network","rate","folder","storage_full","serial_cache","epub_prepare","serial_merge")
         else job.isAudio && retainsAudioCache(error)
     fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "storage_full", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
+    fun retainsEbookCache(job: DownloadJobEntity, error: String?) =
+        job.bookKind == BookKind.TEXT && job.ebookFormat?.let { EbookFormat.fromId(it) } != null &&
+            error in setOf("network","rate","storage_full")
     fun canResume(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && (canResume(job.state) ||
-        (job.state == FAILED && usesChapterCache(job) && retainsChapterCache(job,job.errorCode) && job.bytesDownloaded > 0))
+        (job.state == FAILED && (retainsChapterCache(job,job.errorCode) ||
+            retainsEbookCache(job,job.errorCode)) && job.bytesDownloaded > 0))
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
         (job.state == RUNNING && (job.stage in setOf("metadata", "metadata_network_retry", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify") ||
@@ -473,7 +477,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     active.remove(item.id)
                     return@withLock
                 }
-                val keepFailure = QueueStates.retainsChapterCache(row,error)
+                val keepFailure = QueueStates.retainsChapterCache(row,error) || QueueStates.retainsEbookCache(row,error)
                 if (row.state == QueueStates.CANCELLING ||
                     (row.state != QueueStates.PAUSING && !keepFailure)) clearPartial(row.id)
                 dao.upsert(when {

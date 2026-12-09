@@ -429,8 +429,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "comic_pdf" -> R.string.comic_pdf_stage
             "comic_pdf_verify" -> R.string.comic_pdf_verify
-            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; else -> R.string.epub_transfer }
-            "validate" -> if(job.isComic) R.string.cbz_validate else R.string.epub_validate
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; job.ebookFormat != null -> R.string.ebook_transfer; else -> R.string.epub_transfer }
+            "validate" -> when { job.isComic -> R.string.cbz_validate; job.ebookFormat != null -> R.string.ebook_validate; else -> R.string.epub_validate }
             "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.isComic -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
             "save" -> if (job.isAudio) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
@@ -438,7 +438,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         QueueStates.CANCELLING -> R.string.queue_cancelling
         QueueStates.PAUSING -> R.string.queue_pausing
         QueueStates.PAUSED -> R.string.queue_paused
-        QueueStates.COMPLETED -> when { job.isAudio -> R.string.audio_saved_ready; job.isComic -> comicSavedLabel(job); else -> R.string.epub_saved }
+        QueueStates.COMPLETED -> when { job.isAudio -> R.string.audio_saved_ready; job.isComic -> comicSavedLabel(job); job.ebookFormat != null -> R.string.ebook_saved; else -> R.string.epub_saved }
         QueueStates.FAILED -> R.string.queue_failed
         QueueStates.CANCELED -> R.string.epub_canceled
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
@@ -581,8 +581,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "comic_pdf" -> R.string.comic_pdf_stage
             "comic_pdf_verify" -> R.string.comic_pdf_verify
-            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; else -> R.string.epub_transfer }
-            "validate" -> if(job.isComic) R.string.cbz_validate else R.string.epub_validate
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; job.ebookFormat != null -> R.string.ebook_transfer; else -> R.string.epub_transfer }
+            "validate" -> when { job.isComic -> R.string.cbz_validate; job.ebookFormat != null -> R.string.ebook_validate; else -> R.string.epub_validate }
             "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.isComic -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
             "save" -> if (job.isAudio) R.string.audio_save else R.string.epub_save
             else -> R.string.epub_metadata
@@ -596,6 +596,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "books_401" -> R.string.books_http_401
         "books_403" -> R.string.books_http_403
         "consent" -> R.string.books_consent_required
+        "ebook_invalid" -> R.string.ebook_invalid
         "denied" -> R.string.epub_denied
         "unavailable" -> if(job.isComic) R.string.cbz_unavailable else R.string.epub_unavailable
         "cbz_invalid" -> R.string.cbz_invalid

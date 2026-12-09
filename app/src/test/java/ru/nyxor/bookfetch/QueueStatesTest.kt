@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QueueStatesTest {
+    @Test fun originalEbookMayResumeTransientFailureButNotDenial() {
+        val row=DownloadJobEntity("job","fixture","book","Fixture",createdAt=1,
+            state=QueueStates.FAILED,bookKind=ru.nyxor.bookfetch.provider.BookKind.TEXT,
+            ebookFormat="fb2",bytesDownloaded=10,exportAuthorized=true,errorCode="network")
+        assertTrue(QueueStates.canResume(row))
+        assertTrue(QueueStates.retainsEbookCache(row,"rate"))
+        assertFalse(QueueStates.canResume(row.copy(errorCode="books_403")))
+        assertFalse(QueueStates.canResume(row.copy(errorCode="ebook_invalid")))
+        assertFalse(QueueStates.canResume(row.copy(ebookFormat=null)))
+        assertFalse(QueueStates.canResume(row.copy(bytesDownloaded=0)))
+    }
+
     private fun job(state: String, stage: String? = null) =
         DownloadJobEntity("id", "yandex", "TextBook:book", "Title", state,
             500, 1000, 123, stage, "network", "content://example/book")

@@ -36,8 +36,8 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
             "comic_pdf" -> R.string.comic_pdf_stage
             "comic_pdf_verify" -> R.string.comic_pdf_verify
-            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; else -> R.string.epub_transfer }
-            "validate" -> if(job.isComic) R.string.cbz_validate else R.string.epub_validate
+            "download" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_transfer; job.isAudio -> R.string.audio_transfer; job.isComic -> R.string.cbz_transfer; job.ebookFormat != null -> R.string.ebook_transfer; else -> R.string.epub_transfer }
+            "validate" -> when { job.isComic -> R.string.cbz_validate; job.ebookFormat != null -> R.string.ebook_validate; else -> R.string.epub_validate }
             "prepare" -> when { QueueStates.usesEpisodeCache(job) -> R.string.serial_merge_stage; job.isComic -> R.string.cbz_prepare; else -> R.string.epub_prepare_stage }
             "save" -> if (job.isAudio == true) R.string.audio_save else R.string.epub_save
             else -> R.string.download_notification_start

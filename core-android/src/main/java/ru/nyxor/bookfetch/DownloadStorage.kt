@@ -157,9 +157,11 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     /** Publish only validated original ebook bytes through the existing journal and rollback path.
      * Caller owns an immutable, private staging file. No archive extraction or conversion.
      */
-    fun saveEbook(folder: String?, fileStem: String, file: File, format: EbookFormat,
-        jobId: String? = null, check: () -> Unit): SavedEpub {
+    suspend fun saveEbook(folder: String?, fileStem: String, file: File, format: EbookFormat,
+        jobId: String? = null, beforePublish: suspend () -> Unit = {}, check: () -> Unit): SavedEpub {
         EbookValidation.validate(file,format,check)
+        check()
+        beforePublish()
         check()
         return saveFile(folder,fileStem,file,format.extension,format.mediaType,check).also {
             recordPublication(jobId,it)

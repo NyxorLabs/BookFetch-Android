@@ -399,4 +399,8 @@
     <string name="ebook_formats_unavailable">Нет разрешённого экспорта электронной книги.</string>
     <string name="ebook_format">Формат книги</string>
     <string name="ebook_download">Скачать</string>
+    <string name="ebook_transfer">Загрузка файла книги</string>
+    <string name="ebook_validate">Проверка файла книги</string>
+    <string name="ebook_saved">Книга сохранена в выбранную папку.</string>
+    <string name="ebook_invalid">Некорректный или неподдерживаемый файл книги.</string>
 </resources>

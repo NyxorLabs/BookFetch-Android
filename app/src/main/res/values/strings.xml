@@ -399,4 +399,8 @@
     <string name="ebook_formats_unavailable">No authorized ebook export is available.</string>
     <string name="ebook_format">Ebook format</string>
     <string name="ebook_download">Download</string>
+    <string name="ebook_transfer">Downloading book file</string>
+    <string name="ebook_validate">Validating book file</string>
+    <string name="ebook_saved">Book saved to the selected folder.</string>
+    <string name="ebook_invalid">Invalid or unsupported ebook file.</string>
 </resources>
