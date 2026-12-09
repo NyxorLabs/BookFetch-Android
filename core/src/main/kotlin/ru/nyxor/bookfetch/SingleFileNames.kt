@@ -7,7 +7,8 @@ import java.util.Locale
 object SingleFileNames {
     private const val MAX_INDEX = 9999
     private fun split(name: String): Pair<String,String> {
-        val dot=name.lastIndexOf('.')
+        val dot=if(name.endsWith(".fb2.zip",ignoreCase=true))
+            name.length-".fb2.zip".length else name.lastIndexOf('.')
         if(dot<=0 || dot==name.lastIndex) throw EpubFailure("folder")
         return name.substring(0,dot) to name.substring(dot)
     }

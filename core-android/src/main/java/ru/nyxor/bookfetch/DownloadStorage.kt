@@ -16,6 +16,7 @@ import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.OutputStream
 import java.util.UUID
+import ru.nyxor.bookfetch.provider.EbookFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -152,6 +153,18 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         saveFile(folder, fileStem, file, ".epub", "application/epub+zip", check).also {
             recordPublication(jobId,it)
         }
+
+    /** Publish only validated original ebook bytes through the existing journal and rollback path.
+     * Caller owns an immutable, private staging file. No archive extraction or conversion.
+     */
+    fun saveEbook(folder: String?, fileStem: String, file: File, format: EbookFormat,
+        jobId: String? = null, check: () -> Unit): SavedEpub {
+        EbookValidation.validate(file,format,check)
+        check()
+        return saveFile(folder,fileStem,file,format.extension,format.mediaType,check).also {
+            recordPublication(jobId,it)
+        }
+    }
 
     fun saveCbz(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =
         saveFile(folder,fileStem,file,".cbz","application/vnd.comicbook+zip",check).also {

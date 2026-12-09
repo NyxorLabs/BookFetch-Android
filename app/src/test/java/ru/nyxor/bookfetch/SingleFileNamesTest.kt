@@ -5,7 +5,7 @@ import org.junit.Test
 
 class SingleFileNamesTest {
     @Test fun countersAlwaysPrecedeExtensionForEveryBookFormat() {
-        for(ext in listOf("cbz","pdf","epub","txt")) {
+        for(ext in listOf("cbz","pdf","epub","txt","fb2","fb2.zip")) {
             val name="Автор - Книга. Том 1.$ext"
             val first="Автор - Книга. Том 1 (1).$ext"
             val second="Автор - Книга. Том 1 (2).$ext"
@@ -15,6 +15,12 @@ class SingleFileNamesTest {
             SingleFileNames.checkExtension(name,second)
             assertThrows(EpubFailure::class.java) { SingleFileNames.checkExtension(name,"$name (1)") }
         }
+    }
+
+    @Test fun compoundFb2ZipSuffixMustRemainIntact() {
+        assertEquals("Book (1).fb2.zip",SingleFileNames.available("Book.fb2.zip",listOf("BOOK.FB2.ZIP")))
+        assertThrows(EpubFailure::class.java) { SingleFileNames.checkExtension("Book.fb2.zip","Book.zip") }
+        assertThrows(EpubFailure::class.java) { SingleFileNames.checkExtension("Book.fb2.zip","Book.fb2 (1).zip") }
     }
 
     @Test fun occupiedNamesAreCaseInsensitiveAndOtherFormatsAreIndependent() {
