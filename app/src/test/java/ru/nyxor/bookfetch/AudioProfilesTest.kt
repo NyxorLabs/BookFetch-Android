@@ -36,6 +36,17 @@ class AudioProfilesTest {
             AudioProfiles.resolveDefault("m4b",emptyList(),false))
     }
 
+    @Test fun mp3SourceRejectsUnsupportedAacMergeProfiles() {
+        for (native in listOf(false,true)) {
+            for (mode in AudioSaveMode.entries) {
+                val selection = AudioSelection(mode,Mp3Encoding.CBR64)
+                val permitted = mode == AudioSaveMode.CHAPTERS || (native && mode.transcodes)
+                if (permitted) assertEquals(selection,AudioProfiles.mp3SourceSelection(selection,native))
+                else assertNull(AudioProfiles.mp3SourceSelection(selection,native))
+            }
+        }
+    }
+
     @Test fun originalM4bUsesCommonEncodingProfilesButAlwaysOneOutput() {
         for (encoding in Mp3Encoding.entries) {
             for (mode in listOf(AudioSaveMode.MP3_CHAPTERS,AudioSaveMode.MP3_BOOK)) {

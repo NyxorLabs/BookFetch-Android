@@ -31,6 +31,13 @@ object AudioProfiles {
         else AudioProfileChoice(DEFAULT,requireNotNull(builtIn[DEFAULT]))
     }
 
+    /** MP3 cannot be losslessly merged into the AAC-only M4A/M4B pipeline. */
+    fun mp3SourceSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.mode) {
+        AudioSaveMode.CHAPTERS -> selection
+        AudioSaveMode.MP3_CHAPTERS, AudioSaveMode.MP3_BOOK -> if (native) selection else null
+        AudioSaveMode.M4A, AudioSaveMode.M4B -> null
+    }
+
     /** A single original M4B can be preserved or encoded as one MP3.
      * Embedded chapter splitting is a separate capability, not a profile promise. */
     fun singleM4bSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.mode) {

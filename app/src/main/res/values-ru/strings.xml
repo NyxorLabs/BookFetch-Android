@@ -436,4 +436,7 @@
     <string name="audio_source_duration">%1$d:%2$02d:%3$02d</string>
     <string name="audio_source_estimated_bitrate">~%1$d кбит/с (сред.)</string>
     <string name="audio_source_m4b_mp3_note">Вся аудиокнига M4B будет преобразована в один MP3-файл. Встроенное оглавление не сохраняется.</string>
+    <string name="audio_source_m4b_keep">Оригинальный M4B · без перекодирования</string>
+    <string name="audio_source_m4b_single_mp3">Один MP3 · %1$s</string>
+    <string name="audio_source_custom_output">%1$s (%2$s)</string>
 </resources>

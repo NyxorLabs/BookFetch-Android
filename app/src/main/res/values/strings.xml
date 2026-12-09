@@ -436,4 +436,7 @@
     <string name="audio_source_duration">%1$d:%2$02d:%3$02d</string>
     <string name="audio_source_estimated_bitrate">~%1$d kbps avg.</string>
     <string name="audio_source_m4b_mp3_note">The entire original M4B will be converted to one MP3 file. Embedded chapter markers are not retained.</string>
+    <string name="audio_source_m4b_keep">Original M4B · no conversion</string>
+    <string name="audio_source_m4b_single_mp3">One MP3 · %1$s</string>
+    <string name="audio_source_custom_output">%1$s (%2$s)</string>
 </resources>

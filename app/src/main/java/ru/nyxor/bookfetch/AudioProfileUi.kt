@@ -54,11 +54,12 @@ private fun <T> AudioChoice(label: String, items: List<T>, labelFor: @Composable
 
 @Composable
 internal fun AudioProfilePicker(custom: List<AudioProfile>, label: String, enabled: Boolean,
-    selectedId: String?=null, allowedIds: Set<String>?=null, onSelect: (String,AudioSelection) -> Unit) {
+    selectedId: String?=null, allowedIds: Set<String>?=null,
+    labels: Map<String,String> = emptyMap(), onSelect: (String,AudioSelection) -> Unit) {
     val ids = AudioProfiles.builtIn.keys.toList()+custom.map { it.id }
     val available = ids.filter { id -> (allowedIds == null || id in allowedIds) &&
         AudioProfiles.find(id,custom)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes } == true }
-    AudioChoice(label,available,{ id -> profileLabel(id,custom) },enabled,selectedId) {
+    AudioChoice(label,available,{ id -> labels[id] ?: profileLabel(id,custom) },enabled,selectedId) {
         AudioProfiles.find(it,custom)?.let { selection -> onSelect(it,selection) }
     }
 }
