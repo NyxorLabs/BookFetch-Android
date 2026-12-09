@@ -467,10 +467,20 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     val merging = DownloadPresentation.isMergeStage(job.stage) && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING)
     val phaseFraction=DownloadPresentation.activeFraction(job)
     val retainedFraction=DownloadPresentation.retainedFraction(job)
-    val transferredLabel=if(QueueStates.usesEpisodeCache(job)) R.string.serial_downloaded_count else R.string.audio_transcode_downloaded
+    val singleAudioFile = job.providerId == "litres" && job.audioQuality in setOf("zip_with_mp3","mobile_version_mp4")
+    val transferredLabel=when {
+        QueueStates.usesEpisodeCache(job) -> R.string.serial_downloaded_count
+        singleAudioFile -> R.string.audio_files_downloaded
+        else -> R.string.audio_transcode_downloaded
+    }
+    val currentUnitLabel = when {
+        QueueStates.usesEpisodeCache(job) -> R.string.serial_current_episode
+        singleAudioFile -> R.string.audio_current_file
+        else -> R.string.audio_current_chapter
+    }
     val mergeFraction = DownloadPresentation.mergeFraction(job)
     if (job.stage == "audio_transcode" && job.state == QueueStates.RUNNING) {
-        if (chapters != null) Text(stringResource(R.string.audio_transcode_downloaded,job.chaptersDone ?: 0,chapters),
+        if (chapters != null) Text(stringResource(transferredLabel,job.chaptersDone ?: 0,chapters),
             style = MaterialTheme.typography.bodySmall)
         TranscodeProgress(job)
         Text(downloadSizeText(job.bytesDownloaded),style = MaterialTheme.typography.bodySmall)
@@ -487,8 +497,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         if (QueueStates.usesEpisodeCache(job) && chapters!=null)
             Text(stringResource(R.string.serial_downloaded_count,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodySmall)
         if (job.isAudio) {
-            Text(if (chapters != null) stringResource(R.string.audio_transcode_downloaded, job.chaptersDone ?: 0, chapters)
-                else stringResource(R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (chapters != null) stringResource(transferredLabel, job.chaptersDone ?: 0, chapters)
+                else stringResource(if(singleAudioFile) R.string.audio_files_unknown else R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val fraction=if(job.state==QueueStates.RUNNING) phaseFraction else retainedFraction
         if(fraction!=null) LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
@@ -496,7 +506,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             LinearProgressIndicator(Modifier.fillMaxWidth())
         if (QueueStates.usesChapterCache(job)) {
             val chapter = if (merging) mergeProgressText(job,mergeFraction) else if (job.stage in setOf("download","audio_connect","audio_network_retry","audio_verify") && chapters != null && job.chapterBytes != null && job.chapterTotalBytes != null)
-                stringResource(if(QueueStates.usesEpisodeCache(job)) R.string.serial_current_episode else R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
+                stringResource(currentUnitLabel, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
                     downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)) else ""
             Text(chapter, style = MaterialTheme.typography.bodySmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -519,7 +529,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         }
     }
     if (job.stage in setOf("audio_connect", "audio_network_retry", "audio_verify") && job.currentChapter != null && chapters != null) {
-        Text(stringResource(R.string.audio_stage_chapter, stringResource(when(job.stage) {
+        Text(stringResource(if(singleAudioFile) R.string.audio_stage_file else R.string.audio_stage_chapter, stringResource(when(job.stage) {
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
             "metadata_network_retry" -> R.string.metadata_network_retry
@@ -527,7 +537,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         }), job.currentChapter, chapters), style = MaterialTheme.typography.bodySmall)
     }
     if (job.stage in setOf("download", "audio_connect", "audio_network_retry", "audio_verify") && job.chapterBytes != null && job.chapterTotalBytes != null && chapters != null) {
-        Text(stringResource(if(QueueStates.usesEpisodeCache(job)) R.string.serial_current_episode else R.string.audio_current_chapter, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
+        Text(stringResource(currentUnitLabel, (job.currentChapter ?: ((job.chaptersDone ?: 0) + 1)).coerceIn(1, chapters),
             downloadSizeText(job.chapterBytes), downloadSizeText(job.chapterTotalBytes)), style = MaterialTheme.typography.bodySmall)
     }
     if (job.bytesDownloaded > 0 || total != null) {

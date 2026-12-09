@@ -59,7 +59,8 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
         job.stage == "download" && job.chaptersTotal != null ->
             getString(if(QueueStates.usesEpisodeCache(job)) R.string.serial_notification else R.string.download_notification_audio_transfer,job.chaptersDone ?: 0,job.chaptersTotal,percent ?: 0)
         job.stage in setOf("audio_connect","audio_network_retry","audio_verify") && job.currentChapter != null && job.chaptersTotal != null ->
-            getString(R.string.audio_stage_chapter,getString(stage),job.currentChapter,job.chaptersTotal)
+            getString(if(job.providerId=="litres" && job.audioQuality in setOf("zip_with_mp3","mobile_version_mp4"))
+                R.string.audio_stage_file else R.string.audio_stage_chapter,getString(stage),job.currentChapter,job.chaptersTotal)
         else -> getString(stage)
     }
 }
@@ -219,7 +220,11 @@ internal fun Context.transferNotificationView(job: DownloadJobEntity,pending: In
         setTextViewText(R.id.notify_title,job.title)
         setTextViewText(R.id.notify_stage,stage)
         val label=if(chapterVisible) getString(
-            if(QueueStates.usesEpisodeCache(job)) R.string.download_notification_episode else R.string.download_notification_chapter,
+            when {
+                QueueStates.usesEpisodeCache(job) -> R.string.download_notification_episode
+                job.providerId=="litres" && job.audioQuality in setOf("zip_with_mp3","mobile_version_mp4") -> R.string.download_notification_file
+                else -> R.string.download_notification_chapter
+            },
             chapter,count)+(part?.let { " · $it%" } ?: "") else ""
         setTextViewText(R.id.notify_chapter,label)
         setViewVisibility(R.id.notify_chapter,if(chapterVisible) View.VISIBLE else View.GONE)

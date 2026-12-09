@@ -18,6 +18,18 @@ class SavedBookAccessTest {
         assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,intent.flags)
         assertEquals(uri,intent.clipData!!.getItemAt(0).uri)
     }
+    @Test fun originalZipUsesReadOnlyContentIntent() {
+        val uri=Uri.parse("content://media/external/downloads/44")
+        val intent=SavedBookAccess.viewIntent(SavedBookMember(uri,"book.zip","application/zip",100))
+        assertEquals(Intent.ACTION_VIEW,intent.action)
+        assertEquals("application/zip",intent.type)
+        assertEquals(uri,intent.data)
+        assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,intent.flags)
+        assertThrows(IllegalArgumentException::class.java) {
+            SavedBookAccess.viewIntent(SavedBookMember(uri,"book.mp3","application/zip",100))
+        }
+    }
+
     @Test fun pdfUsesReadOnlyContentIntent() {
         val uri=Uri.parse("content://media/external/downloads/43")
         val intent=SavedBookAccess.viewIntent(SavedBookMember(uri,"comic.pdf","application/pdf",100))
@@ -35,7 +47,8 @@ class SavedBookAccessTest {
             "comic.pdf" to "application/pdf",
             "chapter.mp3" to "audio/mpeg",
             "book.m4a" to "audio/mp4",
-            "book.m4b" to "audio/mp4"
+            "book.m4b" to "audio/mp4",
+            "book.zip" to "application/zip"
         )) {
             val chooser=SavedBookAccess.shareIntent(SavedBookMember(uri,name,mime,100))
             assertEquals(Intent.ACTION_CHOOSER,chooser.action)

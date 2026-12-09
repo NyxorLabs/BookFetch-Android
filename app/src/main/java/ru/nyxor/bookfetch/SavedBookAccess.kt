@@ -27,7 +27,7 @@ internal data class SavedBookMember(val uri: Uri,val name: String,val mime: Stri
 internal data class SavedBookMembers(val files: List<SavedBookMember>,val missing: Boolean)
 
 internal object SavedBookAccess {
-    fun mime(name: String,audio: Boolean,comic: Boolean=false,ebookFormat: String?=null): String? {
+    fun mime(name: String,audio: Boolean,comic: Boolean=false,ebookFormat: String?=null, audioZip: Boolean=false): String? {
         if (ebookFormat != null) {
             val format=EbookFormat.fromId(ebookFormat) ?: return null
             return format.mediaType.takeIf { !audio && !comic &&
@@ -37,6 +37,7 @@ internal object SavedBookAccess {
             "epub" -> if(!audio && !comic) "application/epub+zip" else null
             "cbz" -> if(!audio && comic) "application/vnd.comicbook+zip" else null
             "pdf" -> if(!audio && comic) "application/pdf" else null
+            "zip" -> if(audio && !comic && audioZip && name.length > 4) "application/zip" else null
             "mp3" -> if(audio) "audio/mpeg" else null
             "m4a","m4b" -> if(audio) "audio/mp4" else null
             else -> null
@@ -53,7 +54,7 @@ internal object SavedBookAccess {
         } else listOf(AudioOutputFile(ref,job.bytesDownloaded))
     }
 
-    private fun readMember(context: Context,entry: AudioOutputFile,audio: Boolean,comic: Boolean,ebookFormat: String?): SavedBookMember? {
+    private fun readMember(context: Context,entry: AudioOutputFile,audio: Boolean,comic: Boolean,ebookFormat: String?,audioZip: Boolean): SavedBookMember? {
         val uri=Uri.parse(entry.reference)
         val name: String
         val safeUri: Uri
@@ -90,15 +91,18 @@ internal object SavedBookAccess {
         // Sidecars are not playable and must never be granted to a reader/player.
         if(audio && name in setOf("cover.jpg","metadata.json")) return null
         require(name.isNotBlank() && name.length<=500 && name.none { it.isISOControl() || it=='/' || it=='\\' })
-        val media=mime(name,audio,comic,ebookFormat) ?: throw EpubFailure("folder")
+        val media=mime(name,audio,comic,ebookFormat,audioZip) ?: throw EpubFailure("folder")
+        if (audioZip && media != "application/zip") throw EpubFailure("folder")
         return SavedBookMember(safeUri,name,media,entry.bytes)
     }
 
     suspend fun inspect(context: Context,job: DownloadJobEntity): SavedBookMembers=withContext(Dispatchers.IO) {
         val audio=job.isAudio
+        val audioZip=audio && job.providerId=="litres" && job.audioQuality=="zip_with_mp3"
+        if (audioZip) require(!AudioOutput.isGroup(requireNotNull(job.outputUri)))
         var missing=false
         val files=recordedFiles(job).mapNotNull { entry ->
-            try { readMember(context,entry,audio,job.isComic,job.ebookFormat) }
+            try { readMember(context,entry,audio,job.isComic,job.ebookFormat,audioZip) }
             catch(e: CancellationException) { throw e }
             catch(_: Exception) { missing=true;null }
         }
@@ -118,6 +122,7 @@ internal object SavedBookAccess {
     private fun validateIntentMember(member: SavedBookMember) {
         require(member.uri.scheme=="content")
         require(member.mime in setOf("application/epub+zip","application/vnd.comicbook+zip","application/pdf","audio/mpeg","audio/mp4") ||
+            (member.mime == "application/zip" && mime(member.name,true,audioZip=true) == member.mime) ||
             (member.mime == EbookFormat.FB2.mediaType && mime(member.name,false,false,EbookFormat.FB2.id) == member.mime) ||
             (member.mime == EbookFormat.FB2_ZIP.mediaType && mime(member.name,false,false,EbookFormat.FB2_ZIP.id) == member.mime))
     }
