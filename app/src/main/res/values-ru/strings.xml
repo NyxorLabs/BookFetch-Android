@@ -426,4 +426,8 @@
     <string name="audio_source_variant_details">Глав: %1$d · %2$s</string>
     <string name="audio_source_variants_loading">Проверяем варианты источника…</string>
     <string name="audio_source_variants_unavailable">Нет поддерживаемых вариантов аудио для экспорта.</string>
+    <string name="audio_access_subscription_false">Источник вернул is_subscription_art=false (A08-F).</string>
+    <string name="audio_access_subscription_missing">Поле is_subscription_art отсутствует (A08-M).</string>
+    <string name="audio_access_subscription_null">Источник вернул is_subscription_art=null (A08-N).</string>
+    <string name="audio_access_subscription_type">Неожиданный тип поля is_subscription_art (A08-T).</string>
 </resources>

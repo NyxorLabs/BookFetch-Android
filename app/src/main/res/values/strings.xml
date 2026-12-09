@@ -426,4 +426,8 @@
     <string name="audio_source_variant_details">Chapters: %1$d · %2$s</string>
     <string name="audio_source_variants_loading">Checking source variants…</string>
     <string name="audio_source_variants_unavailable">No supported audio export variants are available.</string>
+    <string name="audio_access_subscription_false">The source returned is_subscription_art=false (A08-F).</string>
+    <string name="audio_access_subscription_missing">The is_subscription_art field is missing (A08-M).</string>
+    <string name="audio_access_subscription_null">The source returned is_subscription_art=null (A08-N).</string>
+    <string name="audio_access_subscription_type">Unexpected is_subscription_art field type (A08-T).</string>
 </resources>

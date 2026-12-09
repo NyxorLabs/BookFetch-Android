@@ -612,6 +612,10 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_access_denied" -> R.string.audio_access_denied
         "audio_access_purchase" -> R.string.audio_access_purchase
         "audio_access_subscription" -> R.string.audio_access_subscription
+        "audio_access_subscription_false" -> R.string.audio_access_subscription_false
+        "audio_access_subscription_missing" -> R.string.audio_access_subscription_missing
+        "audio_access_subscription_null" -> R.string.audio_access_subscription_null
+        "audio_access_subscription_type" -> R.string.audio_access_subscription_type
         "audio_access_availability" -> R.string.audio_access_availability
         "audio_access_status" -> R.string.audio_access_status
         "audio_manifest" -> R.string.audio_manifest_failed

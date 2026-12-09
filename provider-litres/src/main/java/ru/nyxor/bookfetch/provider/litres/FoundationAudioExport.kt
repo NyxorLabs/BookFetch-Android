@@ -46,7 +46,12 @@ internal object FoundationAudioExport {
             val reason = when {
                 purchasedAt != JSONObject.NULL && purchasedAt != null -> "audio_access_purchase"
                 !art.has("purchased_at") -> "audio_access_purchase"
-                art.opt("is_subscription_art") != true -> "audio_access_subscription"
+                art.opt("is_subscription_art") != true -> when {
+                    !art.has("is_subscription_art") -> "audio_access_subscription_missing"
+                    art.isNull("is_subscription_art") -> "audio_access_subscription_null"
+                    art.opt("is_subscription_art") == false -> "audio_access_subscription_false"
+                    else -> "audio_access_subscription_type"
+                }
                 art.opt("is_available_with_subscription") != true -> "audio_access_availability"
                 art.opt("is_available_with_litres_subscription") != true -> "audio_access_availability"
                 art.opt("art_subscription_status_for_user") != "active_subscription" -> "audio_access_status"
