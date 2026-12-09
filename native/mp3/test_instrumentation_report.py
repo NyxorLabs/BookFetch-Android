@@ -1,6 +1,6 @@
 import unittest
 
-from instrumentation_report import EXPECTED, SWITCH_TEST, parse
+from instrumentation_report import EXPECTED, SWITCH_TEST, EBOOK_TESTS, SAVED_ACCESS_TESTS, parse
 
 
 def sample(items=None, fail=None, skip=None, omit=None, finish=True):
@@ -49,6 +49,11 @@ class InstrumentationReportTest(unittest.TestCase):
         self.assertFalse(parse(sample(), SWITCH_TEST, exact=True)["ok"])
         self.assertFalse(parse(sample(SWITCH_TEST, fail="providerSwitch"), SWITCH_TEST, exact=True)["ok"])
         self.assertFalse(parse(sample(SWITCH_TEST), EXPECTED)["ok"])
+
+    def test_targeted_ebook_run_requires_saved_archive_actions(self):
+        self.assertIn(("ru.nyxor.bookfetch.SavedBookAccessTest", "originalZipUsesReadOnlyContentIntent"), EBOOK_TESTS)
+        self.assertTrue(parse(sample(EBOOK_TESTS), EBOOK_TESTS, exact=True)["ok"])
+        self.assertFalse(parse(sample(EBOOK_TESTS - SAVED_ACCESS_TESTS), EBOOK_TESTS, exact=True)["ok"])
 
     def test_abort(self):
         self.assertFalse(parse(sample() + "\nINSTRUMENTATION_ABORTED: crash")["ok"])

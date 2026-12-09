@@ -45,10 +45,15 @@ EXPECTED |= {("ru.nyxor.bookfetch.ComicPdfIntegrationTest", name) for name in (
 EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "duplicateMediaStoreBooksKeepExtensionAndOriginalContents"))
 
 
-EXPECTED |= {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in (
+SAVED_ACCESS_TESTS = {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in (
+    "viewerReceivesOnlyRecordedContentUriAndReadPermission",
+    "originalZipUsesReadOnlyContentIntent",
+    "pdfUsesReadOnlyContentIntent",
     "shareChooserGrantsOnlyOneRecordedContentUriForSupportedTypes",
     "shareRejectsRawUrisAndUnsupportedTypes",
+    "rawFileUriCannotBePassedToViewer",
 )}
+EXPECTED |= SAVED_ACCESS_TESTS
 
 EBOOK_TESTS = {("ru.nyxor.bookfetch.OriginalEbookIntegrationTest", name) for name in (
     "allOriginalFormatsCompleteQueueAndOpenExactPublishedBytes",
@@ -63,6 +68,7 @@ EBOOK_TESTS |= {("ru.nyxor.bookfetch.EbookExportDialogTest", name) for name in (
     "emptyOffersDisableDownload",
 )}
 EBOOK_TESTS.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingNullableFormatPreservesLegacyRowsAndAllowsSelectedFormat"))
+EBOOK_TESTS |= SAVED_ACCESS_TESTS
 
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST
