@@ -14,18 +14,27 @@ class FoundationLibraryTest {
         JSONObject("""{"data":$rows,"pagination":$pagination}""")
     private fun book(id: Int, type: Int = 0) = """{"id":$id,"title":"Fixture $id","art_type":$type}"""
 
-    @Test fun parsesFoundationMetadataAndKeepsUnknownTypes() {
+    @Test fun parsesFoundationMetadataAndPageBasedTypes() {
         val page = FoundationLibraryProtocol.normalize(payload("""[
             {"id":1,"title":"Fixture","art_type":0,"persons":[{"role":"author","full_name":"Author"},{"role":"reader","full_name":"Reader"},{"role":"translator","full_name":"Translator"}],
              "cover_url":"/pub/c/cover/1.jpg","url":"/book/author/fixture-1/"},
             """ + book(2, 1) + "," + book(3, 4) + "]"))
-        assertEquals(listOf(BookKind.TEXT, BookKind.AUDIO, BookKind.UNKNOWN), page.books.map { it.kind })
+        assertEquals(listOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC), page.books.map { it.kind })
         assertEquals(listOf("Author"), page.books[0].authors)
         assertEquals(listOf("Reader"), page.books[0].narrators)
         assertEquals(listOf("Translator"), page.books[0].translators)
         assertEquals("https://www.litres.ru/book/author/fixture-1/", page.books[0].sourceUrl)
         assertEquals("https://cdn.litres.ru/pub/c/cover/1.jpg", page.books[0].coverUrl)
         assertEquals(false, page.hasNextPage)
+    }
+
+    @Test fun classifiesSupportedFormatsAndKeepsOtherTypesUnknown() {
+        val types = listOf(0, 1, 4, 24, 22, 23, 25, 26, 99)
+        val rows = types.mapIndexed { index, type -> book(index + 1, type) }
+        val page = FoundationLibraryProtocol.normalize(payload(rows.joinToString(",", "[", "]")))
+        assertEquals(listOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC, BookKind.TEXT,
+            BookKind.UNKNOWN, BookKind.UNKNOWN, BookKind.UNKNOWN, BookKind.UNKNOWN, BookKind.UNKNOWN),
+            page.books.map { it.kind })
     }
 
     @Test fun observedRelativeCoverResolvesToPublicCdn() {
@@ -45,7 +54,7 @@ class FoundationLibraryTest {
         val result = FoundationLibraryProtocol.normalize(payload("[$row]")).books.single()
         assertNull(result.sourceUrl)
         assertNull(result.coverUrl)
-        assertEquals(BookKind.UNKNOWN, result.kind)
+        assertEquals(BookKind.COMIC, result.kind)
     }
 
     @Test fun deduplicatesAcrossCollectionsAndDoesNotClaimIncompletePageIsComplete() {

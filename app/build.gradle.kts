@@ -57,8 +57,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (litresAuthQa) 1320 else 1190
-        versionName = if (litresAuthQa) "1.2.0-alpha.13-qa" else "1.1.1"
+        versionCode = if (litresAuthQa) 1330 else 1190
+        versionName = if (litresAuthQa) "1.2.0-alpha.14-qa" else "1.1.1"
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
@@ -111,7 +111,6 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
-        isCoreLibraryDesugaringEnabled = withLitres
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -143,7 +142,6 @@ androidComponents {
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "${projectDir}/schemas") }
 dependencies {
-    if (withLitres) coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(project(":provider-api"))
     implementation(project(":core"))
     implementation(project(":core-android"))

@@ -389,4 +389,6 @@
     <string name="search_category_no_matches">No works of this type in the loaded results.</string>
     <string name="search_category_next_hint">Load the next page to see more results.</string>
     <string name="kind_unknown">Other type</string>
+    <string name="search_category_comic_pdf">Comics / PDF</string>
+    <string name="kind_comic_pdf">Comic / PDF</string>
 </resources>

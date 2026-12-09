@@ -72,6 +72,16 @@ internal object FoundationLibraryProtocol {
         }?.toString()
     }
 
+    /** Public catalog link must belong to this edition, not a reader or file URL. */
+    fun source(book: BookReference): String? {
+        if (book.providerId != "litres" || !idPattern.matches(book.id)) return null
+        val raw = book.sourceUrl ?: return null
+        val url = publicSource(raw)?.toHttpUrlOrNull() ?: return null
+        val path = url.encodedPath.trimEnd('/')
+        if (!path.substringAfterLast('/').endsWith("-" + book.id)) return null
+        return "https://www.litres.ru" + path + "/"
+    }
+
     fun normalize(payload: JSONObject): FoundationLibraryPage {
         val rows = payload.getJSONArray("data")
         val books = linkedMapOf<String, BookReference>()
@@ -85,12 +95,12 @@ internal object FoundationLibraryProtocol {
             val type = row.get("art_type")
             require(type is Int)
             val source = clean(row.opt("url"))?.let(::publicSource)
-            // art_type 4 alone is not proof of a comic. Preserve unknown types.
+            // COMIC is the existing host processing category for page-based PDF/comics,
+            // not a claim about literary genre or export entitlement.
             val kind = when (type) {
-                0 -> BookKind.TEXT
+                0, 24 -> BookKind.TEXT
                 1 -> BookKind.AUDIO
-                4 -> if (source?.toHttpUrlOrNull()?.pathSegments?.firstOrNull() in setOf("comic", "comics"))
-                    BookKind.COMIC else BookKind.UNKNOWN
+                4 -> BookKind.COMIC
                 else -> BookKind.UNKNOWN
             }
             val people = row.optJSONArray("persons")

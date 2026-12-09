@@ -67,8 +67,7 @@
     <string name="litres_library_refresh">Обновить</string>
     <string name="litres_library_text">Электронная книга</string>
     <string name="litres_library_audio">Аудиокнига</string>
-    <string name="litres_library_comic">Комикс</string>
+    <string name="litres_library_comic">Комикс / PDF</string>
     <string name="litres_library_unknown">Другой тип</string>
     <string name="litres_library_narrator">Чтец: %1$s</string>
-    <string name="litres_library_metadata_partial">Не все жанры удалось уточнить. Неопределённые типы сохранены.</string>
 </resources>

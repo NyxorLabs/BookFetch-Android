@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 import ru.nyxor.bookfetch.ProviderAccountUi
 
 /** Isolated native sign-in QA. No credentials in rememberSaveable or host state. */
-internal class FoundationAccountUi(private val account: FoundationAccount, private val coverLoader: ImageLoader, private val catalog: LitresPublicCatalog) : ProviderAccountUi {
+internal class FoundationAccountUi(private val account: FoundationAccount, private val coverLoader: ImageLoader) : ProviderAccountUi {
     override val providerId = "litres"
     private var state by mutableStateOf<FoundationAccountState?>(null)
     private var outcome by mutableStateOf<FoundationAccountOutcome?>(null)
@@ -84,7 +84,7 @@ internal class FoundationAccountUi(private val account: FoundationAccount, priva
         var password by remember { mutableStateOf("") }
         var showPassword by remember { mutableStateOf(false) }
         var libraryOpen by remember { mutableStateOf(false) }
-        if (libraryOpen) FoundationLibraryDialog(account, coverLoader, catalog,
+        if (libraryOpen) FoundationLibraryDialog(account, coverLoader,
             onClose = { libraryOpen = false },
             onAccountOutcome = { result, currentState ->
                 outcome = result

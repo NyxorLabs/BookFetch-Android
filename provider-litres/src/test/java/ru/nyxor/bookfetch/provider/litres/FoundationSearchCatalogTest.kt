@@ -25,15 +25,27 @@ class FoundationSearchCatalogTest {
         ],"extra":{"pagination":{"next_offset":$next},"counters":{"all":2040}}
     }"""
 
-    @Test fun normalizesVerifiedSchemaAndRetainsUnknownType() {
+    @Test fun normalizesVerifiedSchemaAndPdfCategory() {
         val page = FoundationSearchProtocol.normalize(JSONObject(result()), 0)
         assertEquals(listOf("1", "2", "3"), page.books.map { it.id })
-        assertEquals(listOf(BookKind.TEXT, BookKind.AUDIO, BookKind.UNKNOWN), page.books.map { it.kind })
+        assertEquals(listOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC), page.books.map { it.kind })
         assertEquals(listOf("Author"), page.books[0].authors)
         assertEquals(listOf("Reader"), page.books[1].narrators)
         assertEquals("https://cdn.litres.ru/pub/c/cover/1.jpg", page.books[0].coverUrl)
         assertEquals("10", page.nextCursor)
         assertNull(FoundationSearchProtocol.normalize(JSONObject(result("null")), 10).nextCursor)
+    }
+
+    @Test fun publicSourceMustMatchEditionAndNeverEnableDownloads() {
+        val catalog = FoundationSearchCatalog { _, _ -> error("Unexpected request") }
+        val book = FoundationSearchProtocol.normalize(JSONObject(result()), 0).books.first()
+        assertEquals("https://www.litres.ru/book/a/fixture-1/", catalog.publicSourceUrl(book))
+        assertNull(catalog.publicSourceUrl(book.copy(id = "2")))
+        assertNull(catalog.publicSourceUrl(book.copy(providerId = "yandex")))
+        assertNull(catalog.publicSourceUrl(book.copy(sourceUrl = "https://evil.invalid/book/a/fixture-1/")))
+        assertNull(catalog.publicSourceUrl(book.copy(sourceUrl = "https://www.litres.ru/download_book_subscr/1/2/")))
+        assertTrue(BookKind.COMIC in catalog.searchKinds)
+        assertFalse(catalog.offersDownload(book))
     }
 
     @Test fun rejectsRepeatedOrInvalidOffset() {

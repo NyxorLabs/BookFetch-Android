@@ -67,8 +67,7 @@
     <string name="litres_library_refresh">Refresh</string>
     <string name="litres_library_text">E-book</string>
     <string name="litres_library_audio">Audiobook</string>
-    <string name="litres_library_comic">Comic</string>
+    <string name="litres_library_comic">Comic / PDF</string>
     <string name="litres_library_unknown">Other type</string>
     <string name="litres_library_narrator">Narrator: %1$s</string>
-    <string name="litres_library_metadata_partial">Some genres could not be verified. Unknown types are preserved.</string>
 </resources>

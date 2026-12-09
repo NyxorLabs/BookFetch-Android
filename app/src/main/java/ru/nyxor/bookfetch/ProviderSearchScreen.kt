@@ -336,7 +336,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     DownloadConfirmationIdentity(book.title,when(book.kind) {
                         "AudioBook" -> R.string.kind_audio
                         "TextSerial" -> R.string.kind_serial
-                        "ComicBook" -> R.string.kind_comic
+                        "ComicBook" -> if (book.providerId == "litres") R.string.kind_comic_pdf else R.string.kind_comic
                         else -> R.string.kind_text
                     },when(book.kind) {"AudioBook" -> null; "ComicBook" -> selectedComicFormat.label; else -> "EPUB"},book.authors)
                     BookEditionDetails(book)
@@ -403,13 +403,13 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 if(categories.size>1) {
                     CompactSettingMenu(
                         title=stringResource(R.string.search_category),
-                        value=searchCategoryLabel(category,results),
+                        value=searchCategoryLabel(category,results,provider.id),
                         enabled=true,
                         modifier=Modifier.testTag("search-category")
                     ) { close ->
                         categories.forEach { option ->
                             DropdownMenuItem(
-                                text={Text(searchCategoryLabel(option,results))},
+                                text={Text(searchCategoryLabel(option,results,provider.id))},
                                 trailingIcon={if(option==category) Icon(Icons.Default.Check,contentDescription=null)},
                                 modifier=Modifier.testTag("search-category-"+option.name),
                                 onClick={
@@ -470,7 +470,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         Text(stringResource(when(book.kind) {
                             "TextBook" -> R.string.kind_text
                             "AudioBook" -> R.string.kind_audio
-                            "ComicBook" -> R.string.kind_comic
+                            "ComicBook" -> if (book.providerId == "litres") R.string.kind_comic_pdf else R.string.kind_comic
                             "TextSerial" -> R.string.kind_serial
                             "Series" -> R.string.kind_series
                             else -> R.string.kind_unknown
@@ -551,14 +551,14 @@ private fun BookEditionDetails(book: BookReference) {
 }
 
 @Composable
-private fun searchCategoryLabel(category: SearchCategory, results: SearchResults): String {
+private fun searchCategoryLabel(category: SearchCategory, results: SearchResults, providerId: String): String {
     val label=stringResource(when(category) {
         SearchCategory.ALL -> R.string.search_category_all
         SearchCategory.TEXT_ALL -> R.string.search_category_text_all
         SearchCategory.TEXT -> R.string.search_category_text
         SearchCategory.SERIAL -> R.string.search_category_serial
         SearchCategory.AUDIO -> R.string.search_category_audio
-        SearchCategory.COMIC -> R.string.search_category_comic
+        SearchCategory.COMIC -> if (providerId == "litres") R.string.search_category_comic_pdf else R.string.search_category_comic
         SearchCategory.SERIES -> R.string.search_category_series
     })
     return if(results.books.isNotEmpty() || results.status==SearchStatus.SUCCESS)

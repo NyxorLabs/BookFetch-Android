@@ -22,8 +22,7 @@ internal object FoundationSearchProtocol {
             val art = row.getJSONObject("instance")
             instances.put(art)
         }
-        // Same metadata contract as the personal library. Never infer ComicBook
-        // from art_type 4, symbols_count or sales labels.
+        // Same format classification and metadata contract as the personal library.
         val books = FoundationLibraryProtocol.normalize(JSONObject().put("data", instances)).books
         val pagination = payload.getJSONObject("extra").getJSONObject("pagination")
         require(pagination.has("next_offset"))
@@ -44,9 +43,8 @@ internal class FoundationSearchCatalog(
     override val id = "litres"
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
-    // Type 4 remains visible under All, until a reliable comic discriminator is available.
-    override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO)
-    override fun publicSourceUrl(book: BookReference) = LitresPublicProtocol.source(book)
+    override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC)
+    override fun publicSourceUrl(book: BookReference) = FoundationLibraryProtocol.source(book)
     override fun publicCoverUrl(raw: String) = FoundationLibraryProtocol.cover(raw)
 
     override suspend fun search(query: String, cursor: String?): SearchPage {
