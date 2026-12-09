@@ -106,6 +106,26 @@ object Mp3Transcoder {
         }
     }
 
+    /** Original M4B containers may also contain cover or chapter tracks.
+     * Select exactly one AAC track; never decode an encrypted or ambiguous source.
+     * Other input formats retain their existing single-track requirement. */
+    private fun audioTrack(extractor: MediaExtractor, source: File): Int {
+        if (extractor.drmInitData != null) throw EpubFailure("protected")
+        val m4b = source.extension.equals("m4b", ignoreCase = true)
+        if (!m4b) {
+            require(extractor.trackCount == 1)
+            if (extractor.getCasInfo(0) != null) throw EpubFailure("protected")
+            return 0
+        }
+        val candidates = (0 until extractor.trackCount).filter { track ->
+            if (extractor.getCasInfo(track) != null) throw EpubFailure("protected")
+            extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        }
+        val track = candidates.singleOrNull() ?: throw EpubFailure("audio_transcode")
+        require(extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME) == "audio/mp4a-latm")
+        return track
+    }
+
     /** Walk packet timestamps without decoding or buffering the entire source.
      * Use a separate extractor so the actual decode always begins at the start. */
     private fun packetDurationUs(source: File, check: () -> Unit): Long? {
@@ -113,10 +133,8 @@ object Mp3Transcoder {
         try {
             check()
             scan.setDataSource(source.absolutePath)
-            if (scan.drmInitData != null) throw EpubFailure("protected")
-            require(scan.trackCount == 1)
-            if (scan.getCasInfo(0) != null) throw EpubFailure("protected")
-            scan.selectTrack(0)
+            val track = audioTrack(scan, source)
+            scan.selectTrack(track)
             val timeline = Mp3PacketTimeline()
             var packets = 0
             while (scan.sampleTrackIndex >= 0) {
@@ -136,10 +154,8 @@ object Mp3Transcoder {
         var codec: MediaCodec? = null
         try {
             extractor.setDataSource(source.absolutePath)
-            if (extractor.drmInitData != null) throw EpubFailure("protected")
-            require(extractor.trackCount == 1)
-            if (extractor.getCasInfo(0) != null) throw EpubFailure("protected")
-            val input = extractor.getTrackFormat(0)
+            val track = audioTrack(extractor, source)
+            val input = extractor.getTrackFormat(track)
             val mime = requireNotNull(input.getString(MediaFormat.KEY_MIME))
             require(mime in setOf("audio/mp4a-latm","audio/mpeg","audio/alac"))
             val declaredDuration = runCatching { input.getLong(MediaFormat.KEY_DURATION) }.getOrDefault(0L)
@@ -154,7 +170,7 @@ object Mp3Transcoder {
             codec = decoder
             decoder.configure(input,null,null,0)
             decoder.start()
-            extractor.selectTrack(0)
+            extractor.selectTrack(track)
             var inputEnded = false
             var outputEnded = false
             var format: Pcm? = null

@@ -93,7 +93,8 @@ internal class LitresAudioDownloader(
         val metadata = File(directory,"metadata.json")
         val coverTarget = File(directory,"cover.jpg")
         try {
-            val originalM4b = job.audioQuality == FoundationAudioExport.M4B_VARIANT
+            val originalM4b = job.audioQuality == FoundationAudioExport.M4B_VARIANT &&
+                job.mergeAudio && job.audioContainer == "m4b"
             val processed = if (originalM4b) {
                 val source = staged.files.singleOrNull() ?: throw EpubFailure("audio_invalid")
                 if (source.name != "01.m4b" || !job.mergeAudio || job.audioContainer != "m4b")

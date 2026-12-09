@@ -36,6 +36,22 @@ class AudioProfilesTest {
             AudioProfiles.resolveDefault("m4b",emptyList(),false))
     }
 
+    @Test fun originalM4bUsesCommonEncodingProfilesButAlwaysOneOutput() {
+        for (encoding in Mp3Encoding.entries) {
+            for (mode in listOf(AudioSaveMode.MP3_CHAPTERS,AudioSaveMode.MP3_BOOK)) {
+                val input = AudioSelection(mode,encoding)
+                assertEquals(AudioSelection(AudioSaveMode.MP3_BOOK,encoding),
+                    AudioProfiles.singleM4bSelection(input,true))
+                assertNull(AudioProfiles.singleM4bSelection(input,false))
+                assertEquals(mode,input.mode)
+            }
+        }
+        for (mode in listOf(AudioSaveMode.CHAPTERS,AudioSaveMode.M4B)) {
+            assertEquals(AudioSaveMode.M4B,AudioProfiles.singleM4bSelection(AudioSelection(mode),false)?.mode)
+        }
+        assertNull(AudioProfiles.singleM4bSelection(AudioSelection(AudioSaveMode.M4A),true))
+    }
+
     @Test fun legacyQualityDoesNotAffectProcessingProfilesOrExistingJobs() {
         val raw="""[{"id":"old","name":"Old MP3","quality":"min","mode":"MP3_CHAPTERS","encoding":"vbr4"},
             {"id":"old2","name":"Old M4B","quality":"max","mode":"M4B","encoding":"cbr96"}]"""

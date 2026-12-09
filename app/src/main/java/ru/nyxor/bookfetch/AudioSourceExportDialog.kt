@@ -34,6 +34,16 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     var options by remember(provider,book.id) { mutableStateOf(emptyList<AudioSourceVariant>()) }
     var selected by remember(provider,book.id) { mutableStateOf<String?>(null) }
     var profile by remember(provider,book.id) { mutableStateOf(initial) }
+    var m4bProfile by remember(provider,book.id) {
+        mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection()))
+    }
+    val m4bIds = (AudioProfiles.builtIn.keys + settings.audioProfiles.map { it.id }).filter { id ->
+        id == AudioProfiles.DEFAULT || AudioProfiles.find(id,settings.audioProfiles)
+            ?.let { it.mode.transcodes && BuildConfig.MP3_NATIVE } == true
+    }.toSet()
+    val effectiveM4bProfile = m4bProfile.takeIf { it.id in m4bIds }
+        ?: AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())
+    val m4bSelection = requireNotNull(AudioProfiles.singleM4bSelection(effectiveM4bProfile.selection, BuildConfig.MP3_NATIVE))
     var busy by remember(provider,book.id) { mutableStateOf(true) }
     var failure by remember(provider,book.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(provider,book.id) {
@@ -113,7 +123,15 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                     }
                     Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleSmall)
                     if (selected == "mobile_version_mp4") {
-                        Text(stringResource(R.string.audio_source_m4b_original))
+                        AudioProfilePicker(settings.audioProfiles,profileLabel(effectiveM4bProfile.id,settings.audioProfiles),true,
+                            selectedId=effectiveM4bProfile.id,allowedIds=m4bIds) { id,value ->
+                            m4bProfile=AudioProfileChoice(id,value)
+                        }
+                        if (m4bSelection.mode.transcodes) {
+                            AudioProfileSummary(m4bSelection)
+                            Text(stringResource(R.string.audio_source_m4b_mp3_note),style=MaterialTheme.typography.bodySmall)
+                        } else Text(stringResource(R.string.audio_source_m4b_original))
+                        Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
                     } else {
                     AudioProfilePicker(settings.audioProfiles,profileLabel(profile.id,settings.audioProfiles),true,
                         selectedId=profile.id) { id,value -> profile=AudioProfileChoice(id,value) }
@@ -125,7 +143,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
             }
         },
         confirmButton={ TextButton(enabled=!busy && failure==null && options.any { it.id==selected },
-            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,if (it == "mobile_version_mp4") AudioSelection(mode=AudioSaveMode.M4B) else profile.selection) } },
+            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,if (it == "mobile_version_mp4") m4bSelection else profile.selection) } },
             modifier=Modifier.testTag("audio-source-confirm")) { Text(stringResource(R.string.audio_download)) } },
         dismissButton={TextButton(onClick=onClose){Text(stringResource(R.string.search_cancel_action))}})
 }

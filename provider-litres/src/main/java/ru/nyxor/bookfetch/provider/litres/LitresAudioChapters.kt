@@ -90,8 +90,10 @@ internal class LitresAudioChapters(
             if (chapters.size !in 1..AudioLimits.MAX_CHAPTERS) throw EpubFailure("audio_limit")
             val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
             val m4b = variant == FoundationAudioExport.M4B_VARIANT
-            if (m4b && (chapters.size != 1 || chapters.single().mime != "audio/m4b" ||
-                    !job.mergeAudio || job.audioContainer != "m4b" || job.audioEncoding != null))
+            val m4bOutputValid = job.mergeAudio &&
+                ((job.audioContainer == "m4b" && job.audioEncoding == null) ||
+                 (job.audioContainer == "mp3" && ru.nyxor.bookfetch.Mp3Encoding.fromStored(job.audioEncoding) != null))
+            if (m4b && (chapters.size != 1 || chapters.single().mime != "audio/m4b" || !m4bOutputValid))
                 throw EpubFailure("audio_manifest")
             if (!m4b && chapters.any { it.mime != "audio/mpeg" }) throw EpubFailure("audio_manifest")
             val names = if (m4b) listOf("01.m4b")

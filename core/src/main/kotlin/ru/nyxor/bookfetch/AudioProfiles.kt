@@ -31,6 +31,15 @@ object AudioProfiles {
         else AudioProfileChoice(DEFAULT,requireNotNull(builtIn[DEFAULT]))
     }
 
+    /** A single original M4B can be preserved or encoded as one MP3.
+     * Embedded chapter splitting is a separate capability, not a profile promise. */
+    fun singleM4bSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.mode) {
+        AudioSaveMode.CHAPTERS, AudioSaveMode.M4B -> selection.copy(mode = AudioSaveMode.M4B)
+        AudioSaveMode.MP3_CHAPTERS, AudioSaveMode.MP3_BOOK ->
+            if (native) selection.copy(mode = AudioSaveMode.MP3_BOOK) else null
+        AudioSaveMode.M4A -> null
+    }
+
     fun defaultSelection(id: String, custom: List<AudioProfile>, native: Boolean): AudioSelection =
         resolveDefault(id,custom,native).selection
 
