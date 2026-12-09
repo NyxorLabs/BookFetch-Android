@@ -3,18 +3,37 @@ package ru.nyxor.bookfetch.provider.litres
 import ru.nyxor.bookfetch.ProviderModule
 import ru.nyxor.bookfetch.ProviderModuleFactory
 import ru.nyxor.bookfetch.ProviderServices
+import ru.nyxor.bookfetch.OriginalEbookDownloader
+import ru.nyxor.bookfetch.EbookFileTransfer
+import ru.nyxor.bookfetch.EbookExportResolver
+import ru.nyxor.bookfetch.EbookExportGrant
+import ru.nyxor.bookfetch.EpubFailure
+import ru.nyxor.bookfetch.provider.CatalogFailure
+import okhttp3.Request
 
 object LitresModule : ProviderModuleFactory {
     override fun create(services: ProviderServices): ProviderModule {
         // Foundation and public search are enabled only in the isolated QA build.
         val qa = BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA
-        val account = if (qa) FoundationAccountUi(
-            FoundationAccount(FoundationSessionStore(services.context.applicationContext)),
-            services.coverLoader
-        )
-            else LitresAccountUi(LitresAccount(null,
-                LitresSessionStore(services.context.applicationContext)::read,
-                { false }, LitresSessionStore(services.context.applicationContext)::clear))
-        return ProviderModule(if (qa) FoundationSearchCatalog() else LitresCatalog(), account)
+        if (qa) {
+            val account = FoundationAccount(FoundationSessionStore(services.context.applicationContext))
+            val downloader = OriginalEbookDownloader(EbookExportResolver { job, format ->
+                val result = try { account.ebookExport(job.bookId,format) }
+                catch (e: CatalogFailure) { throw EpubFailure(e.code) }
+                val url = result.url ?: throw EpubFailure("unavailable")
+                // Signed link is issued by the normal export endpoint. Never forward
+                // API SID, cookies or password to the content host.
+                val request = Request.Builder().url(url)
+                    .header("Accept",format.mediaType + ", application/octet-stream")
+                    .header("User-Agent","BookFetch-Android/1.0").build()
+                EbookExportGrant("litres",job.bookId,format,
+                    "litres-account:" + result.session.accountId,request)
+            },services.storage,EbookFileTransfer(services.partials))
+            return ProviderModule(FoundationSearchCatalog(account),
+                FoundationAccountUi(account,services.coverLoader),downloader)
+        }
+        return ProviderModule(LitresCatalog(),LitresAccountUi(LitresAccount(null,
+            LitresSessionStore(services.context.applicationContext)::read,
+            { false }, LitresSessionStore(services.context.applicationContext)::clear)))
     }
 }

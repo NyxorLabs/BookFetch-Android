@@ -1,5 +1,8 @@
 package ru.nyxor.bookfetch.provider.litres
 
+import ru.nyxor.bookfetch.provider.CatalogFailure
+import ru.nyxor.bookfetch.provider.EbookFormat
+
 // Registered application identifier; not a password or API secret.
 internal const val LITRES_FOUNDATION_APP_ID = "1"
 
@@ -22,13 +25,16 @@ internal class FoundationAccount(
     private val save: (FoundationSession) -> Boolean,
     private val clear: () -> Boolean,
     private val libraryRequest: (FoundationSession, FoundationLibraryQuery) -> FoundationLibraryResult =
-        { _, _ -> FoundationLibraryResult.Refused(FoundationAuthResult.ConfigurationRequired) }
+        { _, _ -> FoundationLibraryResult.Refused(FoundationAuthResult.ConfigurationRequired) },
+    private val ebookRequest: (FoundationSession, String, EbookFormat?) -> FoundationEbookResult =
+        { _, _, _ -> throw CatalogFailure("unavailable") }
 ) {
     constructor(store: FoundationSessionStore) : this(
         { appId, login, password -> LitresFoundationAuth(appId).login(login, password) },
         { session -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).restore(session) },
         store::read, store::save, store::clear,
-        { session, query -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).library(session, query) }
+        { session, query -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).library(session, query) },
+        { session, id, format -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).ebookExport(session,id,format) }
     )
 
     @Synchronized fun state(): FoundationAccountState = when (read()) {
@@ -76,6 +82,16 @@ internal class FoundationAccount(
                 }
             }
         }
+
+    @Synchronized fun ebookExport(bookId: String, format: EbookFormat? = null): FoundationEbookResult {
+        val stored = (read() as? FoundationSessionRead.Available)?.session ?: throw CatalogFailure("auth")
+        if (stored.appId != LITRES_FOUNDATION_APP_ID) throw CatalogFailure("auth")
+        val result = ebookRequest(stored,bookId,format)
+        if (result.session.accountId != stored.accountId || result.session.appId != stored.appId)
+            throw CatalogFailure("invalid")
+        if (!save(result.session)) throw CatalogFailure("auth")
+        return result
+    }
 
     @Synchronized fun signOut(): FoundationAccountOutcome =
         if (clear() && read() == FoundationSessionRead.Missing) FoundationAccountOutcome.SignedOut

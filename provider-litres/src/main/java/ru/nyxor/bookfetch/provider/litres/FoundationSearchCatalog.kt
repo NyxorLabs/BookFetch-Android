@@ -10,6 +10,7 @@ import ru.nyxor.bookfetch.provider.BookProvider
 import ru.nyxor.bookfetch.provider.BookReference
 import ru.nyxor.bookfetch.provider.CatalogFailure
 import ru.nyxor.bookfetch.provider.SearchPage
+import ru.nyxor.bookfetch.provider.EbookFormat
 
 internal object FoundationSearchProtocol {
     fun normalize(payload: JSONObject, offset: Int): SearchPage {
@@ -46,10 +47,26 @@ internal class FoundationSearchCatalog(
     private val request: (String, Int) -> SearchPage =
         LitresFoundationAuth(LITRES_FOUNDATION_APP_ID)::search
 ) : BookProvider {
+    private var exportAccount: FoundationAccount? = null
+
+    constructor(account: FoundationAccount) : this() {
+        exportAccount = account
+    }
+
     override val id = "litres"
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC)
+    override val supportsEbookFormats get() = exportAccount != null
+    override val downloadKinds get() = if (supportsEbookFormats) setOf(BookKind.TEXT) else emptySet()
+    override fun acceptsDownloadReference(book: BookReference) =
+        book.providerId == id && book.kind == BookKind.TEXT && book.id.matches(Regex("[1-9][0-9]{0,17}"))
+
+    override suspend fun ebookFormats(bookId: String): List<EbookFormat> =
+        withContext(Dispatchers.IO) {
+            val account = exportAccount ?: throw CatalogFailure("unavailable")
+            account.ebookExport(bookId).formats
+        }
     override fun publicSourceUrl(book: BookReference) = FoundationLibraryProtocol.source(book)
     override fun publicCoverUrl(raw: String) = FoundationLibraryProtocol.cover(raw)
 

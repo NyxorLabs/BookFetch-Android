@@ -58,13 +58,13 @@ jobs:
           gradle --no-daemon -PbookfetchProviders=litres -PbookfetchLitresAuthQa=true :app:assembleDebug
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1380' versionName='1.2.0-alpha.19-qa'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1390' versionName='1.2.0-alpha.20-qa'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.19-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.20-qa.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
@@ -72,7 +72,7 @@ jobs:
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.19-qa
+          name: BookFetch-LitRes-1.2.0-alpha.20-qa
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
           retention-days: 7
@@ -94,6 +94,10 @@ jobs:
         run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build isolated debug app and Android tests
         run: gradle --no-daemon -PbookfetchProviders=litres :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Install emulator runtime libraries
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends libpulse0
       - name: Exercise original ebook pipeline on Android API 29
         timeout-minutes: 25
         env:

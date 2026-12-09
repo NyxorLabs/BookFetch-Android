@@ -1,0 +1,118 @@
+package ru.nyxor.bookfetch.provider.litres
+
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import ru.nyxor.bookfetch.provider.CatalogFailure
+import ru.nyxor.bookfetch.provider.EbookFormat
+
+class FoundationEbookExportTest {
+    private fun art() = JSONObject("""{"id":10,"art_type":0,"is_drm":false,
+        "is_subscription_art":false,"my_art_status":1,"purchased_at":"fixture-date",
+        "is_files_pending_for_download":false,"is_epub_pending_for_download":false,
+        "release_file_id":20}""")
+    private fun grouped() = JSONObject("""{"data":[{"file_type":"fixture","files":[
+        {"id":20,"extension":"fb2.zip","size":100,"is_additional":false},
+        {"id":20,"extension":"epub","size":200,"is_additional":false},
+        {"id":20,"extension":"txt","size":300,"is_additional":false},
+        {"id":20,"extension":null,"size":400,"is_additional":false},
+        {"id":21,"extension":"fb2","size":500,"is_additional":false},
+        {"id":20,"extension":"fb2","size":500,"is_additional":true}
+    ]}]}""")
+
+    @Test fun onlyOriginalSupportedReleaseFormatsAreOffered() {
+        assertEquals("20",FoundationEbookExport.purchasedRelease(art(),"10"))
+        assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2_ZIP),
+            FoundationEbookExport.formats(grouped(),"20",false))
+        assertEquals(listOf(EbookFormat.FB2_ZIP),
+            FoundationEbookExport.formats(grouped(),"20",true))
+    }
+
+    @Test fun deniesNonPurchasedOrProtectedOrPendingEditions() {
+        for ((key,value) in listOf("purchased_at" to JSONObject.NULL,"is_drm" to true,
+            "is_subscription_art" to true,"my_art_status" to 0,
+            "is_files_pending_for_download" to true,"art_type" to 4,"id" to 11)) {
+            assertThrows(CatalogFailure::class.java) {
+                FoundationEbookExport.purchasedRelease(art().put(key,value),"10")
+            }
+        }
+    }
+
+    @Test fun permitsOnlyExactOfficialExportOrigin() {
+        val valid="https://content.litres.ru/download_book?fixture=opaque"
+        assertEquals(valid,FoundationEbookExport.link(JSONObject().put("link",valid)).toString())
+        for (url in listOf("https://example.invalid/download_book?fixture=opaque",
+            "http://content.litres.ru/download_book?fixture=opaque",
+            "https://content.litres.ru:444/download_book?fixture=opaque",
+            "https://content.litres.ru/download_book_subscr/10/20/",
+            "https://content.litres.ru/download_book?fixture=opaque#fragment")) {
+            assertThrows(CatalogFailure::class.java) {
+                FoundationEbookExport.link(JSONObject().put("link",url))
+            }
+        }
+    }
+
+    private inner class Fixture {
+        val requests=mutableListOf<Request>()
+        val session=FoundationSession("1","initial","super",42,emptyList())
+        var refuse=false
+        var purchased=true
+        val client=LitresFoundationAuth("1") { request ->
+            requests.add(request)
+            val path=request.url.encodedPath
+            val payload=when(path) {
+                "/foundation/api/users/me" -> JSONObject().put("data",JSONObject().put("id",42))
+                "/foundation/api/arts/10" -> JSONObject().put("data",art().apply {
+                    if (!purchased) put("purchased_at",JSONObject.NULL)
+                })
+                "/foundation/api/arts/10/files/grouped" -> grouped()
+                "/foundation/api/arts/files/20/link" -> JSONObject().put("data",
+                    JSONObject().put("link","https://content.litres.ru/download_book?fixture=opaque"))
+                else -> error("Unexpected endpoint")
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
+                .code(if (refuse && path.endsWith("/link")) 403 else 200)
+                .header("Request-Session-Id","rotated-"+requests.size)
+                .body(JSONObject().put("status",200).put("error",JSONObject.NULL)
+                    .put("payload",payload).toString().toResponseBody()).build()
+        }
+    }
+
+    @Test fun discoveryDoesNotRequestLinkAndTransferRevalidatesPurchase() {
+        val f=Fixture()
+        val discovery=f.client.ebookExport(f.session,"10",null)
+        assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2_ZIP),discovery.formats)
+        assertNull(discovery.url)
+        assertEquals(3,f.requests.size)
+        val result=f.client.ebookExport(discovery.session,"10",EbookFormat.FB2_ZIP)
+        assertNotNull(result.url)
+        assertEquals(7,f.requests.size)
+        assertEquals("fb2.zip",f.requests.last().url.queryParameter("extension"))
+        assertEquals("rotated-6",f.requests.last().header("Session-Id"))
+        assertTrue(f.requests.all { it.method=="GET" && it.url.host=="api.litres.ru" })
+    }
+
+    @Test fun unavailableFormatAndDeniedExportNeverFallback() {
+        val f=Fixture()
+        assertThrows(CatalogFailure::class.java) {
+            f.client.ebookExport(f.session,"10",EbookFormat.FB2)
+        }
+        assertEquals(3,f.requests.size)
+        val denied=Fixture()
+        denied.refuse=true
+        assertThrows(CatalogFailure::class.java) {
+            denied.client.ebookExport(denied.session,"10",EbookFormat.EPUB)
+        }
+        assertEquals(4,denied.requests.size)
+        val subscription=Fixture()
+        subscription.purchased=false
+        assertThrows(CatalogFailure::class.java) {
+            subscription.client.ebookExport(subscription.session,"10",null)
+        }
+        assertEquals(2,subscription.requests.size)
+    }
+}

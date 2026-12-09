@@ -12,6 +12,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.CatalogFailure
 import ru.nyxor.bookfetch.provider.SearchPage
+import ru.nyxor.bookfetch.provider.EbookFormat
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -51,7 +52,10 @@ internal class LitresFoundationAuth(
         PROFILE("https://api.litres.ru/foundation/api/users/me".toHttpUrl()),
         LIBRARY("https://api.litres.ru/foundation/api/users/me/arts".toHttpUrl()),
         IN_PROGRESS("https://api.litres.ru/foundation/api/users/me/arts/in-progress".toHttpUrl()),
-        SEARCH("https://api.litres.ru/foundation/api/search".toHttpUrl())
+        SEARCH("https://api.litres.ru/foundation/api/search".toHttpUrl()),
+        EBOOK_ART("https://api.litres.ru/foundation/api/arts".toHttpUrl()),
+        EBOOK_GROUPED("https://api.litres.ru/foundation/api/arts".toHttpUrl()),
+        EBOOK_LINK("https://api.litres.ru/foundation/api/arts/files".toHttpUrl())
     }
 
     private class State {
@@ -200,6 +204,50 @@ internal class LitresFoundationAuth(
         }
     }
 
+    /** Fresh profile and purchased edition validation for both discovery and transfer.
+     * Only the official grouped-files and export-link endpoints are used.
+     */
+    fun ebookExport(session: FoundationSession, bookId: String, selected: EbookFormat?): FoundationEbookResult {
+        FoundationEbookExport.requireId(bookId)
+        if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
+            !headerValue(session.sid) || !headerValue(session.supersid))
+            throw CatalogFailure("auth")
+        return try {
+            val state = State()
+            state.sid = session.sid
+            state.supersid = session.supersid
+            state.cookies.addAll(session.cookies.filter {
+                it.domain in allowedDomains && it.expiresAt > System.currentTimeMillis()
+            })
+            if (profile(state) != session.accountId) invalid()
+            val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
+            val release = FoundationEbookExport.purchasedRelease(art,bookId)
+            val formats = FoundationEbookExport.formats(
+                apiPayload(request(state,Endpoint.EBOOK_GROUPED,segments=listOf(bookId,"files","grouped"))),
+                release,art.opt("is_epub_pending_for_download") != false)
+            val link = if (selected == null) null else {
+                if (selected !in formats) throw CatalogFailure("unavailable")
+                FoundationEbookExport.link(data(request(state,Endpoint.EBOOK_LINK,
+                    query=listOf("extension" to selected.id),segments=listOf(release,"link"))))
+            }
+            FoundationEbookResult(verified(state,session.accountId).session,formats,link)
+        } catch (e: ProtocolError) {
+            throw CatalogFailure(when(val reason=e.result) {
+                is FoundationAuthResult.Rejected -> when(reason.status) {
+                    401,403 -> "auth"
+                    429 -> "rate"
+                    in 500..599 -> "network"
+                    else -> "unavailable"
+                }
+                FoundationAuthResult.ChallengeRequired -> "auth"
+                else -> "invalid"
+            })
+        } catch (e: CatalogFailure) { throw e }
+        catch (_: IOException) { throw CatalogFailure("network") }
+        catch (_: JSONException) { throw CatalogFailure("invalid") }
+        catch (_: IllegalArgumentException) { throw CatalogFailure("invalid") }
+    }
+
     private fun profile(state: State): Long {
         val raw = data(request(state, Endpoint.PROFILE)).opt("id")
         val id = when (raw) {
@@ -216,8 +264,10 @@ internal class LitresFoundationAuth(
             uid, state.cookies.filter { it.expiresAt > System.currentTimeMillis() }))
 
     private fun request(state: State, endpoint: Endpoint, payload: JSONObject? = null,
-        query: List<Pair<String, String>> = emptyList()): String {
+        query: List<Pair<String, String>> = emptyList(),
+        segments: List<String> = emptyList()): String {
         val url = endpoint.url.newBuilder().apply {
+            segments.forEach { addPathSegment(it) }
             query.forEach { (key, value) -> addQueryParameter(key, value) }
         }.build()
         val builder = Request.Builder().url(url)
