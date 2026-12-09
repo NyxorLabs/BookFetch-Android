@@ -45,6 +45,33 @@ class FoundationAudioGrantTest {
         rejected { FoundationAudioExport.requireCandidate(subscription().apply { remove("art_subscription_status_for_user") },"10") }
     }
 
+    @Test fun audio004IdenticalSubscriptionMetadataPassesForAllThreeEditions() {
+        for (id in listOf(2469805,33579126,5705534)) {
+            FoundationAudioExport.requireCandidate(subscription().put("id",id),id.toString())
+        }
+    }
+
+    @Test fun refusalReasonsDoNotChangeEligibility() {
+        val cases = listOf(
+            subscription().put("is_drm",true) to "audio_access_drm",
+            subscription().put("is_files_pending_for_download",true) to "audio_access_pending",
+            subscription().put("allowed",false) to "audio_access_denied",
+            subscription().put("is_subscription_art",false) to "audio_access_subscription",
+            subscription().put("is_available_with_subscription",false) to "audio_access_availability",
+            subscription().put("art_subscription_status_for_user","expired") to "audio_access_status",
+            subscription().apply { remove("purchased_at") } to "audio_access_purchase",
+            subscription().put("art_type",0) to "audio_access_identity"
+        )
+        for ((art,expected) in cases) {
+            val error = assertThrows(CatalogFailure::class.java) {
+                FoundationAudioDiagnostics.at("audio_access") {
+                    FoundationAudioExport.requireCandidate(art,"10")
+                }
+            }
+            assertEquals(expected,error.code)
+        }
+    }
+
     @Test fun requiresExactOfficialLinkAndChapterIdentity() {
         val url = "https://content.litres.ru/download_book?art_id=10&file_id=20&mimetype=audio%2Fmpeg&fname=01.mp3&md5=synthetic"
         fun data(value: String) = JSONObject().put("link", value)

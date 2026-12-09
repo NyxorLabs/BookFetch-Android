@@ -600,6 +600,16 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "denied" -> R.string.epub_denied
         "unavailable" -> when { job.isComic -> R.string.cbz_unavailable; job.isAudio -> R.string.audio_export_unavailable; else -> R.string.epub_unavailable }
         "audio_access" -> R.string.audio_access_failed
+        "audio_access_profile" -> R.string.audio_access_profile
+        "audio_access_art" -> R.string.audio_access_art
+        "audio_access_identity" -> R.string.audio_access_identity
+        "audio_access_drm" -> R.string.audio_access_drm
+        "audio_access_pending" -> R.string.audio_access_pending
+        "audio_access_denied" -> R.string.audio_access_denied
+        "audio_access_purchase" -> R.string.audio_access_purchase
+        "audio_access_subscription" -> R.string.audio_access_subscription
+        "audio_access_availability" -> R.string.audio_access_availability
+        "audio_access_status" -> R.string.audio_access_status
         "audio_manifest" -> R.string.audio_manifest_failed
         "audio_link" -> R.string.audio_link_failed
         "cbz_invalid" -> R.string.cbz_invalid

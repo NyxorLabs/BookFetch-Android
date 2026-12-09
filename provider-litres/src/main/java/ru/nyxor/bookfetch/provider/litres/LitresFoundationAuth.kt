@@ -258,7 +258,7 @@ internal class LitresFoundationAuth(
         if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
             !headerValue(session.sid) || !headerValue(session.supersid))
             throw CatalogFailure("auth")
-        var phase = "audio_access"
+        var phase = "audio_access_profile"
         return try {
             val state = State()
             state.sid = session.sid
@@ -266,7 +266,8 @@ internal class LitresFoundationAuth(
             state.cookies.addAll(session.cookies.filter {
                 it.domain in allowedDomains && it.expiresAt > System.currentTimeMillis()
             })
-            if (profile(state) != session.accountId) invalid()
+            if (profile(state) != session.accountId) throw CatalogFailure("auth")
+            phase = "audio_access_art"
             val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
             FoundationAudioDiagnostics.at("audio_access") { FoundationAudioExport.requireCandidate(art, bookId) }
             phase = "audio_manifest"

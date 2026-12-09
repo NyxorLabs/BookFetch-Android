@@ -409,4 +409,14 @@
     <string name="audio_manifest_failed">The source did not return a supported list of original MP3 chapters.</string>
     <string name="audio_link_failed">Could not obtain a valid export link for an audio chapter.</string>
     <string name="audio_protected">Protected audio is not supported.</string>
+    <string name="audio_access_profile">Could not validate the account profile response (A01).</string>
+    <string name="audio_access_art">Could not validate the audiobook metadata response (A02).</string>
+    <string name="audio_access_identity">Audiobook identifier or type mismatch (A03).</string>
+    <string name="audio_access_drm">DRM present or absence of DRM not confirmed (A04).</string>
+    <string name="audio_access_pending">File readiness for download not confirmed (A05).</string>
+    <string name="audio_access_denied">The source explicitly disallowed download (A06).</string>
+    <string name="audio_access_purchase">Purchase status not confirmed (A07).</string>
+    <string name="audio_access_subscription">Subscription edition status not confirmed (A08).</string>
+    <string name="audio_access_availability">Edition availability under subscription not confirmed (A09).</string>
+    <string name="audio_access_status">Active subscription status for this edition not confirmed (A10).</string>
 </resources>

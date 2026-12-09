@@ -22,10 +22,11 @@ internal object FoundationAudioExport {
     /** Eligibility for asking the normal export endpoint, not a file grant. */
     fun requireCandidate(art: JSONObject, bookId: String) {
         if (positiveLong(art.opt("id")).toString() != FoundationEbookExport.requireId(bookId) ||
-            art.opt("art_type") != 1 || art.opt("is_drm") != false ||
-            art.opt("is_files_pending_for_download") != false ||
-            art.opt("can_be_downloaded") == false || art.opt("allowed") == false)
-            throw CatalogFailure("unavailable")
+            art.opt("art_type") != 1) throw CatalogFailure("audio_access_identity")
+        if (art.opt("is_drm") != false) throw CatalogFailure("audio_access_drm")
+        if (art.opt("is_files_pending_for_download") != false) throw CatalogFailure("audio_access_pending")
+        if (art.opt("can_be_downloaded") == false || art.opt("allowed") == false)
+            throw CatalogFailure("audio_access_denied")
         val purchasedAt = art.opt("purchased_at")
         val purchased = (purchasedAt is String && purchasedAt.isNotBlank() &&
             purchasedAt.none { it.isISOControl() }) || (purchasedAt is Number && purchasedAt.toLong() > 0)
@@ -39,7 +40,19 @@ internal object FoundationAudioExport {
             art.opt("is_available_with_subscription") == true &&
             art.opt("is_available_with_litres_subscription") == true &&
             art.opt("art_subscription_status_for_user") == "active_subscription"
-        if (!owned && !subscription) throw CatalogFailure("unavailable")
+        if (!owned && !subscription) {
+            // Stable diagnostic codes only; identical acceptance predicate.
+            val reason = when {
+                purchasedAt != JSONObject.NULL && purchasedAt != null -> "audio_access_purchase"
+                !art.has("purchased_at") -> "audio_access_purchase"
+                art.opt("is_subscription_art") != true -> "audio_access_subscription"
+                art.opt("is_available_with_subscription") != true -> "audio_access_availability"
+                art.opt("is_available_with_litres_subscription") != true -> "audio_access_availability"
+                art.opt("art_subscription_status_for_user") != "active_subscription" -> "audio_access_status"
+                else -> "audio_access"
+            }
+            throw CatalogFailure(reason)
+        }
     }
 
     /** Bind the official returned export link to the requested book and chapter.
