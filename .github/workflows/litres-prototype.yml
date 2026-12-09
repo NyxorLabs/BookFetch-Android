@@ -32,7 +32,7 @@ jobs:
         run: gradle --no-daemon -PbookfetchProviders=litres :provider-litres:testDebugUnitTest
       - name: Verify search pagination state
         if: matrix.providers == 'litres'
-        run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.ProviderSearchStateTest' --tests 'ru.nyxor.bookfetch.SearchEngineTest'
+        run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.ProviderSearchStateTest' --tests 'ru.nyxor.bookfetch.SearchEngineTest' --tests 'ru.nyxor.bookfetch.MultiSearchEngineTest'
       - name: Verify original ebook formats and validation
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.EbookFormatTest' --tests 'ru.nyxor.bookfetch.EbookValidationTest' --tests 'ru.nyxor.bookfetch.SingleFileNamesTest' --tests 'ru.nyxor.bookfetch.ProviderDownloadRequestTest' --tests 'ru.nyxor.bookfetch.EbookFileTransferTest' --tests 'ru.nyxor.bookfetch.QueueStatesTest' --tests 'ru.nyxor.bookfetch.SavedBooksTest' --tests 'ru.nyxor.bookfetch.ResumeProtocolTest' --tests 'ru.nyxor.bookfetch.AudioProfilesTest'
@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
-          bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" 1.2.0-alpha.41-qa
+          bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" 1.2.0-alpha.42-qa
       - name: Assemble isolated sign-in QA APK
         if: matrix.providers == 'litres'
         env:
@@ -96,13 +96,13 @@ jobs:
               for name in ('COPYING','LICENSE','SOURCE.txt'):
                   assert 'assets/licenses/lame/' + name in files, name
           PY
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1640' versionName='1.2.0-alpha.41-qa'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1650' versionName='1.2.0-alpha.42-qa'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.41-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.42-qa.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
@@ -110,7 +110,7 @@ jobs:
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.41-qa
+          name: BookFetch-LitRes-1.2.0-alpha.42-qa
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
           retention-days: 7
