@@ -61,21 +61,39 @@ class FoundationEbookExportTest {
         val session=FoundationSession("1","initial","super",42,emptyList())
         var refuse=false
         var purchased=true
+        var activeSubscription=false
+        var groupedStatus=200
+        var noFormats=false
+        var subscriptionStatus="active_subscription"
         val client=LitresFoundationAuth("1") { request ->
             requests.add(request)
             val path=request.url.encodedPath
             val payload=when(path) {
                 "/foundation/api/users/me" -> JSONObject().put("data",JSONObject().put("id",42))
                 "/foundation/api/arts/10" -> JSONObject().put("data",art().apply {
-                    if (!purchased) put("purchased_at",JSONObject.NULL)
+                    if (!purchased) {
+                        put("purchased_at",JSONObject.NULL)
+                        if (activeSubscription) {
+                            put("is_available_with_subscription",true)
+                            put("is_available_with_litres_subscription",true)
+                            put("is_art_online_readable",true)
+                            put("art_subscription_status_for_user",subscriptionStatus)
+                            put("my_art_status",0)
+                        }
+                    }
                 })
-                "/foundation/api/arts/10/files/grouped" -> grouped()
+                "/foundation/api/arts/10/files/grouped" ->
+                    if (noFormats) JSONObject().put("data",org.json.JSONArray()) else grouped()
                 "/foundation/api/arts/files/20/link" -> JSONObject().put("data",
                     JSONObject().put("link","https://content.litres.ru/download_book?fixture=opaque"))
                 else -> error("Unexpected endpoint")
             }
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
-                .code(if (refuse && path.endsWith("/link")) 403 else 200)
+                .code(when {
+                    refuse && path.endsWith("/link") -> 403
+                    path.endsWith("/files/grouped") -> groupedStatus
+                    else -> 200
+                })
                 .header("Request-Session-Id","rotated-"+requests.size)
                 .body(JSONObject().put("status",200).put("error",JSONObject.NULL)
                     .put("payload",payload).toString().toResponseBody()).build()
@@ -106,6 +124,67 @@ class FoundationEbookExportTest {
             listOf(EbookFormat.FB2,EbookFormat.FB2_ZIP),EbookFormat.FB2))
         assertEquals(listOf(EbookFormat.FB2,EbookFormat.FB2_ZIP),
             FoundationEbookExport.outputFormats(listOf(EbookFormat.FB2_ZIP)))
+    }
+
+    @Test fun activeSubscriptionCanQueryOnlyTheOfficialExportApi() {
+        val f=Fixture().apply { purchased=false; activeSubscription=true }
+        val discovery=f.client.ebookExport(f.session,"10",null)
+        assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2,EbookFormat.FB2_ZIP),discovery.formats)
+        assertNull(discovery.url)
+        assertEquals(3,f.requests.size)
+        val result=f.client.ebookExport(discovery.session,"10",EbookFormat.FB2_ZIP)
+        assertNotNull(result.url)
+        assertEquals(EbookFormat.FB2_ZIP,result.transferFormat)
+        assertEquals(7,f.requests.size)
+        assertTrue(f.requests.all { it.method=="GET" && it.url.host=="api.litres.ru" })
+    }
+
+    @Test fun subscriptionMustRemainActiveAtTransferTime() {
+        val f=Fixture().apply { purchased=false; activeSubscription=true }
+        val discovery=f.client.ebookExport(f.session,"10",null)
+        f.subscriptionStatus="expired"
+        assertThrows(CatalogFailure::class.java) {
+            f.client.ebookExport(discovery.session,"10",EbookFormat.EPUB)
+        }
+        assertEquals(5,f.requests.size)
+    }
+
+    @Test fun subscriptionWithoutOfficialFormatsCannotRequestDownloadLink() {
+        val f=Fixture().apply { purchased=false; activeSubscription=true; noFormats=true }
+        assertTrue(f.client.ebookExport(f.session,"10",null).formats.isEmpty())
+        assertThrows(CatalogFailure::class.java) {
+            f.client.ebookExport(f.session,"10",EbookFormat.FB2_ZIP)
+        }
+        assertEquals(6,f.requests.size)
+        assertFalse(f.requests.any { it.url.encodedPath.endsWith("/link") })
+    }
+
+    @Test fun subscriptionApiDenialStopsWithoutReaderFallback() {
+        val group=Fixture().apply { purchased=false; activeSubscription=true; groupedStatus=403 }
+        assertThrows(CatalogFailure::class.java) { group.client.ebookExport(group.session,"10",null) }
+        assertEquals(3,group.requests.size)
+        val link=Fixture().apply { purchased=false; activeSubscription=true; refuse=true }
+        assertThrows(CatalogFailure::class.java) {
+            link.client.ebookExport(link.session,"10",EbookFormat.EPUB)
+        }
+        assertEquals(4,link.requests.size)
+    }
+
+    @Test fun subscriptionCandidateRejectsUnknownProtectionOrAccess() {
+        val active=art().put("purchased_at",JSONObject.NULL)
+            .put("is_available_with_subscription",true)
+            .put("is_available_with_litres_subscription",true)
+            .put("is_art_online_readable",true)
+            .put("art_subscription_status_for_user","active_subscription")
+        assertEquals("20",FoundationEbookExport.exportCandidateRelease(active,"10"))
+        for ((key,value) in listOf("is_drm" to JSONObject.NULL,"is_drm" to true,
+            "is_files_pending_for_download" to true,"is_available_with_subscription" to false,
+            "is_available_with_litres_subscription" to false,"is_art_online_readable" to false,
+            "art_subscription_status_for_user" to "expired","art_type" to 4,"id" to 11)) {
+            assertThrows(CatalogFailure::class.java) {
+                FoundationEbookExport.exportCandidateRelease(JSONObject(active.toString()).put(key,value),"10")
+            }
+        }
     }
 
     @Test fun unavailableFormatAndDeniedExportNeverFallback() {

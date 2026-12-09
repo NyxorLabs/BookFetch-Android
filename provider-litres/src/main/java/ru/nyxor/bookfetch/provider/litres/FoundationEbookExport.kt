@@ -6,8 +6,8 @@ import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.CatalogFailure
 import ru.nyxor.bookfetch.provider.EbookFormat
 
-/** The observed official purchased-book export flow. Reader access and
- * subscription availability are deliberately not accepted as export entitlement.
+/** Official file export flow. Active subscription metadata permits querying
+ * the ordinary export API, not an assumption of export entitlement.
  */
 internal object FoundationEbookExport {
     private val idPattern = Regex("[1-9][0-9]{0,17}")
@@ -32,6 +32,25 @@ internal object FoundationEbookExport {
         if (!purchased || art.opt("my_art_status") != 1 ||
             art.opt("is_subscription_art") != false ||
             art.opt("is_files_pending_for_download") != false)
+            throw CatalogFailure("unavailable")
+        return numericId(art.opt("release_file_id"))
+    }
+
+    /** Preserve the previously verified purchased path. For a subscription,
+     * require positive current access fields before asking the same official
+     * export API. The grouped formats and fresh link must still be issued by it.
+     * No reader URL synthesis or alternative request after a refusal.
+     */
+    fun exportCandidateRelease(art: JSONObject, bookId: String): String {
+        if (!art.has("purchased_at") || !art.isNull("purchased_at"))
+            return purchasedRelease(art,bookId)
+        if (numericId(art.opt("id")) != requireId(bookId) ||
+            art.opt("art_type") != 0 || art.opt("is_drm") != false ||
+            art.opt("is_files_pending_for_download") != false ||
+            art.opt("is_available_with_subscription") != true ||
+            art.opt("is_available_with_litres_subscription") != true ||
+            art.opt("art_subscription_status_for_user") != "active_subscription" ||
+            art.opt("is_art_online_readable") != true)
             throw CatalogFailure("unavailable")
         return numericId(art.opt("release_file_id"))
     }

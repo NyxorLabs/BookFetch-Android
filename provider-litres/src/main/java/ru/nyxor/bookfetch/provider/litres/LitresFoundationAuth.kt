@@ -221,7 +221,7 @@ internal class LitresFoundationAuth(
             })
             if (profile(state) != session.accountId) invalid()
             val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
-            val release = FoundationEbookExport.purchasedRelease(art,bookId)
+            val release = FoundationEbookExport.exportCandidateRelease(art,bookId)
             val formats = FoundationEbookExport.formats(
                 apiPayload(request(state,Endpoint.EBOOK_GROUPED,segments=listOf(bookId,"files","grouped"))),
                 release,art.opt("is_epub_pending_for_download") != false)
