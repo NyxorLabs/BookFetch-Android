@@ -82,7 +82,7 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
         } finally { tmp.delete() }
     }
 
-    private fun verifyMp3(file: File, check: () -> Unit) {
+    internal fun verifyMp3(file: File, check: () -> Unit) {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(file.absolutePath)
