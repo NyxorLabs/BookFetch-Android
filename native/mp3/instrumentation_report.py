@@ -52,6 +52,7 @@ EXPECTED |= {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in (
 
 EBOOK_TESTS = {("ru.nyxor.bookfetch.OriginalEbookIntegrationTest", name) for name in (
     "allOriginalFormatsCompleteQueueAndOpenExactPublishedBytes",
+    "zippedFb2CanBePublishedAsExactRawFb2",
     "interruptedOriginalResumesWithFreshGrantAndRetainsSelectedFormat",
     "refusedOrInvalidBookNeverPublishesAndCannotResume",
     "savedAccessRequiresExactSelectedFormatAndRejectsGenericZip",

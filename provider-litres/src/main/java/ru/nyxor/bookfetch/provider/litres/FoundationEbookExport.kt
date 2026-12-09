@@ -58,6 +58,18 @@ internal object FoundationEbookExport {
         return EbookFormat.entries.filter { it in found }
     }
 
+    /** FB2 is also a local output option when the exact original FB2 ZIP is offered. */
+    fun outputFormats(original: List<EbookFormat>): List<EbookFormat> =
+        EbookFormat.entries.filter { it in original ||
+            (it == EbookFormat.FB2 && EbookFormat.FB2_ZIP in original) }
+
+    fun transferFormat(original: List<EbookFormat>, selected: EbookFormat): EbookFormat =
+        when {
+            selected in original -> selected
+            selected == EbookFormat.FB2 && EbookFormat.FB2_ZIP in original -> EbookFormat.FB2_ZIP
+            else -> throw CatalogFailure("unavailable")
+        }
+
     /** Accept the exact returned HTTPS export URL, never manufacture or alter
      * its query/signature. No API credentials are forwarded to content origin.
      */
@@ -76,5 +88,6 @@ internal object FoundationEbookExport {
 internal class FoundationEbookResult(
     val session: FoundationSession,
     val formats: List<EbookFormat>,
-    val url: HttpUrl? = null
+    val url: HttpUrl? = null,
+    val transferFormat: EbookFormat? = null
 )

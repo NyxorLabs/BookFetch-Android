@@ -85,7 +85,7 @@ class FoundationEbookExportTest {
     @Test fun discoveryDoesNotRequestLinkAndTransferRevalidatesPurchase() {
         val f=Fixture()
         val discovery=f.client.ebookExport(f.session,"10",null)
-        assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2_ZIP),discovery.formats)
+        assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2,EbookFormat.FB2_ZIP),discovery.formats)
         assertNull(discovery.url)
         assertEquals(3,f.requests.size)
         val result=f.client.ebookExport(discovery.session,"10",EbookFormat.FB2_ZIP)
@@ -96,12 +96,22 @@ class FoundationEbookExportTest {
         assertTrue(f.requests.all { it.method=="GET" && it.url.host=="api.litres.ru" })
     }
 
-    @Test fun unavailableFormatAndDeniedExportNeverFallback() {
+    @Test fun fb2OutputUsesOfferedZipWithoutGuessingRawDownload() {
         val f=Fixture()
+        val result=f.client.ebookExport(f.session,"10",EbookFormat.FB2)
+        assertEquals(EbookFormat.FB2_ZIP,result.transferFormat)
+        assertEquals("fb2.zip",f.requests.last().url.queryParameter("extension"))
+        assertEquals(4,f.requests.size)
+        assertEquals(EbookFormat.FB2,FoundationEbookExport.transferFormat(
+            listOf(EbookFormat.FB2,EbookFormat.FB2_ZIP),EbookFormat.FB2))
+        assertEquals(listOf(EbookFormat.FB2,EbookFormat.FB2_ZIP),
+            FoundationEbookExport.outputFormats(listOf(EbookFormat.FB2_ZIP)))
+    }
+
+    @Test fun unavailableFormatAndDeniedExportNeverFallback() {
         assertThrows(CatalogFailure::class.java) {
-            f.client.ebookExport(f.session,"10",EbookFormat.FB2)
+            FoundationEbookExport.transferFormat(listOf(EbookFormat.EPUB),EbookFormat.FB2)
         }
-        assertEquals(3,f.requests.size)
         val denied=Fixture()
         denied.refuse=true
         assertThrows(CatalogFailure::class.java) {

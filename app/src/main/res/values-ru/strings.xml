@@ -403,4 +403,6 @@
     <string name="ebook_validate">Проверка файла книги</string>
     <string name="ebook_saved">Книга сохранена в выбранную папку.</string>
     <string name="ebook_invalid">Некорректный или неподдерживаемый файл книги.</string>
+    <string name="ebook_download_book">Скачать книгу</string>
+    <string name="fb2_extract">Распаковка FB2</string>
 </resources>

@@ -70,6 +70,8 @@ class EpubPartialCache(private val root: File) {
         val part = file(id)
         val pdf = File(root, part.name+".pdf.part")
         if (pdf.exists() && !pdf.delete()) throw EpubFailure("epub_prepare")
+        val fb2 = File(root, part.name+".fb2.part")
+        if (fb2.exists() && !fb2.delete()) throw EpubFailure("epub_prepare")
         if (part.exists() && !part.delete()) throw EpubFailure("epub_prepare")
     }
 }

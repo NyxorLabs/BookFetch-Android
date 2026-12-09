@@ -78,6 +78,7 @@ class OriginalEbookIntegrationTest {
     }
 
     private suspend fun scenario(format: EbookFormat,respond: (Request,Int)->Response,
+        wireFormat: EbookFormat = format,
         check: suspend (DownloadQueue,DownloadDao,EpubPartialCache,PublicationJournal,BookReference,java.util.concurrent.atomic.AtomicInteger,java.util.concurrent.atomic.AtomicInteger)->Unit) {
         assertTrue(Build.VERSION.SDK_INT>=29)
         val root=File(context.cacheDir,"ebook-qa-"+UUID.randomUUID()).apply { check(mkdir()) }
@@ -95,7 +96,7 @@ class OriginalEbookIntegrationTest {
             assertEquals(format,selected)
             grants.incrementAndGet()
             EbookExportGrant(job.providerId,job.bookId,selected,"fixture-account",
-                Request.Builder().url("https://fixture.invalid/export").build())
+                Request.Builder().url("https://fixture.invalid/export").build(),wireFormat)
         },storage,EbookFileTransfer(partials,client))
         val modules=ProviderModuleRegistry(listOf(ProviderModule(catalog,transfer=downloader)))
         val dao=db.downloads()
@@ -163,6 +164,22 @@ class OriginalEbookIntegrationTest {
                         assertFalse(it.moveToFirst())
                     }
                 }
+            }
+        }
+        Unit
+    }
+
+    @Test fun zippedFb2CanBePublishedAsExactRawFb2()=runBlocking {
+        withTimeout(30000) {
+            val archive=fixture(EbookFormat.FB2_ZIP)
+            scenario(EbookFormat.FB2,{request,_ ->
+                response(request,200,archive,EbookFormat.FB2_ZIP)
+            },wireFormat=EbookFormat.FB2_ZIP) { queue,dao,partials,journal,book,requests,grants ->
+                queue.runUntilIdle()
+                val row=completed(dao,book,EbookFormat.FB2,xml,partials,journal)
+                assertFalse(File(partials.file(row.id).parentFile,partials.file(row.id).name+".fb2.part").exists())
+                assertEquals(1,requests.get())
+                assertEquals(1,grants.get())
             }
         }
         Unit

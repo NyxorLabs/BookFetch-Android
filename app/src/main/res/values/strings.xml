@@ -403,4 +403,6 @@
     <string name="ebook_validate">Validating book file</string>
     <string name="ebook_saved">Book saved to the selected folder.</string>
     <string name="ebook_invalid">Invalid or unsupported ebook file.</string>
+    <string name="ebook_download_book">Download book</string>
+    <string name="fb2_extract">Extracting FB2</string>
 </resources>

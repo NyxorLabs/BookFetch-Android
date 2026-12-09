@@ -22,7 +22,8 @@ class EbookExportGrant(
     val bookId: String,
     val format: EbookFormat,
     val accountBinding: String,
-    val request: Request
+    val request: Request,
+    val transferFormat: EbookFormat = format
 )
 
 fun interface EbookExportResolver {
@@ -56,7 +57,7 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
         }
 
     private fun binding(job: ProviderDownloadRequest, grant: EbookExportGrant): String {
-        val identity = listOf("original-ebook-v1", job.providerId, job.bookId, grant.format.id,
+        val identity = listOf("original-ebook-v1", job.providerId, job.bookId, grant.format.id, grant.transferFormat.id,
             grant.request.url.toString()).joinToString("") { it.length.toString() + ":" + it }
         return partials.identity(identity,grant.accountBinding)
     }
@@ -75,6 +76,8 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
         val format = selectedFormat(job)
         val url = grant.request.url
         if (grant.providerId != job.providerId || grant.bookId != job.bookId || grant.format != format ||
+            (grant.transferFormat != format &&
+                !(format == EbookFormat.FB2 && grant.transferFormat == EbookFormat.FB2_ZIP)) ||
             grant.accountBinding.isBlank() || grant.request.method != "GET" || grant.request.body != null ||
             !url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty() || url.fragment != null)
             throw EpubFailure("unavailable")
@@ -113,7 +116,7 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
                         throw EpubFailure("ebook_invalid")
                     val body = response.body ?: throw EpubFailure("ebook_invalid")
                     val type = body.contentType() ?: throw EpubFailure("ebook_invalid")
-                    if (!allowedMime(format,type.type + "/" + type.subtype))
+                    if (!allowedMime(grant.transferFormat,type.type + "/" + type.subtype))
                         throw EpubFailure("ebook_invalid")
                     val length = body.contentLength()
                     if (append && !ResumeProtocol.validRange(requireNotNull(saved),response.header("ETag"),
@@ -183,9 +186,20 @@ class OriginalEbookDownloader(
         ctx.ensureActive()
         val file = transfer.fetch(job,grant,progress)
         progress(EpubProgress("validate",file.length(),file.length()))
-        storage.saveEbook(folder,job.title,file,format,job.id,
-            beforePublish = { progress(EpubProgress("save",file.length(),file.length())) }) {
-            ctx.ensureActive()
+        val extracted = if (grant.transferFormat == EbookFormat.FB2_ZIP && format == EbookFormat.FB2)
+            File(file.parentFile, file.name + ".fb2.part") else null
+        try {
+            if (extracted != null) {
+                progress(EpubProgress("prepare",file.length(),file.length()))
+                EbookValidation.extractFb2(file,extracted) { ctx.ensureActive() }
+            }
+            val output = extracted ?: file
+            storage.saveEbook(folder,job.title,output,format,job.id,
+                beforePublish = { progress(EpubProgress("save",file.length(),file.length())) }) {
+                ctx.ensureActive()
+            }
+        } finally {
+            extracted?.delete()
         }
     }
 }

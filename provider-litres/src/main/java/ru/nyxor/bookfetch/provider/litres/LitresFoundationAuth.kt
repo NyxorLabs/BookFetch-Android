@@ -225,12 +225,13 @@ internal class LitresFoundationAuth(
             val formats = FoundationEbookExport.formats(
                 apiPayload(request(state,Endpoint.EBOOK_GROUPED,segments=listOf(bookId,"files","grouped"))),
                 release,art.opt("is_epub_pending_for_download") != false)
-            val link = if (selected == null) null else {
-                if (selected !in formats) throw CatalogFailure("unavailable")
+            val transferFormat = selected?.let { FoundationEbookExport.transferFormat(formats,it) }
+            val link = transferFormat?.let {
                 FoundationEbookExport.link(data(request(state,Endpoint.EBOOK_LINK,
-                    query=listOf("extension" to selected.id),segments=listOf(release,"link"))))
+                    query=listOf("extension" to it.id),segments=listOf(release,"link"))))
             }
-            FoundationEbookResult(verified(state,session.accountId).session,formats,link)
+            FoundationEbookResult(verified(state,session.accountId).session,
+                FoundationEbookExport.outputFormats(formats),link,transferFormat)
         } catch (e: ProtocolError) {
             throw CatalogFailure(when(val reason=e.result) {
                 is FoundationAuthResult.Rejected -> when(reason.status) {

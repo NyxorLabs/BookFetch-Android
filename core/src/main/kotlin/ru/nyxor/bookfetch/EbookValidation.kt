@@ -37,6 +37,12 @@ object EbookValidation {
 
     private fun verifyZip(file: File, check: () -> Unit) {
         ZipFile(file).use { zip ->
+            val entry = singleFb2(zip,file.length(),check)
+            zip.getInputStream(entry).buffered().use { verifyXml(it, entry.size, entry.crc, check) }
+        }
+    }
+
+    private fun singleFb2(zip: ZipFile, archiveBytes: Long, check: () -> Unit): java.util.zip.ZipEntry {
             val names = hashSetOf<String>()
             var book: java.util.zip.ZipEntry? = null
             val entries = zip.entries()
@@ -52,13 +58,52 @@ object EbookValidation {
                 }
                 // Do not guess which book to publish from a multi-file archive.
                 if (book != null || !entry.name.endsWith(".fb2", ignoreCase = true) ||
-                    entry.size <= 0 || entry.size > TransferBytes.expandedBudget(file.length()) ||
+                    entry.size <= 0 || entry.size > TransferBytes.expandedBudget(archiveBytes) ||
                     entry.crc < 0) throw EpubFailure("ebook_invalid")
                 book = entry
             }
-            val entry = book ?: throw EpubFailure("ebook_invalid")
-            zip.getInputStream(entry).buffered().use { verifyXml(it, entry.size, entry.crc, check) }
-        }
+            return book ?: throw EpubFailure("ebook_invalid")
+    }
+
+    /** Unpack the sole FB2 into a caller-owned private staging path, not an
+     * archive-controlled filename. No XML rewriting or resource conversion.
+     */
+    fun extractFb2(archive: File, target: File, check: () -> Unit = {}) {
+        if (!archive.isFile || archive.length() <= 0 ||
+            archive.canonicalFile == target.canonicalFile ||
+            archive.canonicalFile.parentFile != target.canonicalFile.parentFile)
+            throw EpubFailure("ebook_invalid")
+        if (target.exists() && !target.delete()) throw EpubFailure("epub_prepare")
+        var complete = false
+        try {
+            ZipFile(archive).use { zip ->
+                val entry = singleFb2(zip,archive.length(),check)
+                TransferBytes.requireSpace(target,entry.size)
+                val crc = CRC32()
+                var count = 0L
+                zip.getInputStream(entry).buffered().use { input ->
+                    target.outputStream().buffered().use { out ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            check()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            count = TransferBytes.advance(count,n,entry.size,"ebook_invalid")
+                            crc.update(buffer,0,n)
+                            out.write(buffer,0,n)
+                        }
+                    }
+                }
+                if (count != entry.size || crc.value != entry.crc)
+                    throw EpubFailure("ebook_invalid")
+            }
+            validate(target,EbookFormat.FB2,check)
+            check()
+            complete = true
+        } catch (e: CancellationException) { throw e }
+        catch (e: EpubFailure) { throw e }
+        catch (_: Exception) { throw EpubFailure("ebook_invalid") }
+        finally { if (!complete) target.delete() }
     }
 
     private class CheckedInput(input: InputStream, private val expected: Long,

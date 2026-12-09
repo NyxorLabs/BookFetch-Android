@@ -520,7 +520,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                                     selectedProfile = AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
                                     pending = book
                                 }) {
-                                    Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.comic_download; else -> R.string.epub_download}))
+                                    Text(stringResource(when(book.kind) {
+                                        BookKind.AUDIO -> R.string.audio_download
+                                        BookKind.COMIC -> R.string.comic_download
+                                        else -> if (provider.supportsEbookFormats && book.kind==BookKind.TEXT)
+                                            R.string.ebook_download_book else R.string.epub_download
+                                    }))
                                 }
                                 message?.let {
                                     Text(stringResource(it), style = MaterialTheme.typography.bodySmall,

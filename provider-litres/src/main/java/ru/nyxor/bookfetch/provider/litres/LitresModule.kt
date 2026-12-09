@@ -21,13 +21,14 @@ object LitresModule : ProviderModuleFactory {
                 val result = try { account.ebookExport(job.bookId,format) }
                 catch (e: CatalogFailure) { throw EpubFailure(e.code) }
                 val url = result.url ?: throw EpubFailure("unavailable")
+                val wireFormat = result.transferFormat ?: throw EpubFailure("unavailable")
                 // Signed link is issued by the normal export endpoint. Never forward
                 // API SID, cookies or password to the content host.
                 val request = Request.Builder().url(url)
-                    .header("Accept",format.mediaType + ", application/octet-stream")
+                    .header("Accept",wireFormat.mediaType + ", application/octet-stream")
                     .header("User-Agent","BookFetch-Android/1.0").build()
                 EbookExportGrant("litres",job.bookId,format,
-                    "litres-account:" + result.session.accountId,request)
+                    "litres-account:" + result.session.accountId,request,wireFormat)
             },services.storage,EbookFileTransfer(services.partials))
             return ProviderModule(FoundationSearchCatalog(account),
                 FoundationAccountUi(account,services.coverLoader),downloader)
