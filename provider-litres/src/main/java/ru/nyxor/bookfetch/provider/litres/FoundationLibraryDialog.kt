@@ -1,10 +1,8 @@
 package ru.nyxor.bookfetch.provider.litres
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -73,18 +71,17 @@ internal fun FoundationLibraryDialog(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(stringResource(R.string.litres_library_loading))
                 } else if (loaded != null) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(section == LibrarySection.ALL, { section = LibrarySection.ALL },
                             label = { Text(stringResource(R.string.litres_library_all, loaded.books.size)) },
                             modifier = Modifier.testTag("litres-library-all"))
-                        FilterChip(section == LibrarySection.IN_PROGRESS, { section = LibrarySection.IN_PROGRESS },
-                            label = { Text(stringResource(R.string.litres_library_in_progress, loaded.inProgress.books.size)) },
-                            modifier = Modifier.testTag("litres-library-in-progress"))
                         FilterChip(section == LibrarySection.MY_BOOKS, { section = LibrarySection.MY_BOOKS },
                             label = { Text(stringResource(R.string.litres_library_my_books, loaded.library.books.size)) },
                             modifier = Modifier.testTag("litres-library-my-books"))
                     }
+                    FilterChip(section == LibrarySection.IN_PROGRESS, { section = LibrarySection.IN_PROGRESS },
+                        label = { Text(stringResource(R.string.litres_library_in_progress, loaded.inProgress.books.size)) },
+                        modifier = Modifier.testTag("litres-library-in-progress"))
                     val books = when (section) {
                         LibrarySection.ALL -> loaded.books
                         LibrarySection.IN_PROGRESS -> loaded.inProgress.books

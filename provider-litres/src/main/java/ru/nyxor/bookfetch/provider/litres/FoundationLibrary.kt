@@ -49,8 +49,12 @@ internal object FoundationLibraryProtocol {
 
     /** Only public metadata, never reader or signed file addresses. */
     fun cover(raw: String): String? {
-        val url = raw.toHttpUrlOrNull() ?: return null
-        return raw.takeIf {
+        // Foundation returns root-relative public cover paths. Resolve only the
+        // exact observed path shape; never treat arbitrary relative URLs as covers.
+        val absolute = if (raw.matches(Regex("/pub/c/cover/[1-9][0-9]{0,17}\\.jpg")))
+            "https://cdn.litres.ru" + raw else raw
+        val url = absolute.toHttpUrlOrNull() ?: return null
+        return url.toString().takeIf {
             url.isHttps && url.port == 443 && url.username.isEmpty() && url.password.isEmpty() &&
                 url.query == null && url.fragment == null &&
                 (url.host == "cdn.litres.ru" || url.host.matches(Regex("cv[0-9]\\.litres\\.ru"))) &&

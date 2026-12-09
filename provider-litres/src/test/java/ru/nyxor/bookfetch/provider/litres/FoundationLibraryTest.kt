@@ -17,7 +17,7 @@ class FoundationLibraryTest {
     @Test fun parsesFoundationMetadataAndKeepsUnknownTypes() {
         val page = FoundationLibraryProtocol.normalize(payload("""[
             {"id":1,"title":"Fixture","art_type":0,"persons":[{"role":"author","full_name":"Author"},{"role":"reader","full_name":"Reader"},{"role":"translator","full_name":"Translator"}],
-             "cover_url":"https://cdn.litres.ru/pub/c/cover/1.jpg","url":"/book/author/fixture-1/"},
+             "cover_url":"/pub/c/cover/1.jpg","url":"/book/author/fixture-1/"},
             """ + book(2, 1) + "," + book(3, 4) + "]"))
         assertEquals(listOf(BookKind.TEXT, BookKind.AUDIO, BookKind.UNKNOWN), page.books.map { it.kind })
         assertEquals(listOf("Author"), page.books[0].authors)
@@ -26,6 +26,18 @@ class FoundationLibraryTest {
         assertEquals("https://www.litres.ru/book/author/fixture-1/", page.books[0].sourceUrl)
         assertEquals("https://cdn.litres.ru/pub/c/cover/1.jpg", page.books[0].coverUrl)
         assertEquals(false, page.hasNextPage)
+    }
+
+    @Test fun observedRelativeCoverResolvesToPublicCdn() {
+        val expected = "https://cdn.litres.ru/pub/c/cover/71066389.jpg"
+        assertEquals(expected, FoundationLibraryProtocol.cover("/pub/c/cover/71066389.jpg"))
+        assertEquals(expected, FoundationLibraryProtocol.cover(expected))
+        for (invalid in listOf("//example.org/pub/c/cover/1.jpg",
+            "/pub/c/cover/1.jpg?token=fixture", "/pub/c/cover/1.jpg#fragment",
+            "/pub/c/cover/../1.jpg", "/download_book_subscr/1/2/",
+            "http://cdn.litres.ru/pub/c/cover/1.jpg")) {
+            assertNull(FoundationLibraryProtocol.cover(invalid))
+        }
     }
 
     @Test fun rejectsNonpublicAddresses() {
