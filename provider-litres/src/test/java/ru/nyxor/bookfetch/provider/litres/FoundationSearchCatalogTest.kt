@@ -33,6 +33,9 @@ class FoundationSearchCatalogTest {
         assertEquals(listOf("Reader"), page.books[1].narrators)
         assertEquals("https://cdn.litres.ru/pub/c/cover/1.jpg", page.books[0].coverUrl)
         assertEquals("10", page.nextCursor)
+        assertEquals(2040, page.totalItems)
+        // Four raw fixture rows cannot establish a ten-entry page size.
+        assertNull(page.pageSize)
         assertNull(FoundationSearchProtocol.normalize(JSONObject(result("null")), 10).nextCursor)
     }
 
@@ -46,6 +49,21 @@ class FoundationSearchCatalogTest {
         assertNull(catalog.publicSourceUrl(book.copy(sourceUrl = "https://www.litres.ru/download_book_subscr/1/2/")))
         assertTrue(BookKind.COMIC in catalog.searchKinds)
         assertFalse(catalog.offersDownload(book))
+    }
+
+    @Test fun derivesPageSizeFromRawRowsAndServerOffset() {
+        val rows = org.json.JSONArray()
+        repeat(10) { i ->
+            rows.put(JSONObject().put("type","text_book").put("instance",
+                JSONObject().put("id",i+1).put("title","Fixture").put("art_type",0)))
+        }
+        val extra = JSONObject().put("pagination",JSONObject().put("next_offset",10))
+            .put("counters",JSONObject().put("all",2040))
+        val page = FoundationSearchProtocol.normalize(JSONObject().put("data",rows).put("extra",extra),0)
+        assertEquals(10,page.pageSize)
+        assertEquals(2040,page.totalItems)
+        extra.remove("counters")
+        assertNull(FoundationSearchProtocol.normalize(JSONObject().put("data",rows).put("extra",extra),0).totalItems)
     }
 
     @Test fun rejectsRepeatedOrInvalidOffset() {

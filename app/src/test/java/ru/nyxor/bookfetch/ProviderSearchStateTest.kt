@@ -135,6 +135,40 @@ class ProviderSearchStateTest {
         assertNotNull(cancelled.begin("book",true))
         assertFalse(cancelled.isEmptySuccess)
     }
+    @Test fun pageProgressTracksSuccessfulPagesNotUniqueRows() {
+        val first=requireNotNull(SearchResults().begin("query",false))
+            .complete(SearchPage((1..10).map { book(it.toString()) },"10",2040,10))
+        assertEquals(1,first.loadedPages)
+        assertEquals(2040,first.totalItems)
+        assertEquals(204,first.totalPages)
+        val pending=requireNotNull(first.begin("query",true))
+        assertEquals(1,pending.cancel().loadedPages)
+        assertEquals(1,pending.fail("network").loadedPages)
+        val second=pending.complete(SearchPage((10..19).map { book(it.toString()) },"20",2040,10))
+        assertEquals(19,second.books.size)
+        assertEquals(2,second.loadedPages)
+        assertEquals(204,second.totalPages)
+        val fresh=requireNotNull(second.begin("new query",false))
+        assertEquals(0,fresh.loadedPages)
+        assertNull(fresh.totalItems)
+        assertNull(fresh.totalPages)
+    }
+
+    @Test fun totalsRemainUnknownWhenNotSuppliedAndSinglePageWorks() {
+        val old=requireNotNull(SearchResults().begin("query",false))
+            .complete(SearchPage(listOf(book("one"))))
+        assertNull(old.totalItems)
+        assertNull(old.totalPages)
+        val one=requireNotNull(SearchResults().begin("query",false))
+            .complete(SearchPage(listOf(book("one")),totalItems=1))
+        assertEquals(1,one.totalPages)
+        val partial=requireNotNull(SearchResults().begin("query",false))
+            .complete(SearchPage(listOf(book("one")),"next",100,1))
+        val different=requireNotNull(partial.begin("query",true))
+            .complete(SearchPage(listOf(book("two"),book("three")),"later",100,2))
+        assertNull(different.totalPages)
+    }
+
     @Test fun boundedResultsPreventUnboundedPagination() {
         val loaded=requireNotNull(SearchResults().begin("book",false))
             .complete(SearchPage((1..501).map { book(it.toString()) },"next"))

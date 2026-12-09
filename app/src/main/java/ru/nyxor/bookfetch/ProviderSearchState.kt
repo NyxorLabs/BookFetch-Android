@@ -35,8 +35,21 @@ internal data class SearchResults(
     val cursor: String?=null,
     val status: SearchStatus=SearchStatus.IDLE,
     val error: String?=null,
-    val append: Boolean=false
+    val append: Boolean=false,
+    val loadedPages: Int=0,
+    val totalItems: Int?=null,
+    val pageSize: Int?=null,
+    val pageSizeInconsistent: Boolean=false
 ) {
+    /** Estimate from the observed page size; never derive from deduplicated book count. */
+    val totalPages: Int? get() {
+        val total = totalItems ?: return null
+        if (loadedPages == 0) return null
+        if (cursor == null && books.size >= total) return loadedPages
+        val size = pageSize?.takeIf { it > 0 && !pageSizeInconsistent } ?: return null
+        val estimate = ((total.toLong() + size - 1) / size).coerceAtLeast(1L).toInt()
+        return estimate.takeIf { it >= loadedPages }
+    }
     val isEmptySuccess: Boolean get()=status==SearchStatus.SUCCESS && books.isEmpty()
     fun visible(category: SearchCategory): List<BookReference> =
         if(category==SearchCategory.ALL) books else books.filter(category::matches)
@@ -57,7 +70,16 @@ internal data class SearchResults(
         check(status==SearchStatus.LOADING)
         val combined=(if(append) books+page.books else page.books).distinctBy { it.providerId to it.id }.take(500)
         val next=page.nextCursor?.takeIf { it.isNotBlank() && it!=cursor && combined.size<500 }
-        return copy(books=combined,cursor=next,status=SearchStatus.SUCCESS,error=null,append=false)
+        val count = (page.totalItems ?: if (append) totalItems else null)
+            ?.takeIf { it >= combined.size }
+        val observedSize = page.pageSize?.takeIf { it > 0 }
+        val inconsistent = append && (pageSizeInconsistent ||
+            (pageSize != null && observedSize != null && pageSize != observedSize))
+        return copy(books=combined,cursor=next,status=SearchStatus.SUCCESS,error=null,append=false,
+            loadedPages=if(append) loadedPages+1 else 1,
+            totalItems=count,
+            pageSize=observedSize ?: if(append) pageSize else null,
+            pageSizeInconsistent=inconsistent)
     }
     fun cancel()=copy(status=SearchStatus.CANCELLED,error=null,append=false)
     fun fail(code: String)=copy(status=SearchStatus.ERROR,error=code,append=false)

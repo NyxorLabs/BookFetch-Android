@@ -391,4 +391,8 @@
     <string name="kind_unknown">Другой тип</string>
     <string name="search_category_comic_pdf">Комиксы / PDF</string>
     <string name="kind_comic_pdf">Комикс / PDF</string>
+    <string name="search_total_loaded">Загружено: %1$d из %2$d произведений</string>
+    <string name="search_total_pages">Страницы: %1$d из %2$d</string>
+    <string name="search_pages_loaded">Страниц загружено: %1$d</string>
+    <string name="search_loaded_limit">Достигнут лимит отображения. Уточните запрос, чтобы увидеть другие произведения.</string>
 </resources>

@@ -31,7 +31,13 @@ data class SeriesContents(val books: List<BookReference>, val limited: Boolean =
 data class SerialEpisode(val id: String, val position: Int, val title: String, val readable: Boolean?, val exportBlocked: Boolean = false)
 data class SerialContents(val total: Int?, val readable: Boolean?, val episodes: List<SerialEpisode>)
 
-data class SearchPage(val books: List<BookReference>, val nextCursor: String? = null)
+/** Optional provider-reported total and observed page size; other providers may omit them. */
+data class SearchPage(
+    val books: List<BookReference>,
+    val nextCursor: String? = null,
+    val totalItems: Int? = null,
+    val pageSize: Int? = null
+)
 data class Acquisition(val url: String, val mediaType: String, val fileName: String? = null)
 
 interface BookProvider {

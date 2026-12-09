@@ -31,7 +31,13 @@ internal object FoundationSearchProtocol {
             require(value is Int && value > offset)
             value.toString()
         }
-        return SearchPage(books, next)
+        // counters.all is the complete text_book + audiobook result count for
+        // the observed request. Infer page size only from a consistent nonterminal offset.
+        val total = (payload.optJSONObject("extra")?.optJSONObject("counters")
+            ?.opt("all") as? Int)?.takeIf { it >= books.size }
+        val step = next?.toIntOrNull()?.minus(offset)
+            ?.takeIf { it > 0 && it == rows.length() }
+        return SearchPage(books, next, totalItems = total, pageSize = step)
     }
 }
 

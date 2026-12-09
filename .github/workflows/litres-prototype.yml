@@ -30,6 +30,9 @@ jobs:
       - name: Verify LitRes unit tests
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :provider-litres:testDebugUnitTest
+      - name: Verify search pagination state
+        if: matrix.providers == 'litres'
+        run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.ProviderSearchStateTest'
       - name: Assemble isolated sign-in QA APK
         if: matrix.providers == 'litres'
         env:
@@ -52,13 +55,13 @@ jobs:
           gradle --no-daemon -PbookfetchProviders=litres -PbookfetchLitresAuthQa=true :app:assembleDebug
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1330' versionName='1.2.0-alpha.14-qa'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1340' versionName='1.2.0-alpha.15-qa'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.14-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.15-qa.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
@@ -66,7 +69,7 @@ jobs:
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.14-qa
+          name: BookFetch-LitRes-1.2.0-alpha.15-qa
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
           retention-days: 7

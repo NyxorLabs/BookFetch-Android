@@ -433,6 +433,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 }
                 if(results.activeQuery.isNotBlank()) {
                     Text(stringResource(R.string.search_results_for,results.activeQuery),style=MaterialTheme.typography.titleSmall)
+                    SearchPaginationSummary(results)
                     if(changed) Text(stringResource(R.string.search_query_changed),style=MaterialTheme.typography.bodySmall)
                 }
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -534,12 +535,33 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 }
             }
         }
-        if(cursor!=null) item(key="search-more",contentType="footer") {
-            OutlinedButton(enabled=!busy && !changed,onClick={search(true)},
-                modifier=Modifier.testTag("search-next-page")) {
-                Text(stringResource(R.string.search_more))
+        if(cursor!=null || (results.totalItems!=null && results.books.isNotEmpty()))
+            item(key="search-more",contentType="footer") {
+                Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    SearchPaginationSummary(results)
+                    if(cursor!=null) OutlinedButton(enabled=!busy && !changed,onClick={search(true)},
+                        modifier=Modifier.testTag("search-next-page")) {
+                        Text(stringResource(R.string.search_more))
+                    }
+                }
             }
-        }
+    }
+}
+
+@Composable
+private fun SearchPaginationSummary(results: SearchResults) {
+    val total = results.totalItems ?: return
+    if (results.loadedPages == 0) return
+    Column(Modifier.testTag("search-pagination-summary"),
+        verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.search_total_loaded,results.books.size,total),
+            style=MaterialTheme.typography.bodySmall)
+        val pages = results.totalPages
+        Text(if(pages != null) stringResource(R.string.search_total_pages,results.loadedPages,pages)
+            else stringResource(R.string.search_pages_loaded,results.loadedPages),
+            style=MaterialTheme.typography.bodySmall)
+        if(results.cursor==null && results.books.size>=500 && results.books.size<total)
+            Text(stringResource(R.string.search_loaded_limit),style=MaterialTheme.typography.bodySmall)
     }
 }
 
