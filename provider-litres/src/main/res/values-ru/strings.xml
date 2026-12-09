@@ -50,10 +50,24 @@
     <string name="litres_website_home">Главная</string>
     <string name="litres_website_catalog">Каталог</string>
     <string name="litres_website_library">Мои книги</string>
-    <string name="litres_foundation_description">Тест нативного входа. Поиск и загрузки в этой сборке пока отключены.</string>
+    <string name="litres_foundation_description">Тест нативного входа и личной библиотеки. Поиск и загрузки пока отключены.</string>
     <string name="litres_foundation_verified">Аккаунт подтверждён, сессия сохранена</string>
     <string name="litres_foundation_check">Проверить сохранённую сессию</string>
     <string name="litres_foundation_challenge">Литрес требует дополнительной проверки. Прекратите тест.</string>
     <string name="litres_foundation_unauthorized">Литрес не авторизовал запрос.</string>
     <string name="litres_foundation_refused">Литрес отклонил или ограничил запрос. Не повторяйте его до выяснения причины.</string>
+    <string name="litres_library_title">Моя библиотека</string>
+    <string name="litres_library_loading">Загрузка личной библиотеки…</string>
+    <string name="litres_library_all">Все (%1$d)</string>
+    <string name="litres_library_in_progress">Читаю и слушаю (%1$d)</string>
+    <string name="litres_library_my_books">Мои книги (%1$d)</string>
+    <string name="litres_library_partial">Показаны только первые страницы; в библиотеке могут быть другие книги.</string>
+    <string name="litres_library_empty">В этом разделе нет книг.</string>
+    <string name="litres_library_failed">Не удалось загрузить библиотеку.</string>
+    <string name="litres_library_refresh">Обновить</string>
+    <string name="litres_library_text">Электронная книга</string>
+    <string name="litres_library_audio">Аудиокнига</string>
+    <string name="litres_library_comic">Комикс</string>
+    <string name="litres_library_unknown">Другой тип</string>
+    <string name="litres_library_narrator">Чтец: %1$s</string>
 </resources>

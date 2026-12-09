@@ -5,7 +5,7 @@ import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.provider.BookReference
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Query settings must be obtained from the successful Linux library test. */
+/** First-page query settings from the successful Linux library test. */
 internal class FoundationLibraryQuery(
     val artGroups: String,
     val inProgressLimit: Int,
@@ -14,6 +14,10 @@ internal class FoundationLibraryQuery(
     init {
         require(artGroups.matches(Regex("[A-Za-z0-9_,. -]{1,128}")))
         require(inProgressLimit > 0 && libraryLimit > 0)
+    }
+
+    companion object {
+        val FIRST_PAGE = FoundationLibraryQuery("0", 10, 24)
     }
 }
 

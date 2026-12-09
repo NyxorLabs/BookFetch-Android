@@ -13,13 +13,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import coil.ImageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.nyxor.bookfetch.ProviderAccountUi
 
 /** Isolated native sign-in QA. No credentials in rememberSaveable or host state. */
-internal class FoundationAccountUi(private val account: FoundationAccount) : ProviderAccountUi {
+internal class FoundationAccountUi(private val account: FoundationAccount, private val coverLoader: ImageLoader) : ProviderAccountUi {
     override val providerId = "litres"
     private var state by mutableStateOf<FoundationAccountState?>(null)
     private var outcome by mutableStateOf<FoundationAccountOutcome?>(null)
@@ -82,6 +83,13 @@ internal class FoundationAccountUi(private val account: FoundationAccount) : Pro
         var login by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
         var showPassword by remember { mutableStateOf(false) }
+        var libraryOpen by remember { mutableStateOf(false) }
+        if (libraryOpen) FoundationLibraryDialog(account, coverLoader,
+            onClose = { libraryOpen = false },
+            onAccountOutcome = { result, currentState ->
+                outcome = result
+                state = currentState
+            })
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Status()
             Description()
@@ -114,6 +122,12 @@ internal class FoundationAccountUi(private val account: FoundationAccount) : Pro
             }
 
             if (state == FoundationAccountState.SAVED_UNVERIFIED) {
+                if (outcome == FoundationAccountOutcome.Verified) {
+                    Button(enabled = !busy, onClick = { libraryOpen = true },
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.litres_library_title))
+                    }
+                }
                 OutlinedButton(enabled = !busy, onClick = {
                     scope.launch { operate { account.restore() } }
                 }) { Text(stringResource(R.string.litres_foundation_check)) }

@@ -62,7 +62,7 @@ class FoundationLibraryTest {
         var profileId = 42
         var refusal = false
         val session = FoundationSession("1", "fixture-sid", "fixture-super", 42, emptyList())
-        val query = FoundationLibraryQuery("fixture", 20, 30)
+        val query = FoundationLibraryQuery.FIRST_PAGE
         val client = LitresFoundationAuth("1") { request ->
             requests.add(request)
             val path = request.url.encodedPath
@@ -84,9 +84,9 @@ class FoundationLibraryTest {
         val result = f.client.library(f.session, f.query) as FoundationLibraryResult.Loaded
         assertEquals(3, f.requests.size)
         assertTrue(f.requests.all { it.method == "GET" && it.body == null && it.url.host == "api.litres.ru" })
-        assertEquals("fixture", f.requests[1].url.queryParameter("art_groups"))
-        assertEquals("20", f.requests[1].url.queryParameter("limit"))
-        assertEquals("30", f.requests[2].url.queryParameter("limit"))
+        assertEquals("0", f.requests[1].url.queryParameter("art_groups"))
+        assertEquals("10", f.requests[1].url.queryParameter("limit"))
+        assertEquals("24", f.requests[2].url.queryParameter("limit"))
         assertEquals("rotated-2", f.requests[2].header("Session-Id"))
         assertEquals("rotated-3", result.session.sid)
         assertTrue(result.library.complete)
