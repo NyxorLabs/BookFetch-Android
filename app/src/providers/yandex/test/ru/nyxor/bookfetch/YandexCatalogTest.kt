@@ -4,8 +4,45 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import ru.nyxor.bookfetch.provider.YandexCatalogProvider
+import ru.nyxor.bookfetch.provider.*
+import kotlinx.coroutines.runBlocking
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.Protocol
 
 class YandexCatalogTest {
+    @Test fun unifiedAdapterUsesOnlyDeclaredUnfilteredRequest() = runBlocking {
+        val bodies=mutableListOf<JSONObject>()
+        val client=OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer=okio.Buffer()
+            chain.request().body!!.writeTo(buffer)
+            bodies.add(JSONObject(buffer.readUtf8()))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("Fixture").body("""{"data":{"search":{"page":[
+                    {"__typename":"TextBook","book":{"uuid":"abc","name":"Book"}},
+                    {"__typename":"AudioBook","book":{"uuid":"def","name":"Audio"}}],"cursor":"next"}}}"""
+                    .toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client)
+        val requested=SearchRequest("fixture",category=SearchType.AUDIO)
+        val planned=provider.searchCapabilities.requestForUnifiedSearch(requested)
+        assertEquals(SearchType.ALL,planned?.category)
+        assertFalse(provider.searchCapabilities.supports(requested))
+        assertTrue(provider.searchCapabilities.supportsUnifiedSearch(requested))
+        assertNull(provider.searchCapabilities.requestForUnifiedSearch(requested.copy(filters=setOf(SearchFilter.HIGH_RATED))))
+        val response=provider.search(requireNotNull(planned))
+        assertEquals(listOf(BookKind.TEXT,BookKind.AUDIO),response.items.map { it.kind })
+        assertEquals("next",response.nextCursor)
+        assertNull(response.totalCount)
+        assertNull(response.categoryCounts)
+        val query=bodies.single().getJSONObject("variables").getJSONObject("query")
+        assertEquals(0,query.getJSONArray("types").length())
+        assertEquals("fixture",query.getString("query"))
+        Unit
+    }
+
     @Test fun normalizesAndDeduplicates() {
         val book = """{"__typename":"TextBook","book":{"uuid":"abc","name":"Example","authors":[{"name":"Author"}]}}"""
         val result = YandexCatalogProvider.normalize(JSONObject("""{"data":{"search":{"page":[$book,$book],"cursor":"next"}}}"""))

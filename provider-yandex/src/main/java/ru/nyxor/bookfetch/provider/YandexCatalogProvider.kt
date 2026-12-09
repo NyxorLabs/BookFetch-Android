@@ -18,6 +18,11 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     override val supportsSeries = true
     override val supportsSerial = true
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC, BookKind.SERIES)
+    // The existing GraphQL request is verified only with an empty types array.
+    // These are host projections, not claimed server capabilities.
+    override val searchCapabilities = SearchCapabilities(localCategories=setOf(
+        SearchType.TEXT_ALL, SearchType.TEXT, SearchType.TEXT_AND_COMICS,
+        SearchType.AUDIO, SearchType.SERIAL, SearchType.COMIC, SearchType.SERIES))
     override val downloadKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC)
     override fun displayBookId(book: BookReference) = book.id.substringAfter(':')
     override fun publicSourceUrl(book: BookReference): String? {
@@ -33,6 +38,11 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         super<BookProvider>.acceptsDownloadReference(book) &&
             book.id.startsWith(book.kind + ":") && validId(book.id.removePrefix(book.kind + ":"))
     override suspend fun acquisitions(bookId: String): List<Acquisition> = emptyList()
+
+    override suspend fun search(request: SearchRequest): SearchResponse {
+        if (!searchCapabilities.supports(request)) throw CatalogFailure("unavailable")
+        return SearchResponse.fromLegacy(search(request.query,request.cursor))
+    }
 
     override suspend fun search(query: String, cursor: String?): SearchPage {
         val text = query.trim()

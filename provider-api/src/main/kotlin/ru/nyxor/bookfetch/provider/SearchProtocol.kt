@@ -1,7 +1,7 @@
 package ru.nyxor.bookfetch.provider
 
-/** Source-neutral server-side search categories. Unlike a host's local projection,
- * a non-ALL category must be applied by the provider to the complete search. */
+/** Source-neutral search categories. Capabilities distinguish server filtering
+ * of the complete query from a host projection of loaded pages. */
 enum class SearchType(private val kinds: Set<String>) {
     ALL(emptySet()),
     TEXT_ALL(setOf(BookKind.TEXT, BookKind.SERIAL)),
@@ -34,7 +34,9 @@ data class SearchCapabilities(
     val filters: Set<SearchFilter> = emptySet(),
     val sorts: Set<SearchSort> = setOf(SearchSort.RELEVANCE),
     val pageSizeRange: IntRange? = null,
-    val mutuallyExclusiveFilters: List<Set<SearchFilter>> = emptyList()
+    val mutuallyExclusiveFilters: List<Set<SearchFilter>> = emptyList(),
+    /** Explicitly supported projections of unfiltered pages; never server counts. */
+    val localCategories: Set<SearchType> = emptySet()
 ) {
     fun supports(request: SearchRequest): Boolean =
         request.category in serverCategories &&
@@ -42,6 +44,18 @@ data class SearchCapabilities(
         mutuallyExclusiveFilters.none { group -> request.filters.count { it in group } > 1 } &&
         request.sort in sorts &&
         (request.pageSize == null || pageSizeRange?.contains(request.pageSize) == true)
+
+    /** Plan an explicitly declared local projection only when no server category
+     * is available. All other options must still be supported, unchanged.
+     * This is not a fallback after a rejected remote request. */
+    fun requestForUnifiedSearch(request: SearchRequest): SearchRequest? {
+        if (supports(request)) return request
+        if (request.category in serverCategories || request.category !in localCategories) return null
+        return request.copy(category=SearchType.ALL).takeIf(::supports)
+    }
+
+    fun supportsUnifiedSearch(request: SearchRequest): Boolean =
+        requestForUnifiedSearch(request)!=null
 }
 
 /** A cursor is opaque to the host and valid only for the same query/options. */

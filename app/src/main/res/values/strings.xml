@@ -492,4 +492,6 @@
     <string name="series_browse_load">Load series members</string>
     <string name="series_browse_refresh">Refresh series</string>
     <string name="series_browse_back">Back</string>
+    <string name="search_local_sources">Local filtering of loaded pages: %1$s. More matches may appear on the next page.</string>
+    <string name="search_multi_shown">Shown: %1$d</string>
 </resources>

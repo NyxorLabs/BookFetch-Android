@@ -76,9 +76,12 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
     val snapshot=session.snapshot
     val changed=session.changed(query,selectedIds)
     val request=session.request(query)
-    val supported=selected.filter { it.searchCapabilities.supports(request) }
+    val supported=selected.filter { it.searchCapabilities.supportsUnifiedSearch(request) }
+    val localSources=supported.filter {
+        it.searchCapabilities.requestForUnifiedSearch(request)?.category!=request.category
+    }
     val disabled=session.busy || session.savingSources
-    val categories=(caps.flatMap { it.serverCategories } + session.category + SearchType.ALL).toSet()
+    val categories=(caps.flatMap { it.serverCategories+it.localCategories } + session.category + SearchType.ALL).toSet()
     // Keep a selected filter visible so it can always be removed after a source change.
     val filters=(caps.flatMap { it.filters } + session.filters).toSet()
     var choosingSources by remember { mutableStateOf(false) }
@@ -176,6 +179,8 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                 Text(stringResource(R.string.search_filters_title)+": "+label)
             }
         }
+        if(localSources.isNotEmpty()) Text(stringResource(R.string.search_local_sources,
+            localSources.joinToString(", ") { it.displayName(language) }),style=MaterialTheme.typography.bodySmall)
         if (supported.size != selected.size) {
             val unsupported=selected.filterNot { it in supported }.joinToString(", ") { it.displayName(language) }
             Text(stringResource(R.string.search_unsupported_sources,unsupported),
@@ -197,26 +202,34 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
             val filterText=active.request.filters.sortedBy { it.ordinal }.map { stringResource(filterLabel(it)) }.joinToString(", ")
             Text(listOf(stringResource(unifiedCategoryLabel(active.request.category)),filterText)
                 .filter { it.isNotBlank() }.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
-            Text(stringResource(R.string.search_multi_loaded,active.books.size),style=MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.search_multi_shown,active.books.size),style=MaterialTheme.typography.bodySmall)
             if (changed) Text(stringResource(R.string.search_options_changed),style=MaterialTheme.typography.bodySmall)
             if (active.books.isEmpty() && active.sources.values.all {
                 it.results.status==SearchStatus.SUCCESS && it.results.cursor==null
-            }) Text(stringResource(R.string.search_no_results))
+            }) Text(stringResource(if(active.selectedIds.any(active::isLocalProjection))
+                R.string.search_category_no_matches else R.string.search_no_results))
             active.sources.forEach { (id,source) ->
                 val sourceProvider=registry.get(id)
                 Text(sourceProvider?.displayName(language) ?: id,style=MaterialTheme.typography.labelLarge)
-                SourceSearchStatusText(source.results,sourceProvider?.searchCapabilities?.supports(active.request)==false)
-                val counts=source.results.categoryCounts.orEmpty()
+                val projected=active.isLocalProjection(id)
+                SourceSearchStatusText(source.results,sourceProvider?.searchCapabilities?.supportsUnifiedSearch(active.request)==false,
+                    if(projected) active.visible(id).size else null)
+                val counts=if(projected) emptyMap() else source.results.categoryCounts.orEmpty()
                 if (counts.isNotEmpty()) Text(SearchType.entries.mapNotNull { type ->
                     counts[type]?.let { stringResource(R.string.search_category_count,stringResource(unifiedCategoryLabel(type)),it) }
                 }.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+                if(projected && source.results.loadedPages>0 && active.visible(id).isEmpty()) {
+                    Text(stringResource(R.string.search_category_no_matches),style=MaterialTheme.typography.bodySmall)
+                    if(source.results.cursor!=null) Text(stringResource(R.string.search_category_next_hint),
+                        style=MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SourceSearchStatusText(results: SearchResults, unsupported: Boolean) {
+private fun SourceSearchStatusText(results: SearchResults, unsupported: Boolean, projectedCount: Int?) {
     val status=when (results.status) {
         SearchStatus.IDLE -> R.string.search_source_idle
         SearchStatus.LOADING -> R.string.search_source_loading
@@ -232,7 +245,8 @@ private fun SourceSearchStatusText(results: SearchResults, unsupported: Boolean)
         color=if(results.status==SearchStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     if (results.loadedPages>0) {
         val total=results.totalItems
-        Text(if(total!=null) stringResource(R.string.search_total_loaded,results.books.size,total)
+        Text(if(projectedCount!=null) stringResource(R.string.search_category_loaded,projectedCount,results.books.size)
+            else if(total!=null) stringResource(R.string.search_total_loaded,results.books.size,total)
             else stringResource(R.string.search_multi_loaded,results.books.size),style=MaterialTheme.typography.bodySmall)
     }
 }
@@ -249,7 +263,7 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
             val provider=registry.get(id) ?: return@forEach
             val results=source.results
             val retry=results.status in setOf(SearchStatus.ERROR,SearchStatus.CANCELLED) &&
-                provider.searchCapabilities.supports(snapshot.request)
+                provider.searchCapabilities.supportsUnifiedSearch(snapshot.request)
             val more=results.status==SearchStatus.SUCCESS && results.cursor!=null
             if(retry || more) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
                 .testTag("multi-next-"+id),onClick={

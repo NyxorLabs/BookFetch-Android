@@ -39,16 +39,25 @@ data class MultiSearchState internal constructor(
     val isLoading: Boolean get() = sources.values.any { it.pending != null }
     val books: List<BookReference> get() = visible()
 
-    /** Stable provider order, retaining distinct editions across different sources.
-     * No invented cross-provider relevance score. */
-    fun visible(providerId: String? = null): List<BookReference> =
-        if (providerId == null) sources.values.flatMap { it.results.books }
-        else sources[providerId]?.results?.books.orEmpty()
+    /** Local projection is determined by the frozen provider request, not the
+     * current capabilities or mutable UI selection. */
+    fun isLocalProjection(providerId: String): Boolean =
+        sources[providerId]?.results?.activeRequest?.let {
+            it.category==SearchType.ALL && request.category!=SearchType.ALL
+        } == true
 
-    /** Unknown if any selected provider has not reported its total. */
+    /** Stable provider order, retaining distinct editions across different sources.
+     * Local providers retain every loaded item for correct cursor and limit handling. */
+    fun visible(providerId: String? = null): List<BookReference> =
+        if (providerId == null) sources.keys.flatMap { visible(it) }
+        else sources[providerId]?.results?.books.orEmpty().let { books ->
+            if (isLocalProjection(providerId)) books.filter(request.category::matches) else books
+        }
+
+    /** Unknown if any selected provider is locally projected or lacks a server total. */
     val totalCount: Long? get() {
-        if (sources.isEmpty() || sources.values.any {
-            it.results.loadedPages == 0 || it.results.totalItems == null
+        if (sources.isEmpty() || sources.any { (id,source) ->
+            isLocalProjection(id) || source.results.loadedPages == 0 || source.results.totalItems == null
         }) return null
         return sources.values.sumOf { requireNotNull(it.results.totalItems).toLong() }
     }
@@ -105,8 +114,9 @@ class MultiSearchBatch internal constructor(
     }
 }
 
-/** No source-specific parameters, no silent fallback to a broader search, no
- * sharing of cursors. The selection and request remain frozen until a new start. */
+/** No source-specific wire parameters or silent fallback after rejection.
+ * A declared local projection has its own frozen unfiltered provider request.
+ * Cursors never cross sources or requests. */
 object MultiSearchEngine {
     fun start(registry: ProviderRegistry, selectedIds: Set<String>, request: SearchRequest): MultiSearchBatch {
         val query=request.query.trim()
@@ -117,7 +127,8 @@ object MultiSearchEngine {
         val sources=linkedMapOf<String,SourceSearchState>()
         val tasks=mutableListOf<SearchTask>()
         for (provider in registry.searchable().filter { it.id in selectedIds }) {
-            val pending=SearchResults().begin(normalized,false,provider.maxLoadedSearchResults)
+            val providerRequest=provider.searchCapabilities.requestForUnifiedSearch(normalized) ?: normalized
+            val pending=SearchResults().begin(providerRequest,false,provider.maxLoadedSearchResults)
                 ?: throw CatalogFailure("invalid")
             val ticket=SearchTicket()
             sources[provider.id]=SourceSearchState(pending,ticket)
@@ -152,8 +163,15 @@ object MultiSearchEngine {
                 updated[id]=SourceSearchState(old.fail("unavailable"))
                 continue
             }
+            val providerRequest=old.activeRequest ?: state.request
+            // The mapping is fixed for this search. A changed capability cannot
+            // silently reinterpret a cursor from a different provider request.
+            if (provider.searchCapabilities.requestForUnifiedSearch(state.request)!=providerRequest) {
+                updated[id]=SourceSearchState(old.fail("unavailable"))
+                continue
+            }
             val append=old.loadedPages>0
-            val pending=old.begin(state.request,append,provider.maxLoadedSearchResults) ?: continue
+            val pending=old.begin(providerRequest,append,provider.maxLoadedSearchResults) ?: continue
             val ticket=SearchTicket()
             updated[id]=SourceSearchState(pending,ticket)
             tasks.add(SearchTask(provider,pending.pendingRequest(),ticket))

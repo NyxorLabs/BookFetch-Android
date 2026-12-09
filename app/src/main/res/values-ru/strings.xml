@@ -492,4 +492,6 @@
     <string name="series_browse_load">Загрузить состав серии</string>
     <string name="series_browse_refresh">Обновить состав серии</string>
     <string name="series_browse_back">Назад</string>
+    <string name="search_local_sources">Фильтрация загруженных страниц: %1$s. Другие совпадения могут появиться на следующих страницах.</string>
+    <string name="search_multi_shown">Показано: %1$d</string>
 </resources>

@@ -172,6 +172,55 @@ class MultiSearchEngineTest {
         Unit
     }
 
+    @Test fun explicitLocalProjectionRetainsUnfilteredPagesAndIndependentCursor()=runBlocking {
+        val local=Fixture("local",searchCapabilities=SearchCapabilities(
+            localCategories=setOf(SearchType.AUDIO))) { req ->
+            assertEquals(SearchType.ALL,req.category)
+            if(req.cursor==null) page("local","local-next",total=2,kind=BookKind.TEXT)
+            else page("local",total=2,bookId="audio",kind=BookKind.AUDIO)
+        }
+        val server=Fixture("server",searchCapabilities=SearchCapabilities(
+            serverCategories=setOf(SearchType.ALL,SearchType.AUDIO))) { req ->
+            assertEquals(SearchType.AUDIO,req.category)
+            page("server",kind=BookKind.AUDIO)
+        }
+        val registry=ProviderRegistry(listOf(local,server))
+        val first=MultiSearchEngine.start(registry,setOf("local","server"),
+            SearchRequest("fixture",SearchType.AUDIO)).finish()
+        assertTrue(first.isLocalProjection("local"))
+        assertFalse(first.isLocalProjection("server"))
+        assertEquals(1,first.sources.getValue("local").results.books.size)
+        assertTrue(first.visible("local").isEmpty())
+        assertEquals("local-next",first.sources.getValue("local").results.cursor)
+        assertNull(first.totalCount)
+        val done=MultiSearchEngine.more(registry,first,setOf("local")).finish()
+        assertEquals(listOf(null,"local-next"),local.requests.map { it.cursor })
+        assertEquals(2,done.sources.getValue("local").results.books.size)
+        assertEquals(listOf("audio"),done.visible("local").map { it.id })
+        assertEquals(listOf("local","server"),done.books.map { it.providerId })
+        assertEquals(1,server.requests.size)
+        assertNull(done.totalCount)
+        Unit
+    }
+
+    @Test fun localProjectionNeverDropsUnsupportedServerFilters()=runBlocking {
+        val local=Fixture("local",searchCapabilities=SearchCapabilities(
+            localCategories=setOf(SearchType.AUDIO))) { error("Unsupported filters reached transport") }
+        val server=Fixture("server",searchCapabilities=SearchCapabilities(
+            serverCategories=setOf(SearchType.ALL,SearchType.AUDIO),
+            filters=setOf(SearchFilter.HIGH_RATED))) { req ->
+            assertEquals(setOf(SearchFilter.HIGH_RATED),req.filters)
+            page("server",kind=BookKind.AUDIO)
+        }
+        val done=MultiSearchEngine.start(ProviderRegistry(listOf(local,server)),setOf("local","server"),
+            SearchRequest("fixture",SearchType.AUDIO,setOf(SearchFilter.HIGH_RATED))).finish()
+        assertTrue(local.requests.isEmpty())
+        assertEquals("unavailable",done.sources.getValue("local").results.error)
+        assertEquals(listOf("server"),done.books.map { it.providerId })
+        assertFalse(done.isLocalProjection("local"))
+        Unit
+    }
+
     @Test fun cancellingCollectorCancelsActiveSource()=runBlocking {
         withTimeout(5000) {
             val started=CompletableDeferred<Unit>()

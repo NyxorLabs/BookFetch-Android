@@ -27,6 +27,9 @@ jobs:
         run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build provider configuration
         run: gradle --no-daemon -PbookfetchProviders=${{ matrix.providers }} :app:assembleDebug
+      - name: Verify Yandex search adapter
+        if: matrix.providers == 'yandex'
+        run: gradle --no-daemon -PbookfetchProviders=yandex :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest'
       - name: Verify LitRes unit tests
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :provider-litres:testDebugUnitTest
