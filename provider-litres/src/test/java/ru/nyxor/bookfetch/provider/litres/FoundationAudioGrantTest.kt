@@ -45,6 +45,28 @@ class FoundationAudioGrantTest {
         rejected { FoundationAudioExport.requireCandidate(subscription().apply { remove("art_subscription_status_for_user") },"10") }
     }
 
+    @Test fun qaUntakenSubscriptionIsOnlyACandidateAndDenialsRemainTerminal() {
+        val art = subscription().put("is_subscription_art", false)
+        rejected { FoundationAudioExport.requireCandidate(art, "10") }
+        FoundationAudioExport.requireCandidate(art, "10", allowUntakenSubscription = true)
+        val denied = listOf(
+            subscription().put("is_subscription_art", false).put("allowed", false),
+            subscription().put("is_subscription_art", false).put("can_be_downloaded", false),
+            subscription().put("is_subscription_art", false).put("is_drm", true),
+            subscription().put("is_subscription_art", false).put("is_files_pending_for_download", true),
+            subscription().put("is_subscription_art", false).put("is_available_with_subscription", false),
+            subscription().put("is_subscription_art", false).put("is_available_with_litres_subscription", false),
+            subscription().put("is_subscription_art", false).put("art_subscription_status_for_user", "expired"),
+            subscription().put("is_subscription_art", false).apply { remove("purchased_at") },
+            subscription().apply { remove("is_subscription_art") },
+            subscription().put("is_subscription_art", JSONObject.NULL),
+            subscription().put("is_subscription_art", "false")
+        )
+        for (invalid in denied) rejected {
+            FoundationAudioExport.requireCandidate(invalid, "10", allowUntakenSubscription = true)
+        }
+    }
+
     @Test fun audio004IdenticalSubscriptionMetadataPassesForAllThreeEditions() {
         for (id in listOf(2469805,33579126,5705534)) {
             FoundationAudioExport.requireCandidate(subscription().put("id",id),id.toString())

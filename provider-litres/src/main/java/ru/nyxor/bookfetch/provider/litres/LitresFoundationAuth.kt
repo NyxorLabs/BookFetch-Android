@@ -271,7 +271,10 @@ internal class LitresFoundationAuth(
             if (profile(state) != session.accountId) throw CatalogFailure("auth")
             phase = "audio_access_art"
             val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
-            FoundationAudioDiagnostics.at("audio_access") { FoundationAudioExport.requireCandidate(art, bookId) }
+            FoundationAudioDiagnostics.at("audio_access") {
+                FoundationAudioExport.requireCandidate(art, bookId,
+                    allowUntakenSubscription = BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA)
+            }
             phase = "audio_manifest"
             val grouped = FoundationAudioDiagnostics.at(phase) {
                 apiPayload(request(state, Endpoint.EBOOK_GROUPED, segments = listOf(bookId, "files", "grouped")))

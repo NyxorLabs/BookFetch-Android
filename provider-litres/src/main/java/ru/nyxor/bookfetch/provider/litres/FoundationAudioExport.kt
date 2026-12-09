@@ -21,7 +21,7 @@ internal data class FoundationAudioChapter(
  */
 internal object FoundationAudioExport {
     /** Eligibility for asking the normal export endpoint, not a file grant. */
-    fun requireCandidate(art: JSONObject, bookId: String) {
+    fun requireCandidate(art: JSONObject, bookId: String, allowUntakenSubscription: Boolean = false) {
         if (positiveLong(art.opt("id")).toString() != FoundationEbookExport.requireId(bookId) ||
             art.opt("art_type") != 1) throw CatalogFailure("audio_access_identity")
         if (art.opt("is_drm") != false) throw CatalogFailure("audio_access_drm")
@@ -36,17 +36,23 @@ internal object FoundationAudioExport {
         // AUDIO-003: both verified subscription audiobooks report online_readable=false.
         // This is a candidate for the official export request, not permission to
         // download. A fresh server-issued export link remains mandatory.
+        // AUDIO-016: browser model names this flag isArtTakenEarlierBySubscriptions.
+        // QA only: an explicit boolean false can be a not-yet-taken title.
+        // Keep malformed metadata, explicit denials and inactive subscriptions rejected.
+        val subscriptionFlag = art.opt("is_subscription_art")
+        val subscriptionFlagValid = subscriptionFlag == true ||
+            (allowUntakenSubscription && subscriptionFlag == false)
         val subscription = art.has("purchased_at") && art.isNull("purchased_at") &&
-            art.opt("is_subscription_art") == true &&
+            subscriptionFlagValid &&
             art.opt("is_available_with_subscription") == true &&
             art.opt("is_available_with_litres_subscription") == true &&
             art.opt("art_subscription_status_for_user") == "active_subscription"
         if (!owned && !subscription) {
-            // Stable diagnostic codes only; identical acceptance predicate.
+            // Stable diagnostic codes for the current acceptance predicate.
             val reason = when {
                 purchasedAt != JSONObject.NULL && purchasedAt != null -> "audio_access_purchase"
                 !art.has("purchased_at") -> "audio_access_purchase"
-                art.opt("is_subscription_art") != true -> when {
+                !subscriptionFlagValid -> when {
                     !art.has("is_subscription_art") -> "audio_access_subscription_missing"
                     art.isNull("is_subscription_art") -> "audio_access_subscription_null"
                     art.opt("is_subscription_art") == false -> "audio_access_subscription_false"
