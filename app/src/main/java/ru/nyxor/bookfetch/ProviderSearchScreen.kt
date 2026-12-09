@@ -64,6 +64,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val error=results.error
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
+    var detailsBook by remember { mutableStateOf<BookReference?>(null) }
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
     var selectedComicFormat by remember { mutableStateOf(ComicFormat.CBZ) }
@@ -351,6 +352,10 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 Text(stringResource(R.string.search_cancel_action))
             }})
     }
+    detailsBook?.let { book ->
+        val source=providerFor(book) ?: return@let
+        BookDetailsDialog(source,book,imageLoader,onClose={detailsBook=null})
+    }
     pending?.let { book ->
         val provider=providerFor(book) ?: return@let
         if ((provider.supportsEbookFormats && book.kind == BookKind.TEXT) ||
@@ -525,6 +530,10 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                             else -> R.string.kind_unknown
                         }))
                         BookEditionDetails(book)
+                        if (unified != null) TextButton(onClick={detailsBook=book},
+                            modifier=Modifier.testTag("book-details-"+bookKey(book))) {
+                            Text(stringResource(R.string.book_details_open))
+                        }
                         if((editionCounts[listOf(book.providerId,book.kind,book.title,book.authors,book.publisher,book.translators,book.narrators)] ?: 0)>1)
                             Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),style=MaterialTheme.typography.bodySmall)
                         book.itemCount?.let { Text(stringResource(if(book.kind=="TextSerial") R.string.serial_count else R.string.series_count,it),style=MaterialTheme.typography.bodySmall) }

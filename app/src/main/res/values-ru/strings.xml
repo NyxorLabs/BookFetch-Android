@@ -478,4 +478,12 @@
     <string name="search_source_unsupported">Источник не поддерживает эти параметры.</string>
     <string name="search_retry_source">Повторить: %1$s</string>
     <string name="search_more_source">Следующая страница: %1$s</string>
+    <string name="book_details_open">Подробнее</string>
+    <string name="book_details_close">Закрыть</string>
+    <string name="book_details_language">Язык: %1$s</string>
+    <string name="book_details_date">Дата публикации: %1$s</string>
+    <string name="book_details_age">Возраст: %1$d+</string>
+    <string name="book_details_series">Входит в серии</string>
+    <string name="book_details_position">Позиция в серии: %1$d</string>
+    <string name="book_details_snapshot">Показаны сведения из поисковой выдачи.</string>
 </resources>

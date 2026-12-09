@@ -3,6 +3,8 @@ package ru.nyxor.bookfetch.provider.litres
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.BookMetadata
+import java.time.LocalDate
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** First-page query settings from the successful Linux library test. */
@@ -82,6 +84,17 @@ internal object FoundationLibraryProtocol {
         return "https://www.litres.ru" + path + "/"
     }
 
+    fun metadata(art: JSONObject): BookMetadata {
+        val subtitle=clean(art.opt("subtitle"))?.take(500)
+        val language=(art.opt("language_code") as? String)?.takeIf { it.matches(Regex("[a-z]{2,3}")) }
+        val date=(art.opt("publication_date") as? String)?.takeIf {
+            it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) &&
+                runCatching { LocalDate.parse(it) }.isSuccess
+        }
+        val age=(art.opt("min_age") as? Int)?.takeIf { it in 0..21 }
+        return BookMetadata(subtitle,language,date,age)
+    }
+
     fun normalize(payload: JSONObject): FoundationLibraryPage {
         val rows = payload.getJSONArray("data")
         val books = linkedMapOf<String, BookReference>()
@@ -112,7 +125,8 @@ internal object FoundationLibraryProtocol {
                 authors = names("author"), coverUrl = clean(row.opt("cover_url"))?.let(::cover),
                 kind = kind, sourceUrl = source, publisher = names("publisher").firstOrNull(),
                 translators = names("translator"), narrators = names("reader"),
-                relatedSeries = FoundationSeriesProtocol.memberships(row)))
+                relatedSeries = FoundationSeriesProtocol.memberships(row),
+                metadata = metadata(row)))
         }
         val pagination = payload.optJSONObject("pagination")
         val next = if (pagination == null || !pagination.has("next_page")) null

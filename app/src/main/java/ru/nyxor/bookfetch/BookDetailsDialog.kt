@@ -1,0 +1,79 @@
+package ru.nyxor.bookfetch
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import ru.nyxor.bookfetch.provider.*
+
+/** Immediate catalog metadata. Opening this dialog does not issue a request. */
+@Composable
+internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imageLoader: ImageLoader,
+    onClose: ()->Unit) {
+    val language=LocalConfiguration.current.locales[0].language
+    val cover=remember(provider,book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
+    val type=when(book.kind) {
+        BookKind.TEXT -> R.string.kind_text
+        BookKind.AUDIO -> R.string.kind_audio
+        BookKind.COMIC -> if(book.providerId=="litres") R.string.kind_comic_pdf else R.string.kind_comic
+        BookKind.SERIAL -> R.string.kind_serial
+        BookKind.SERIES -> R.string.kind_series
+        BookKind.PERSON -> R.string.search_kind_person
+        BookKind.AUTHOR -> R.string.search_kind_author
+        else -> R.string.kind_unknown
+    }
+    AlertDialog(onDismissRequest=onClose,
+        title={Text(stringResource(R.string.book_details_open))},
+        text={
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("book-details-content"),
+                verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    if(cover!=null) AsyncImage(model=cover,imageLoader=imageLoader,contentDescription=null,
+                        modifier=Modifier.width(88.dp).height(126.dp))
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text(book.title,style=MaterialTheme.typography.titleLarge)
+                        book.metadata.subtitle?.let { Text(it) }
+                        if(book.authors.isNotEmpty()) Text(book.authors.joinToString(", "))
+                        Text(stringResource(R.string.search_source,provider.displayName(language)))
+                        Text(stringResource(type),style=MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                BookEditionDetails(book)
+                book.metadata.languageCode?.let { code ->
+                    val name=when(code) {
+                        "ru" -> stringResource(R.string.russian)
+                        "en" -> stringResource(R.string.english)
+                        else -> code
+                    }
+                    Text(stringResource(R.string.book_details_language,name))
+                }
+                book.metadata.publicationDate?.let { Text(stringResource(R.string.book_details_date,it)) }
+                book.metadata.minimumAge?.let { Text(stringResource(R.string.book_details_age,it)) }
+                book.itemCount?.let {
+                    Text(stringResource(if(book.kind==BookKind.SERIAL) R.string.serial_count else R.string.series_count,it))
+                }
+                Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),style=MaterialTheme.typography.bodySmall)
+                if(book.relatedSeries.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(stringResource(R.string.book_details_series),style=MaterialTheme.typography.titleSmall)
+                    book.relatedSeries.forEach { membership ->
+                        Text(membership.title)
+                        membership.position?.let { Text(stringResource(R.string.book_details_position,it),
+                            style=MaterialTheme.typography.bodySmall) }
+                    }
+                }
+                Text(stringResource(R.string.book_details_snapshot),style=MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton={TextButton(onClick=onClose,modifier=Modifier.testTag("book-details-close")) {
+            Text(stringResource(R.string.book_details_close))
+        }})
+}

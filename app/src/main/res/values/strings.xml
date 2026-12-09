@@ -478,4 +478,12 @@
     <string name="search_source_unsupported">Source does not support these options.</string>
     <string name="search_retry_source">Retry: %1$s</string>
     <string name="search_more_source">Next page: %1$s</string>
+    <string name="book_details_open">Details</string>
+    <string name="book_details_close">Close</string>
+    <string name="book_details_language">Language: %1$s</string>
+    <string name="book_details_date">Publication date: %1$s</string>
+    <string name="book_details_age">Age rating: %1$d+</string>
+    <string name="book_details_series">Series memberships</string>
+    <string name="book_details_position">Position in series: %1$d</string>
+    <string name="book_details_snapshot">Showing catalog search metadata.</string>
 </resources>

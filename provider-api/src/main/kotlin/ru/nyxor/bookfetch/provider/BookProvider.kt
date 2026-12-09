@@ -15,6 +15,14 @@ object BookKind {
 
 data class SeriesReference(val id: String, val title: String, val position: Int? = null)
 
+/** Optional catalog display metadata; not an account or access state. */
+data class BookMetadata(
+    val subtitle: String? = null,
+    val languageCode: String? = null,
+    val publicationDate: String? = null,
+    val minimumAge: Int? = null
+)
+
 data class BookReference(
     val providerId: String,
     val id: String,
@@ -28,7 +36,8 @@ data class BookReference(
     val publisher: String? = null,
     val translators: List<String> = emptyList(),
     val narrators: List<String> = emptyList(),
-    val relatedSeries: List<SeriesReference> = emptyList()
+    val relatedSeries: List<SeriesReference> = emptyList(),
+    val metadata: BookMetadata = BookMetadata()
 )
 
 data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false)
