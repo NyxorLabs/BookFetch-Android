@@ -330,6 +330,42 @@ internal class LitresFoundationAuth(
     }
 
     /** Read-only catalog discovery, independent of export authorization. */
+    fun seriesMemberships(session: FoundationSession, bookId: String): FoundationSeriesMembershipResult {
+        FoundationEbookExport.requireId(bookId)
+        if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
+            !headerValue(session.sid) || !headerValue(session.supersid))
+            throw CatalogFailure("auth")
+        return try {
+            val state = State()
+            state.sid = session.sid
+            state.supersid = session.supersid
+            state.cookies.addAll(session.cookies.filter {
+                it.domain in allowedDomains && it.expiresAt > System.currentTimeMillis()
+            })
+            if (profile(state) != session.accountId) throw CatalogFailure("auth")
+            val art = data(request(state,Endpoint.EBOOK_ART,segments=listOf(bookId)))
+            val id=art.opt("id")
+            if ((id !is Int && id !is Long) || id.toString() != bookId)
+                throw CatalogFailure("invalid")
+            FoundationSeriesMembershipResult(verified(state,session.accountId).session,
+                FoundationSeriesProtocol.memberships(art))
+        } catch (e: ProtocolError) {
+            throw CatalogFailure(when(val reason=e.result) {
+                is FoundationAuthResult.Rejected -> when(reason.status) {
+                    401,403 -> "auth"
+                    429 -> "rate"
+                    in 500..599 -> "network"
+                    else -> "unavailable"
+                }
+                FoundationAuthResult.ChallengeRequired -> "auth"
+                else -> "invalid"
+            })
+        } catch (e: CatalogFailure) { throw e }
+        catch (_: IOException) { throw CatalogFailure("network") }
+        catch (_: JSONException) { throw CatalogFailure("invalid") }
+        catch (_: IllegalArgumentException) { throw CatalogFailure("invalid") }
+    }
+
     fun seriesForBook(session: FoundationSession, bookId: String, seriesId: String): FoundationSeriesResult {
         FoundationEbookExport.requireId(bookId)
         FoundationEbookExport.requireId(seriesId)

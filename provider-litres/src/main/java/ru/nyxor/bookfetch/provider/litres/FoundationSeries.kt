@@ -4,6 +4,8 @@ import org.json.JSONObject
 import org.json.JSONArray
 import ru.nyxor.bookfetch.provider.*
 
+internal class FoundationSeriesMembershipResult(val session: FoundationSession, val memberships: List<SeriesReference>)
+
 internal class FoundationSeriesResult(val session: FoundationSession, val contents: SeriesContents)
 
 internal object FoundationSeriesProtocol {

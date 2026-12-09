@@ -31,7 +31,9 @@ internal class FoundationAccount(
     private val audioRequest: (FoundationSession, String, String?, String?, Boolean) -> FoundationAudioResult =
         { _, _, _, _, _ -> throw CatalogFailure("unavailable") },
     private val seriesRequest: (FoundationSession, String, String) -> FoundationSeriesResult =
-        { _, _, _ -> throw CatalogFailure("unavailable") }
+        { _, _, _ -> throw CatalogFailure("unavailable") },
+    private val seriesMembershipRequest: (FoundationSession, String) -> FoundationSeriesMembershipResult =
+        { _, _ -> throw CatalogFailure("unavailable") }
 ) {
     constructor(store: FoundationSessionStore) : this(
         { appId, login, password -> LitresFoundationAuth(appId).login(login, password) },
@@ -40,7 +42,8 @@ internal class FoundationAccount(
         { session, query -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).library(session, query) },
         { session, id, format -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).ebookExport(session,id,format) },
         { session, id, chapter, variant, discover -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).audioExport(session,id,chapter,variant,discover) },
-        { session, id, seriesId -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).seriesForBook(session,id,seriesId) }
+        { session, id, seriesId -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).seriesForBook(session,id,seriesId) },
+        { session, id -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).seriesMemberships(session,id) }
     )
 
     @Synchronized fun state(): FoundationAccountState = when (read()) {
@@ -104,6 +107,16 @@ internal class FoundationAccount(
         val stored = (read() as? FoundationSessionRead.Available)?.session ?: throw CatalogFailure("auth")
         if (stored.appId != LITRES_FOUNDATION_APP_ID) throw CatalogFailure("auth")
         val result = audioRequest(stored,bookId,chapterId,variant,discover)
+        if (result.session.accountId != stored.accountId || result.session.appId != stored.appId)
+            throw CatalogFailure("invalid")
+        if (!save(result.session)) throw CatalogFailure("auth")
+        return result
+    }
+
+    @Synchronized fun seriesMemberships(bookId: String): FoundationSeriesMembershipResult {
+        val stored = (read() as? FoundationSessionRead.Available)?.session ?: throw CatalogFailure("auth")
+        if (stored.appId != LITRES_FOUNDATION_APP_ID) throw CatalogFailure("auth")
+        val result = seriesMembershipRequest(stored,bookId)
         if (result.session.accountId != stored.accountId || result.session.appId != stored.appId)
             throw CatalogFailure("invalid")
         if (!save(result.session)) throw CatalogFailure("auth")

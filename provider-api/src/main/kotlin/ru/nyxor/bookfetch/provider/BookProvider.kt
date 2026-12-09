@@ -87,6 +87,7 @@ interface BookProvider {
     suspend fun ebookFormats(bookId: String): List<EbookFormat> = throw CatalogFailure("unavailable")
     suspend fun acquisitions(bookId: String): List<Acquisition>
     suspend fun series(bookId: String): SeriesContents = throw CatalogFailure("unavailable")
+    suspend fun seriesMemberships(bookId: String): List<SeriesReference> = throw CatalogFailure("unavailable")
     suspend fun seriesForBook(bookId: String, seriesId: String): SeriesContents = throw CatalogFailure("unavailable")
     suspend fun serial(bookId: String): SerialContents = throw CatalogFailure("unavailable")
 }

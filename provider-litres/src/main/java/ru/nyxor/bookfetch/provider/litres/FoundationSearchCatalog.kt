@@ -57,6 +57,10 @@ internal class FoundationSearchCatalog(
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
     override val supportsSeriesFromBook get() = exportAccount != null
+    override suspend fun seriesMemberships(bookId: String) = withContext(Dispatchers.IO) {
+        val account = exportAccount ?: throw CatalogFailure("unavailable")
+        account.seriesMemberships(bookId).memberships
+    }
     override suspend fun seriesForBook(bookId: String, seriesId: String) = withContext(Dispatchers.IO) {
         val account = exportAccount ?: throw CatalogFailure("unavailable")
         account.seriesForBook(bookId,seriesId).contents

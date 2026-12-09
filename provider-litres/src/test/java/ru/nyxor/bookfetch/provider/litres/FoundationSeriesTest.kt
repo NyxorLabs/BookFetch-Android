@@ -34,6 +34,30 @@ class FoundationSeriesTest {
         }
     }
 
+    @Test fun missingSearchMembershipCanBeResolvedFromFullBookDetails() {
+        val search = JSONObject("""{"data":[{"type":"text_book","instance":{"id":11,"title":"Fixture","art_type":0}}],"extra":{"pagination":{"next_offset":null}}}""")
+        val book = FoundationSearchProtocol.normalize(search,0).books.single()
+        assertTrue(book.relatedSeries.isEmpty())
+        val requests=mutableListOf<okhttp3.Request>()
+        val client=LitresFoundationAuth("1") { request ->
+            requests.add(request)
+            val data=when(request.url.encodedPath) {
+                "/foundation/api/users/me" -> JSONObject().put("id",42)
+                "/foundation/api/arts/11" -> JSONObject("""{"id":11,"series":[{"id":813185,"name":"Fixture series","art_order":1}]}""")
+                else -> error("Unexpected endpoint")
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("fixture").header("Request-Session-Id","rotated")
+                .body(okhttp3.ResponseBody.create(null,JSONObject().put("status",200)
+                    .put("error",JSONObject.NULL).put("payload",JSONObject().put("data",data)).toString()))
+                .build()
+        }
+        val result=client.seriesMemberships(FoundationSession("1","initial","super",42,emptyList()),book.id)
+        assertEquals(listOf(ru.nyxor.bookfetch.provider.SeriesReference("813185","Fixture series",1)),result.memberships)
+        assertEquals(listOf("/foundation/api/users/me","/foundation/api/arts/11"),requests.map { it.url.encodedPath })
+        assertTrue(requests.all { it.method=="GET" })
+    }
+
     @Test fun invalidMembershipDoesNotCreateCatalogLink() {
         assertTrue(FoundationSeriesProtocol.memberships(JSONObject("""{"series":[{"id":"bad","name":"Fixture"},{"id":1,"name":""}]}""")).isEmpty())
     }
