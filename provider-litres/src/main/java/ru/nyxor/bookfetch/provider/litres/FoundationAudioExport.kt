@@ -107,9 +107,29 @@ internal object FoundationAudioExport {
         return variantIds.filter { id -> ids.count { it == id } == 1 }.mapNotNull { id ->
             try {
                 val files = chapters(payload, true, id)
-                AudioSourceVariant(id, files.size, files.sumOf { it.bytes })
+                val group = (0 until groups.length()).mapNotNull { groups.optJSONObject(it) }
+                    .single { it.optString("file_type") == id }
+                AudioSourceVariant(id, files.size, files.sumOf { it.bytes },
+                    durationSeconds(group.getJSONArray("files")))
             } catch (_: CatalogFailure) { null }
         }.also { if (it.isEmpty()) throw CatalogFailure("unavailable") }
+    }
+
+    // Optional descriptive metadata only: invalid or incomplete durations must
+    // neither prevent a permitted export nor become part of the grant/cache identity.
+    private fun durationSeconds(files: JSONArray): Long? {
+        var total = 0L
+        for (i in 0 until files.length()) {
+            val value = files.optJSONObject(i)?.opt("seconds")
+            val seconds = when (value) {
+                is Int -> value.toLong()
+                is Long -> value
+                else -> return null
+            }
+            if (seconds <= 0 || seconds > Long.MAX_VALUE - total) return null
+            total += seconds
+        }
+        return total.takeIf { it > 0 }
     }
 
     fun chapters(payload: JSONObject, exportPermitted: Boolean, variant: String? = null): List<FoundationAudioChapter> {

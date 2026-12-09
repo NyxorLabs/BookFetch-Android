@@ -41,7 +41,15 @@ data class SearchPage(
 data class Acquisition(val url: String, val mediaType: String, val fileName: String? = null)
 
 /** Public source variant metadata, never a download grant or signed URL. */
-data class AudioSourceVariant(val id: String, val chapters: Int, val bytes: Long)
+data class AudioSourceVariant(val id: String, val chapters: Int, val bytes: Long,
+    val durationSeconds: Long? = null) {
+    /** Average container/file bitrate, including metadata overhead, not encoder settings. */
+    val estimatedKbps: Long? get() {
+        val duration = durationSeconds?.takeIf { it > 0 } ?: return null
+        if (bytes <= 0) return null
+        return kotlin.math.round(bytes.toDouble() / 125.0 / duration).toLong().takeIf { it > 0 }
+    }
+}
 
 interface BookProvider {
     val id: String

@@ -93,6 +93,31 @@ class FoundationAudioExportTest {
         rejected { FoundationAudioExport.chapters(payload(group(type,original.put("allowed",false))),true,type) }
     }
 
+    @Test fun durationAndEstimatedBitrateAreComputedPerVariant() {
+        val data = payload(group("standard_quality_mp3",
+            file(1,size=8000000L).put("seconds",500),
+            file(2,size=4000000L).put("seconds",1000)),
+            group("mobile_version_mp4",file(3,"book.m4b",15000000L)
+                .put("mime","audio/m4b").put("seconds",1500)))
+        val options = FoundationAudioExport.variants(data)
+        assertEquals(listOf(1500L,1500L), options.map { it.durationSeconds })
+        assertEquals(listOf(64L,80L), options.map { it.estimatedKbps })
+    }
+
+    @Test fun missingInvalidOrOverflowingDurationDoesNotRejectSource() {
+        for (value in listOf(JSONObject.NULL,0,-1,"500",1.5,Long.MAX_VALUE)) {
+            val data = payload(group("standard_quality_mp3",
+                file(1).put("seconds",value),file(2).put("seconds",500)))
+            val option = FoundationAudioExport.variants(data).single()
+            assertNull(option.durationSeconds)
+            assertNull(option.estimatedKbps)
+            assertEquals(2, FoundationAudioExport.chapters(data,true).size)
+        }
+        val missing = FoundationAudioExport.variants(payload(group("standard_quality_mp3",file(1)))).single()
+        assertNull(missing.durationSeconds)
+        assertNull(missing.estimatedKbps)
+    }
+
     @Test fun discoveryExcludesDuplicateAndDeniedVariants() {
         val data = payload(group("standard_quality_mp3",file(1)),
             group("standard_quality_mp3",file(2)),

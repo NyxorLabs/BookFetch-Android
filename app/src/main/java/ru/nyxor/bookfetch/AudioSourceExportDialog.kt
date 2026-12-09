@@ -92,8 +92,21 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text(audioSourceVariantLabel(option.id) ?: option.id)
-                                    Text(stringResource(R.string.audio_source_variant_details,option.chapters,
-                                        Formatter.formatShortFileSize(context,option.bytes)),style=MaterialTheme.typography.bodySmall)
+                                    val details = if (option.id == "mobile_version_mp4")
+                                        stringResource(R.string.audio_source_single_file, Formatter.formatShortFileSize(context,option.bytes))
+                                    else stringResource(R.string.audio_source_variant_details,option.chapters,
+                                        Formatter.formatShortFileSize(context,option.bytes))
+                                    Text(details,style=MaterialTheme.typography.bodySmall)
+                                    val duration = option.durationSeconds?.takeIf { it > 0 }
+                                    val bitrate = option.estimatedKbps
+                                    val durationLabel = if (duration != null)
+                                        stringResource(R.string.audio_source_duration, duration / 3600,
+                                            duration / 60 % 60, duration % 60) else null
+                                    val bitrateLabel = if (bitrate != null)
+                                        stringResource(R.string.audio_source_estimated_bitrate, bitrate) else null
+                                    val technical = listOfNotNull(bitrateLabel,durationLabel).joinToString(" · ")
+                                    if (technical.isNotEmpty())
+                                        Text(technical,style=MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
