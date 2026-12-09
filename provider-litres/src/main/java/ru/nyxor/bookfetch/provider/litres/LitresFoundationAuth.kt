@@ -258,6 +258,7 @@ internal class LitresFoundationAuth(
         if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
             !headerValue(session.sid) || !headerValue(session.supersid))
             throw CatalogFailure("auth")
+        var phase = "audio_access"
         return try {
             val state = State()
             state.sid = session.sid
@@ -267,14 +268,20 @@ internal class LitresFoundationAuth(
             })
             if (profile(state) != session.accountId) invalid()
             val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
-            FoundationAudioExport.requireCandidate(art, bookId)
-            val chapters = FoundationAudioExport.chapters(
-                apiPayload(request(state, Endpoint.EBOOK_GROUPED,
-                    segments = listOf(bookId, "files", "grouped"))), true)
+            FoundationAudioDiagnostics.at("audio_access") { FoundationAudioExport.requireCandidate(art, bookId) }
+            phase = "audio_manifest"
+            val chapters = FoundationAudioDiagnostics.at(phase) {
+                FoundationAudioExport.chapters(
+                    apiPayload(request(state, Endpoint.EBOOK_GROUPED,
+                        segments = listOf(bookId, "files", "grouped"))), true)
+            }
             val link = chapterId?.let { id ->
-                val chapter = chapters.singleOrNull { it.id == id } ?: throw CatalogFailure("unavailable")
-                FoundationAudioExport.link(data(request(state, Endpoint.EBOOK_LINK,
-                    segments = listOf(id, "link"))), bookId, chapter)
+                phase = "audio_link"
+                FoundationAudioDiagnostics.at(phase) {
+                    val chapter = chapters.singleOrNull { it.id == id } ?: throw CatalogFailure("unavailable")
+                    FoundationAudioExport.link(data(request(state, Endpoint.EBOOK_LINK,
+                        segments = listOf(id, "link"))), bookId, chapter)
+                }
             }
             FoundationAudioResult(verified(state, session.accountId).session, chapters, link,
                 FoundationAudioExport.metadata(art, bookId))
@@ -284,15 +291,15 @@ internal class LitresFoundationAuth(
                     401,403 -> "auth"
                     429 -> "rate"
                     in 500..599 -> "network"
-                    else -> "unavailable"
+                    else -> phase
                 }
                 FoundationAuthResult.ChallengeRequired -> "auth"
-                else -> "invalid"
+                else -> phase
             })
         } catch (e: CatalogFailure) { throw e }
         catch (_: IOException) { throw CatalogFailure("network") }
-        catch (_: JSONException) { throw CatalogFailure("invalid") }
-        catch (_: IllegalArgumentException) { throw CatalogFailure("invalid") }
+        catch (_: JSONException) { throw CatalogFailure(phase) }
+        catch (_: IllegalArgumentException) { throw CatalogFailure(phase) }
     }
 
     private fun profile(state: State): Long {

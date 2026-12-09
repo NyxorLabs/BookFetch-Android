@@ -405,4 +405,8 @@
     <string name="ebook_invalid">Invalid or unsupported ebook file.</string>
     <string name="ebook_download_book">Download book</string>
     <string name="fb2_extract">Extracting FB2</string>
+    <string name="audio_access_failed">Could not establish availability of this audiobook for export.</string>
+    <string name="audio_manifest_failed">The source did not return a supported list of original MP3 chapters.</string>
+    <string name="audio_link_failed">Could not obtain a valid export link for an audio chapter.</string>
+    <string name="audio_protected">Protected audio is not supported.</string>
 </resources>

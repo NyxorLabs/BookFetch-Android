@@ -101,7 +101,7 @@ internal class LitresAudioChapters(
                     if (result.session.accountId != plan.session.accountId ||
                         result.session.appId != plan.session.appId ||
                         result.chapters != chapters || result.url == null)
-                        throw EpubFailure("unavailable")
+                        throw EpubFailure("audio_link")
                     return result
                 }
                 val file = retryAudioNetwork(onRetry = {

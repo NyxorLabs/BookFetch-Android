@@ -111,7 +111,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                     Text(stringResource(when {row.isAudio -> R.string.audio_confirm; row.isComic -> R.string.comic_confirm; else -> R.string.epub_confirm}))
                     if(row.isComic) Text(stringResource(R.string.cbz_cdn_notice))
                     if (row.isAudio) {
-                        Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
+                        if (row.providerId != "litres") Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
                         Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(row.mergeAudio,row.audioContainer))))
                     }
                 }
@@ -447,7 +447,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (stable) Text(status, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     else Text(status)
     if (job.isAudio) {
-        Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
+        if (job.providerId != "litres") Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
         if (job.mergeAudio || outputMode.transcodes) Text(stringResource(audioSaveModeLabel(outputMode)), style = MaterialTheme.typography.bodySmall)
         if (outputMode.transcodes) Mp3Encoding.fromStored(job.audioEncoding)?.let {
@@ -598,7 +598,10 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "consent" -> R.string.books_consent_required
         "ebook_invalid" -> R.string.ebook_invalid
         "denied" -> R.string.epub_denied
-        "unavailable" -> if(job.isComic) R.string.cbz_unavailable else R.string.epub_unavailable
+        "unavailable" -> when { job.isComic -> R.string.cbz_unavailable; job.isAudio -> R.string.audio_export_unavailable; else -> R.string.epub_unavailable }
+        "audio_access" -> R.string.audio_access_failed
+        "audio_manifest" -> R.string.audio_manifest_failed
+        "audio_link" -> R.string.audio_link_failed
         "cbz_invalid" -> R.string.cbz_invalid
         "pdf_invalid" -> R.string.comic_pdf_invalid
         "pdf_unsupported" -> R.string.comic_pdf_unsupported
@@ -610,7 +613,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "cbz_file_missing" -> R.string.cbz_file_missing
         "cbz_archive_forbidden" -> R.string.cbz_archive_forbidden
         "cbz_redirect" -> R.string.cbz_redirect
-        "protected" -> if(job.isComic) R.string.cbz_protected else R.string.epub_protected
+        "protected" -> when { job.isComic -> R.string.cbz_protected; job.isAudio -> R.string.audio_protected; else -> R.string.epub_protected }
         "epub_limit" -> R.string.epub_limit
         "epub_unsafe" -> R.string.epub_unsafe
         "epub_crc" -> R.string.epub_crc
@@ -635,7 +638,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_transcode_limit" -> R.string.audio_limit
         "rate" -> R.string.search_rate
         "network" -> R.string.search_network
-        else -> if(job.isComic) R.string.cbz_invalid else R.string.epub_invalid
+        else -> when { job.isComic -> R.string.cbz_invalid; job.isAudio -> R.string.audio_invalid; else -> R.string.epub_invalid }
     }), color = MaterialTheme.colorScheme.error)
 
 }

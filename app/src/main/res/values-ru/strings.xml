@@ -405,4 +405,8 @@
     <string name="ebook_invalid">Некорректный или неподдерживаемый файл книги.</string>
     <string name="ebook_download_book">Скачать книгу</string>
     <string name="fb2_extract">Распаковка FB2</string>
+    <string name="audio_access_failed">Не удалось подтвердить доступность аудиокниги для экспорта.</string>
+    <string name="audio_manifest_failed">Источник не вернул поддерживаемый список оригинальных MP3-глав.</string>
+    <string name="audio_link_failed">Не удалось получить действительную ссылку экспорта аудиоглавы.</string>
+    <string name="audio_protected">Защищённое аудио не поддерживается.</string>
 </resources>
