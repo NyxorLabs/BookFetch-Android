@@ -59,6 +59,13 @@ internal class FoundationSearchCatalog(
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.COMIC)
     override val supportsEbookFormats get() = exportAccount != null
     override val supportsAudioQualitySelection = false
+    override val supportsAudioSourceVariants get() = exportAccount != null
+    override fun acceptsAudioSourceVariant(id: String) = supportsAudioSourceVariants && id in FoundationAudioExport.variantIds
+    override suspend fun audioSourceVariants(bookId: String) =
+        withContext(Dispatchers.IO) {
+            val account = exportAccount ?: throw CatalogFailure("unavailable")
+            account.audioExport(bookId, discover = true).variants
+        }
     override val downloadKinds get() = if (supportsEbookFormats) setOf(BookKind.TEXT, BookKind.AUDIO) else emptySet()
     override fun acceptsDownloadReference(book: BookReference) =
         book.providerId == id && book.kind in downloadKinds && book.id.matches(Regex("[1-9][0-9]{0,17}"))

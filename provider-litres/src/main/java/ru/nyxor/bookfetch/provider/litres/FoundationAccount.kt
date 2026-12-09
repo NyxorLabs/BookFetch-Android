@@ -28,8 +28,8 @@ internal class FoundationAccount(
         { _, _ -> FoundationLibraryResult.Refused(FoundationAuthResult.ConfigurationRequired) },
     private val ebookRequest: (FoundationSession, String, EbookFormat?) -> FoundationEbookResult =
         { _, _, _ -> throw CatalogFailure("unavailable") },
-    private val audioRequest: (FoundationSession, String, String?) -> FoundationAudioResult =
-        { _, _, _ -> throw CatalogFailure("unavailable") }
+    private val audioRequest: (FoundationSession, String, String?, String?, Boolean) -> FoundationAudioResult =
+        { _, _, _, _, _ -> throw CatalogFailure("unavailable") }
 ) {
     constructor(store: FoundationSessionStore) : this(
         { appId, login, password -> LitresFoundationAuth(appId).login(login, password) },
@@ -37,7 +37,7 @@ internal class FoundationAccount(
         store::read, store::save, store::clear,
         { session, query -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).library(session, query) },
         { session, id, format -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).ebookExport(session,id,format) },
-        { session, id, chapter -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).audioExport(session,id,chapter) }
+        { session, id, chapter, variant, discover -> LitresFoundationAuth(LITRES_FOUNDATION_APP_ID).audioExport(session,id,chapter,variant,discover) }
     )
 
     @Synchronized fun state(): FoundationAccountState = when (read()) {
@@ -96,10 +96,11 @@ internal class FoundationAccount(
         return result
     }
 
-    @Synchronized fun audioExport(bookId: String, chapterId: String? = null): FoundationAudioResult {
+    @Synchronized fun audioExport(bookId: String, chapterId: String? = null,
+        variant: String? = null, discover: Boolean = false): FoundationAudioResult {
         val stored = (read() as? FoundationSessionRead.Available)?.session ?: throw CatalogFailure("auth")
         if (stored.appId != LITRES_FOUNDATION_APP_ID) throw CatalogFailure("auth")
-        val result = audioRequest(stored,bookId,chapterId)
+        val result = audioRequest(stored,bookId,chapterId,variant,discover)
         if (result.session.accountId != stored.accountId || result.session.appId != stored.appId)
             throw CatalogFailure("invalid")
         if (!save(result.session)) throw CatalogFailure("auth")

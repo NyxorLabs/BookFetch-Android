@@ -60,6 +60,28 @@ class FoundationAudioExportTest {
         rejected { FoundationAudioExport.chapters(payload(group("unknown_quality_mp3", file(1))), true) }
     }
 
+    @Test fun discoversAndSelectsDistinctSourceVariantsWithoutMixing() {
+        val data = payload(group("standard_quality_mp3", file(1), file(2)),
+            group("standard_quality_mp3_64kbps",file(3)),
+            group("introductory_fragment_mp3",file(99)))
+        val options = FoundationAudioExport.variants(data)
+        assertEquals(listOf("standard_quality_mp3","standard_quality_mp3_64kbps"),options.map { it.id })
+        assertEquals(listOf(2,1),options.map { it.chapters })
+        assertEquals(listOf(246L,123L),options.map { it.bytes })
+        assertEquals(listOf("3"),FoundationAudioExport.chapters(data,true,options[1].id).map { it.id })
+        assertEquals(listOf("1","2"),FoundationAudioExport.chapters(data,true,options[0].id).map { it.id })
+        rejected { FoundationAudioExport.chapters(data,true,"unknown") }
+        rejected { FoundationAudioExport.chapters(payload(group(options[0].id,file(1))),true,options[1].id) }
+        rejected { FoundationAudioExport.chapters(data,false,options[1].id) }
+    }
+
+    @Test fun discoveryExcludesDuplicateAndDeniedVariants() {
+        val data = payload(group("standard_quality_mp3",file(1)),
+            group("standard_quality_mp3",file(2)),
+            group("standard_quality_mp3_64kbps",file(3).put("allowed",false)))
+        rejected { FoundationAudioExport.variants(data) }
+    }
+
     @Test fun rejectsMissingPermissionAndPreviewOnly() {
         rejected { FoundationAudioExport.chapters(payload(group("standard_quality_mp3", file(1))), false) }
         rejected { FoundationAudioExport.chapters(payload(group("introductory_fragment_mp3", file(1))), true) }

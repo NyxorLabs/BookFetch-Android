@@ -419,4 +419,11 @@
     <string name="audio_access_subscription">Статус издания по подписке не подтверждён (A08).</string>
     <string name="audio_access_availability">Доступность издания по подписке не подтверждена (A09).</string>
     <string name="audio_access_status">Активный статус подписки на издание не подтверждён (A10).</string>
+    <string name="audio_source_variant">Вариант источника</string>
+    <string name="audio_source_variant_value">Источник: %1$s</string>
+    <string name="audio_source_mp3">Оригинальный MP3</string>
+    <string name="audio_source_mp3_64">Оригинальный MP3 — 64 кбит/с</string>
+    <string name="audio_source_variant_details">Глав: %1$d · %2$s</string>
+    <string name="audio_source_variants_loading">Проверяем варианты источника…</string>
+    <string name="audio_source_variants_unavailable">Нет поддерживаемых вариантов аудио для экспорта.</string>
 </resources>

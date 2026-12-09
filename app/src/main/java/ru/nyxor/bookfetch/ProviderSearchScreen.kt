@@ -82,7 +82,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
 
-    fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat, ebookFormat: EbookFormat? = null) {
+    fun startDownload(book: BookReference, selected: AudioSelection, quality: AudioQuality, comicFormat: ComicFormat, ebookFormat: EbookFormat? = null, audioSourceVariant: String? = null) {
         if (enqueueBusy != null || batchBusy) return
         enqueueBusy = book.id
         enqueueMessages.remove(book.id)
@@ -92,7 +92,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     audioContainer = selected.mode.container,
                     audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes },
                     comicFormat = comicFormat.stored.takeIf { book.kind=="ComicBook" },
-                    ebookFormat = ebookFormat?.id)
+                    ebookFormat = ebookFormat?.id, audioSourceVariant = audioSourceVariant)
                 enqueueMessages[book.id] = if (added) R.string.queue_added else R.string.queue_duplicate
                 if (added) DownloadForegroundService.requestStart(context, queue)
             } catch (e: CancellationException) { throw e }
@@ -336,6 +336,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 pending = null
                 startDownload(book, AudioSelection(), AudioQuality.MAX, selectedComicFormat, format)
             })
+        } else if (provider.supportsAudioSourceVariants && book.kind == BookKind.AUDIO) {
+            AudioSourceExportDialog(provider, book, settings, selectedProfile,
+                onClose = { pending = null }, onConfirm = { variant, profile ->
+                    pending = null
+                    startDownload(book, profile, AudioQuality.MAX, selectedComicFormat, audioSourceVariant = variant)
+                })
         } else AlertDialog(onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.queue_add)) },
             text = {

@@ -49,7 +49,7 @@ internal data class LitresStagedAudio(
 )
 
 internal fun interface LitresAudioResolver {
-    fun resolve(bookId: String, chapterId: String?): FoundationAudioResult
+    fun resolve(bookId: String, chapterId: String?, variant: String?): FoundationAudioResult
 }
 
 internal fun interface LitresChapterFetcher {
@@ -67,11 +67,11 @@ internal class LitresAudioChapters(
     private val fetcher: LitresChapterFetcher
 ) {
     constructor(account: FoundationAccount, cache: AudioChapterCache) :
-        this(cache, LitresAudioResolver(account::audioExport),
+        this(cache, LitresAudioResolver { id, chapter, variant -> account.audioExport(id, chapter, variant) },
             LitresChapterFetcher(LitresAudioFileTransfer(cache)::fetch))
 
-    private fun resolve(bookId: String, chapterId: String?): FoundationAudioResult =
-        try { resolver.resolve(bookId, chapterId) }
+    private fun resolve(bookId: String, chapterId: String?, variant: String?): FoundationAudioResult =
+        try { resolver.resolve(bookId, chapterId, variant) }
         catch (e: CatalogFailure) { throw EpubFailure(e.code) }
 
     suspend fun stage(job: ProviderDownloadRequest, progress: suspend (EpubProgress) -> Unit): LitresStagedAudio =
@@ -82,7 +82,10 @@ internal class LitresAudioChapters(
             if (!job.exportAuthorized) throw EpubFailure("consent")
             progress(EpubProgress("metadata", job.bytesDownloaded,
                 chaptersDone = job.chaptersDone, chaptersTotal = job.chaptersTotal))
-            val plan = retryAudioNetwork { resolve(job.bookId, null) }
+            // Old queue records used max/min. Preserve their unique-group behavior.
+            val variant = job.audioQuality?.takeUnless { it in setOf("max", "min") }
+            if (variant != null && variant !in FoundationAudioExport.variantIds) throw EpubFailure("audio_manifest")
+            val plan = retryAudioNetwork { resolve(job.bookId, null, variant) }
             val chapters = plan.chapters
             if (chapters.size !in 1..AudioLimits.MAX_CHAPTERS) throw EpubFailure("audio_limit")
             val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
@@ -97,7 +100,7 @@ internal class LitresAudioChapters(
             for ((i, chapter) in chapters.withIndex()) {
                 ctx.ensureActive()
                 fun grant(): FoundationAudioResult {
-                    val result = resolve(job.bookId, chapter.id)
+                    val result = resolve(job.bookId, chapter.id, variant)
                     if (result.session.accountId != plan.session.accountId ||
                         result.session.appId != plan.session.appId ||
                         result.chapters != chapters || result.url == null)

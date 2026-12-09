@@ -112,6 +112,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                     if(row.isComic) Text(stringResource(R.string.cbz_cdn_notice))
                     if (row.isAudio) {
                         if (row.providerId != "litres") Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
+                        else audioSourceVariantLabel(row.audioQuality)?.let { Text(stringResource(R.string.audio_source_variant_value,it)) }
                         Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(row.mergeAudio,row.audioContainer))))
                     }
                 }
@@ -449,6 +450,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (job.isAudio) {
         if (job.providerId != "litres") Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
+        else audioSourceVariantLabel(job.audioQuality)?.let {
+            Text(stringResource(R.string.audio_source_variant_value,it),style=MaterialTheme.typography.bodySmall)
+        }
         if (job.mergeAudio || outputMode.transcodes) Text(stringResource(audioSaveModeLabel(outputMode)), style = MaterialTheme.typography.bodySmall)
         if (outputMode.transcodes) Mp3Encoding.fromStored(job.audioEncoding)?.let {
             Text(mp3EncodingLabel(it),style = MaterialTheme.typography.bodySmall)

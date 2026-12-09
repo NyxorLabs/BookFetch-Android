@@ -252,7 +252,9 @@ internal class LitresFoundationAuth(
     /** Discover original chapters or resolve one fresh official export link.
      * Revalidate account and candidate for each call. Refusal is terminal.
      */
-    fun audioExport(session: FoundationSession, bookId: String, chapterId: String?): FoundationAudioResult {
+    fun audioExport(session: FoundationSession, bookId: String, chapterId: String?,
+        variant: String? = null, discover: Boolean = false): FoundationAudioResult {
+        if (discover && (chapterId != null || variant != null)) throw CatalogFailure("invalid")
         FoundationEbookExport.requireId(bookId)
         chapterId?.let { FoundationEbookExport.requireId(it) }
         if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
@@ -271,10 +273,16 @@ internal class LitresFoundationAuth(
             val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
             FoundationAudioDiagnostics.at("audio_access") { FoundationAudioExport.requireCandidate(art, bookId) }
             phase = "audio_manifest"
+            val grouped = FoundationAudioDiagnostics.at(phase) {
+                apiPayload(request(state, Endpoint.EBOOK_GROUPED, segments = listOf(bookId, "files", "grouped")))
+            }
+            if (discover) {
+                val variants = FoundationAudioDiagnostics.at(phase) { FoundationAudioExport.variants(grouped) }
+                return FoundationAudioResult(verified(state, session.accountId).session, emptyList(),
+                    variants = variants)
+            }
             val chapters = FoundationAudioDiagnostics.at(phase) {
-                FoundationAudioExport.chapters(
-                    apiPayload(request(state, Endpoint.EBOOK_GROUPED,
-                        segments = listOf(bookId, "files", "grouped"))), true)
+                FoundationAudioExport.chapters(grouped, true, variant)
             }
             val link = chapterId?.let { id ->
                 phase = "audio_link"

@@ -419,4 +419,11 @@
     <string name="audio_access_subscription">Subscription edition status not confirmed (A08).</string>
     <string name="audio_access_availability">Edition availability under subscription not confirmed (A09).</string>
     <string name="audio_access_status">Active subscription status for this edition not confirmed (A10).</string>
+    <string name="audio_source_variant">Source variant</string>
+    <string name="audio_source_variant_value">Source: %1$s</string>
+    <string name="audio_source_mp3">Original MP3</string>
+    <string name="audio_source_mp3_64">Original MP3 — 64 kbps</string>
+    <string name="audio_source_variant_details">Chapters: %1$d · %2$s</string>
+    <string name="audio_source_variants_loading">Checking source variants…</string>
+    <string name="audio_source_variants_unavailable">No supported audio export variants are available.</string>
 </resources>

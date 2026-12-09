@@ -1,0 +1,96 @@
+package ru.nyxor.bookfetch
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import ru.nyxor.bookfetch.provider.*
+
+@Composable
+internal fun audioSourceVariantLabel(id: String?): String? = when(id) {
+    "standard_quality_mp3" -> stringResource(R.string.audio_source_mp3)
+    "standard_quality_mp3_64kbps" -> stringResource(R.string.audio_source_mp3_64)
+    else -> null
+}
+
+@Composable
+internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference,
+    settings: AppSettings, initial: AudioProfileChoice,
+    onClose: () -> Unit, onConfirm: (String,AudioSelection) -> Unit) {
+    val context = LocalContext.current
+    var options by remember(provider,book.id) { mutableStateOf(emptyList<AudioSourceVariant>()) }
+    var selected by remember(provider,book.id) { mutableStateOf<String?>(null) }
+    var profile by remember(provider,book.id) { mutableStateOf(initial) }
+    var busy by remember(provider,book.id) { mutableStateOf(true) }
+    var failure by remember(provider,book.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(provider,book.id) {
+        try {
+            if (book.providerId != provider.id || book.kind != BookKind.AUDIO) throw CatalogFailure("invalid")
+            val variants = provider.audioSourceVariants(book.id)
+            options = variants.filter { provider.acceptsAudioSourceVariant(it.id) && it.chapters > 0 && it.bytes > 0 }
+                .distinctBy { it.id }
+            selected = options.firstOrNull()?.id
+        } catch (e: CancellationException) { throw e }
+        catch (e: CatalogFailure) { failure = e.code }
+        catch (_: Exception) { failure = "invalid" }
+        finally { busy = false }
+    }
+    AlertDialog(onDismissRequest=onClose,title={ Text(stringResource(R.string.queue_add)) },
+        text={
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                DownloadConfirmationIdentity(book.title,R.string.kind_audio,null,book.authors)
+                BookEditionDetails(book)
+                if (busy) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.audio_source_variants_loading))
+                } else if (failure != null || options.isEmpty()) {
+                    Text(stringResource(when(failure) {
+                        "network" -> R.string.search_network
+                        "rate" -> R.string.search_rate
+                        "auth" -> R.string.epub_auth
+                        else -> R.string.audio_source_variants_unavailable
+                    }),color=MaterialTheme.colorScheme.error)
+                    failure?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
+                } else {
+                    Text(stringResource(R.string.audio_source_variant),style=MaterialTheme.typography.titleSmall)
+                    Column(Modifier.selectableGroup()) {
+                        for (option in options) {
+                            Row(Modifier.fillMaxWidth().selectable(selected==option.id,role=Role.RadioButton,
+                                onClick={ selected=option.id }).testTag("audio-source-"+option.id).padding(vertical=8.dp),
+                                verticalAlignment=Alignment.CenterVertically) {
+                                RadioButton(selected==option.id,onClick=null)
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(audioSourceVariantLabel(option.id) ?: option.id)
+                                    Text(stringResource(R.string.audio_source_variant_details,option.chapters,
+                                        Formatter.formatShortFileSize(context,option.bytes)),style=MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleSmall)
+                    AudioProfilePicker(settings.audioProfiles,profileLabel(profile.id,settings.audioProfiles),true,
+                        selectedId=profile.id) { id,value -> profile=AudioProfileChoice(id,value) }
+                    AudioProfileSummary(profile.selection)
+                    Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.audio_confirm))
+                }
+            }
+        },
+        confirmButton={ TextButton(enabled=!busy && failure==null && options.any { it.id==selected },
+            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,profile.selection) } },
+            modifier=Modifier.testTag("audio-source-confirm")) { Text(stringResource(R.string.audio_download)) } },
+        dismissButton={TextButton(onClick=onClose){Text(stringResource(R.string.search_cancel_action))}})
+}

@@ -239,9 +239,11 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null, comicFormat: String? = null, ebookFormat: String? = null): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null, comicFormat: String? = null, ebookFormat: String? = null, audioSourceVariant: String? = null): Boolean {
         require(exportAuthorized)
         val provider = providers.get(book.providerId)
+        require(audioSourceVariant == null || (book.kind == BookKind.AUDIO && provider?.acceptsAudioSourceVariant(audioSourceVariant) == true))
+        require(book.kind != BookKind.AUDIO || provider?.supportsAudioSourceVariants != true || audioSourceVariant != null)
         val needsEbookFormat = book.kind == BookKind.TEXT && provider?.supportsEbookFormats == true
         require(if (needsEbookFormat) ebookFormat != null && EbookFormat.fromId(ebookFormat) != null
             else ebookFormat == null)
@@ -259,7 +261,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 providerId = book.providerId, bookId = book.id, title = book.title, bookKind = book.kind,
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
                 coverUrl = providers.coverUrl(book.providerId, book.coverUrl),
-                audioQuality = if (book.kind == "AudioBook") quality.stored else null,
+                audioQuality = if (book.kind == "AudioBook") audioSourceVariant ?: quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
                 audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat, ebookFormat = ebookFormat))
             true

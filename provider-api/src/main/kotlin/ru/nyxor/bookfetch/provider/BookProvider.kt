@@ -40,6 +40,9 @@ data class SearchPage(
 )
 data class Acquisition(val url: String, val mediaType: String, val fileName: String? = null)
 
+/** Public source variant metadata, never a download grant or signed URL. */
+data class AudioSourceVariant(val id: String, val chapters: Int, val bytes: Long)
+
 interface BookProvider {
     val id: String
     fun displayName(language: String): String = id
@@ -52,6 +55,9 @@ interface BookProvider {
     val downloadKinds: Set<String> get() = emptySet()
     /** Whether the source offers more than one original audio quality. */
     val supportsAudioQualitySelection: Boolean get() = true
+    val supportsAudioSourceVariants: Boolean get() = false
+    fun acceptsAudioSourceVariant(id: String): Boolean = false
+    suspend fun audioSourceVariants(bookId: String): List<AudioSourceVariant> = throw CatalogFailure("unavailable")
     fun displayBookId(book: BookReference): String = book.id
     /** Validate a public catalog link before handing it to an external browser. */
     fun publicSourceUrl(book: BookReference): String? = null

@@ -5,6 +5,7 @@ import org.json.JSONObject
 import org.json.JSONArray
 import ru.nyxor.bookfetch.provider.BookReference
 import ru.nyxor.bookfetch.provider.BookKind
+import ru.nyxor.bookfetch.provider.AudioSourceVariant
 import ru.nyxor.bookfetch.provider.CatalogFailure
 
 internal data class FoundationAudioChapter(
@@ -82,8 +83,23 @@ internal object FoundationAudioExport {
             ?: throw CatalogFailure("invalid")
     }
 
-    fun chapters(payload: JSONObject, exportPermitted: Boolean): List<FoundationAudioChapter> {
-        if (!exportPermitted) throw CatalogFailure("unavailable")
+    val variantIds = listOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
+
+    fun variants(payload: JSONObject): List<AudioSourceVariant> {
+        val groups = payload.optJSONArray("data") ?: throw CatalogFailure("invalid")
+        val ids = (0 until groups.length()).map {
+            groups.optJSONObject(it)?.optString("file_type") ?: throw CatalogFailure("invalid")
+        }
+        return variantIds.filter { id -> ids.count { it == id } == 1 }.mapNotNull { id ->
+            try {
+                val files = chapters(payload, true, id)
+                AudioSourceVariant(id, files.size, files.sumOf { it.bytes })
+            } catch (_: CatalogFailure) { null }
+        }.also { if (it.isEmpty()) throw CatalogFailure("unavailable") }
+    }
+
+    fun chapters(payload: JSONObject, exportPermitted: Boolean, variant: String? = null): List<FoundationAudioChapter> {
+        if (!exportPermitted || (variant != null && variant !in variantIds)) throw CatalogFailure("unavailable")
         val groups = payload.optJSONArray("data") ?: throw CatalogFailure("invalid")
         val matching = (0 until groups.length()).map {
             groups.optJSONObject(it) ?: throw CatalogFailure("invalid")
@@ -91,7 +107,8 @@ internal object FoundationAudioExport {
             // AUDIO-006: both group names describe full original MP3 chapters.
             // A unique group is still required; never mix alternate editions
             // or select a preview when an export group is unavailable.
-            it.optString("file_type") in setOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
+            it.optString("file_type") in variantIds &&
+                (variant == null || it.optString("file_type") == variant)
         }
         val files = matching.singleOrNull()?.optJSONArray("files")
             ?: throw CatalogFailure("unavailable")
@@ -124,5 +141,6 @@ internal class FoundationAudioResult(
     val session: FoundationSession,
     val chapters: List<FoundationAudioChapter>,
     val url: HttpUrl? = null,
-    val book: BookReference? = null
+    val book: BookReference? = null,
+    val variants: List<AudioSourceVariant> = emptyList()
 )
