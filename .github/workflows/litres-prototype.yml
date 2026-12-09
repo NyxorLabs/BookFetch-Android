@@ -58,13 +58,13 @@ jobs:
           gradle --no-daemon -PbookfetchProviders=litres -PbookfetchLitresAuthQa=true :app:assembleDebug
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1370' versionName='1.2.0-alpha.18-qa'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='1380' versionName='1.2.0-alpha.19-qa'"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.18-qa.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-1.2.0-alpha.19-qa.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
@@ -72,7 +72,38 @@ jobs:
         if: matrix.providers == 'litres'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-1.2.0-alpha.18-qa
+          name: BookFetch-LitRes-1.2.0-alpha.19-qa
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
+          retention-days: 7
+
+  ebook-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Build isolated debug app and Android tests
+        run: gradle --no-daemon -PbookfetchProviders=litres :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Exercise original ebook pipeline on Android API 29
+        timeout-minutes: 25
+        env:
+          BOOKFETCH_EBOOK_INTEGRATION: '1'
+        run: bash native/mp3/android-integration.sh
+      - name: Upload ebook instrumentation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ebook-instrumentation-reports
+          path: ${{ runner.temp }}/bookfetch-emulator/
+          if-no-files-found: ignore
           retention-days: 7

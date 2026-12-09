@@ -188,6 +188,15 @@ timeout 120 "$ADB" install -r -t "$APP"
 timeout 120 "$ADB" install -r -t "$TEST"
 timeout 20 "$ADB" shell pm list instrumentation | tee "$OUT/instrumentation-components.txt"
 grep -Fq 'instrumentation:ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner (target=ru.nyxor.bookfetch)' "$OUT/instrumentation-components.txt"
+if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
+    timeout 240 "$ADB" shell am instrument -w -r \
+        -e class 'ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest' \
+        ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
+        | tee "$OUT/ebook-instrumentation.txt"
+    python3 native/mp3/instrumentation_report.py "$OUT/ebook-instrumentation.txt" \
+        "$OUT/ebook-instrumentation-summary.json" ebook-integration
+    exit 0
+fi
 # am instrument can exit zero even when JUnit tests fail. The report parser
 # independently requires every expected test to start and finish successfully.
 timeout 480 "$ADB" shell am instrument -w -r \

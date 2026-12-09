@@ -587,7 +587,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     val canonical = file.canonicalFile
                     // Refuse links, changed sizes, directories and non-output paths.
                     if (canonical != file.absoluteFile || canonical.parentFile != directory ||
-                        !(file.name.endsWith(".epub", ignoreCase = true) || file.name.endsWith(".cbz", ignoreCase = true) || file.name.endsWith(".pdf", ignoreCase = true) || file.name.endsWith(".zip", ignoreCase = true)) ||
+                        !(file.name.endsWith(".epub", ignoreCase = true) || file.name.endsWith(".fb2", ignoreCase = true) || file.name.endsWith(".cbz", ignoreCase = true) || file.name.endsWith(".pdf", ignoreCase = true) || file.name.endsWith(".zip", ignoreCase = true)) ||
                         !file.isFile || file.length() != expectedBytes || !file.delete())
                         throw EpubFailure("delete_file")
                 }

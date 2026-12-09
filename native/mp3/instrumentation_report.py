@@ -50,6 +50,19 @@ EXPECTED |= {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in (
     "shareRejectsRawUrisAndUnsupportedTypes",
 )}
 
+EBOOK_TESTS = {("ru.nyxor.bookfetch.OriginalEbookIntegrationTest", name) for name in (
+    "allOriginalFormatsCompleteQueueAndOpenExactPublishedBytes",
+    "interruptedOriginalResumesWithFreshGrantAndRetainsSelectedFormat",
+    "refusedOrInvalidBookNeverPublishesAndCannotResume",
+    "savedAccessRequiresExactSelectedFormatAndRejectsGenericZip",
+)}
+EBOOK_TESTS |= {("ru.nyxor.bookfetch.EbookExportDialogTest", name) for name in (
+    "preferredEpubCanBeChangedToAnotherOfferedFormat",
+    "singleFb2OfferNeedsNoRadioChoice",
+    "emptyOffersDisableDownload",
+)}
+EBOOK_TESTS.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingNullableFormatPreservesLegacyRowsAndAllowsSelectedFormat"))
+
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST
 EXPECTED |= {("ru.nyxor.bookfetch.SearchCategoryIntegrationTest", name) for name in (
@@ -110,6 +123,8 @@ def main():
     raw = Path(sys.argv[1]).read_text(errors="replace")
     if len(sys.argv) == 4 and sys.argv[3] == "provider-switch":
         report = parse(raw, SWITCH_TEST, exact=True)
+    elif len(sys.argv) == 4 and sys.argv[3] == "ebook-integration":
+        report = parse(raw, EBOOK_TESTS, exact=True)
     elif len(sys.argv) == 3:
         report = parse(raw)
     else:
