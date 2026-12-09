@@ -2,6 +2,9 @@ package ru.nyxor.bookfetch.provider.litres
 
 import okhttp3.HttpUrl
 import org.json.JSONObject
+import org.json.JSONArray
+import ru.nyxor.bookfetch.provider.BookReference
+import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.provider.CatalogFailure
 
 internal data class FoundationAudioChapter(
@@ -47,6 +50,15 @@ internal object FoundationAudioExport {
         return url
     }
 
+    fun metadata(art: JSONObject, bookId: String): BookReference? {
+        // Optional descriptive metadata is not an entitlement decision.
+        return try {
+            FoundationLibraryProtocol.normalize(JSONObject().put("data", JSONArray().put(art)))
+                .books.singleOrNull()?.takeIf { it.id == bookId && it.kind == BookKind.AUDIO }
+        } catch (_: org.json.JSONException) { null }
+        catch (_: IllegalArgumentException) { null }
+    }
+
     private fun positiveLong(value: Any?): Long {
         if (value !is Int && value !is Long) throw CatalogFailure("invalid")
         return (value as Number).toLong().takeIf { it > 0 }
@@ -89,5 +101,6 @@ internal object FoundationAudioExport {
 internal class FoundationAudioResult(
     val session: FoundationSession,
     val chapters: List<FoundationAudioChapter>,
-    val url: HttpUrl? = null
+    val url: HttpUrl? = null,
+    val book: BookReference? = null
 )

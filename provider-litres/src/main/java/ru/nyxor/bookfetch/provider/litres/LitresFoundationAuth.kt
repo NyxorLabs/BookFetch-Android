@@ -276,7 +276,8 @@ internal class LitresFoundationAuth(
                 FoundationAudioExport.link(data(request(state, Endpoint.EBOOK_LINK,
                     segments = listOf(id, "link"))), bookId, chapter)
             }
-            FoundationAudioResult(verified(state, session.accountId).session, chapters, link)
+            FoundationAudioResult(verified(state, session.accountId).session, chapters, link,
+                FoundationAudioExport.metadata(art, bookId))
         } catch (e: ProtocolError) {
             throw CatalogFailure(when(val reason=e.result) {
                 is FoundationAuthResult.Rejected -> when(reason.status) {

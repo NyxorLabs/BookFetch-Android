@@ -36,7 +36,8 @@ object LitresModule : ProviderModuleFactory {
                     "litres-account:" + result.session.accountId,request,wireFormat)
             },services.storage,EbookFileTransfer(services.partials))
             return ProviderModule(FoundationSearchCatalog(account),
-                FoundationAccountUi(account,services.coverLoader),LitresDownloads(downloader))
+                FoundationAccountUi(account,services.coverLoader),LitresDownloads(downloader,
+                    LitresAudioDownloader(account,services.storage,services.audioCache,services.mp3Native)))
         }
         return ProviderModule(LitresCatalog(),LitresAccountUi(LitresAccount(null,
             LitresSessionStore(services.context.applicationContext)::read,
@@ -46,13 +47,15 @@ object LitresModule : ProviderModuleFactory {
 
 
 /** Source-local routing; unsupported kinds remain unavailable until implemented. */
-internal class LitresDownloads(private val ebook: ProviderTransfer) : ProviderTransfer {
+internal class LitresDownloads(private val ebook: ProviderTransfer,
+    private val audio: ProviderTransfer? = null) : ProviderTransfer {
     override suspend fun download(job: ProviderDownloadRequest, folder: String?,
         progress: suspend (EpubProgress) -> Unit): SavedEpub {
         if (job.providerId != "litres") throw EpubFailure("unavailable")
         if (!job.exportAuthorized) throw EpubFailure("consent")
         return when (job.bookKind) {
             BookKind.TEXT -> ebook.download(job, folder, progress)
+            BookKind.AUDIO -> audio?.download(job, folder, progress) ?: throw EpubFailure("unavailable")
             else -> throw EpubFailure("unavailable")
         }
     }

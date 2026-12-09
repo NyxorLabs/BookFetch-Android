@@ -15,6 +15,7 @@ import ru.nyxor.bookfetch.EpubProgress
 import ru.nyxor.bookfetch.ProviderDownloadRequest
 import ru.nyxor.bookfetch.retryAudioNetwork
 import ru.nyxor.bookfetch.provider.BookKind
+import ru.nyxor.bookfetch.provider.BookReference
 import ru.nyxor.bookfetch.provider.CatalogFailure
 
 /** Stable private cache identities. Signed URLs and session secrets are excluded. */
@@ -43,7 +44,8 @@ internal data class LitresStagedAudio(
     val files: List<File>,
     val keys: List<String>,
     val owner: String,
-    val bytes: Long
+    val bytes: Long,
+    val book: BookReference? = null
 )
 
 internal fun interface LitresAudioResolver {
@@ -131,6 +133,6 @@ internal class LitresAudioChapters(
                 completed++
                 progress(EpubProgress("download", received, chaptersDone = completed, chaptersTotal = chapters.size))
             }
-            LitresStagedAudio(verified.map { requireNotNull(it) }, keys, owner, received)
+            LitresStagedAudio(verified.map { requireNotNull(it) }, keys, owner, received, plan.book)
         }
 }
