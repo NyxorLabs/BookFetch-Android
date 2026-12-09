@@ -37,6 +37,29 @@ class FoundationAudioExportTest {
         assertEquals(listOf("20.mp3", "10.mp3"), result.map { it.filename })
     }
 
+    @Test fun acceptsObserved64KbpsGroupWithoutMixingPreviewOrOtherFormats() {
+        val chapters = (1L..28L).map { file(it) }.toTypedArray()
+        val result = FoundationAudioExport.chapters(payload(
+            group("introductory_fragment_mp3", file(99)),
+            group("standard_quality_mp3_64kbps", *chapters),
+            group("mobile_version_mp4", file(98).put("mime", "audio/m4b")),
+            group("zip_with_mp3", file(97).put("mime", "application/zip"))
+        ), true)
+        assertEquals((1L..28L).map { it.toString() }, result.map { it.id })
+        assertEquals((1..28).toList(), result.map { it.position })
+    }
+
+    @Test fun alternativeMp3GroupRetainsPermissionAndIntegrityChecks() {
+        val type = "standard_quality_mp3_64kbps"
+        rejected { FoundationAudioExport.chapters(payload(group(type, file(1))), false) }
+        rejected { FoundationAudioExport.chapters(payload(group(type, file(1).put("allowed", false))), true) }
+        rejected { FoundationAudioExport.chapters(payload(group(type, file(1).put("encrypted", true))), true) }
+        rejected { FoundationAudioExport.chapters(payload(group(type, file(1), file(1))), true) }
+        rejected { FoundationAudioExport.chapters(payload(group(type, file(1)), group(type, file(2))), true) }
+        rejected { FoundationAudioExport.chapters(payload(group(type, file(1)), group("standard_quality_mp3", file(2))), true) }
+        rejected { FoundationAudioExport.chapters(payload(group("unknown_quality_mp3", file(1))), true) }
+    }
+
     @Test fun rejectsMissingPermissionAndPreviewOnly() {
         rejected { FoundationAudioExport.chapters(payload(group("standard_quality_mp3", file(1))), false) }
         rejected { FoundationAudioExport.chapters(payload(group("introductory_fragment_mp3", file(1))), true) }

@@ -87,7 +87,12 @@ internal object FoundationAudioExport {
         val groups = payload.optJSONArray("data") ?: throw CatalogFailure("invalid")
         val matching = (0 until groups.length()).map {
             groups.optJSONObject(it) ?: throw CatalogFailure("invalid")
-        }.filter { it.optString("file_type") == "standard_quality_mp3" }
+        }.filter {
+            // AUDIO-006: both group names describe full original MP3 chapters.
+            // A unique group is still required; never mix alternate editions
+            // or select a preview when an export group is unavailable.
+            it.optString("file_type") in setOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
+        }
         val files = matching.singleOrNull()?.optJSONArray("files")
             ?: throw CatalogFailure("unavailable")
         if (files.length() == 0) throw CatalogFailure("unavailable")
