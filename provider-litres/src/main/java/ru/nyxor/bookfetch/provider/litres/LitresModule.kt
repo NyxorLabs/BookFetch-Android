@@ -1,6 +1,11 @@
 package ru.nyxor.bookfetch.provider.litres
 
 import ru.nyxor.bookfetch.ProviderModule
+import ru.nyxor.bookfetch.ProviderTransfer
+import ru.nyxor.bookfetch.ProviderDownloadRequest
+import ru.nyxor.bookfetch.EpubProgress
+import ru.nyxor.bookfetch.SavedEpub
+import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.ProviderModuleFactory
 import ru.nyxor.bookfetch.ProviderServices
 import ru.nyxor.bookfetch.OriginalEbookDownloader
@@ -31,10 +36,24 @@ object LitresModule : ProviderModuleFactory {
                     "litres-account:" + result.session.accountId,request,wireFormat)
             },services.storage,EbookFileTransfer(services.partials))
             return ProviderModule(FoundationSearchCatalog(account),
-                FoundationAccountUi(account,services.coverLoader),downloader)
+                FoundationAccountUi(account,services.coverLoader),LitresDownloads(downloader))
         }
         return ProviderModule(LitresCatalog(),LitresAccountUi(LitresAccount(null,
             LitresSessionStore(services.context.applicationContext)::read,
             { false }, LitresSessionStore(services.context.applicationContext)::clear)))
+    }
+}
+
+
+/** Source-local routing; unsupported kinds remain unavailable until implemented. */
+internal class LitresDownloads(private val ebook: ProviderTransfer) : ProviderTransfer {
+    override suspend fun download(job: ProviderDownloadRequest, folder: String?,
+        progress: suspend (EpubProgress) -> Unit): SavedEpub {
+        if (job.providerId != "litres") throw EpubFailure("unavailable")
+        if (!job.exportAuthorized) throw EpubFailure("consent")
+        return when (job.bookKind) {
+            BookKind.TEXT -> ebook.download(job, folder, progress)
+            else -> throw EpubFailure("unavailable")
+        }
     }
 }
