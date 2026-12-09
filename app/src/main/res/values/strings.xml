@@ -439,4 +439,6 @@
     <string name="audio_source_m4b_keep">Original M4B · no conversion</string>
     <string name="audio_source_m4b_single_mp3">One MP3 · %1$s</string>
     <string name="audio_source_custom_output">%1$s (%2$s)</string>
+    <string name="audio_source_zip">ZIP — original MP3 archive</string>
+    <string name="audio_source_zip_original">Keep the original ZIP archive without extracting or converting it.</string>
 </resources>

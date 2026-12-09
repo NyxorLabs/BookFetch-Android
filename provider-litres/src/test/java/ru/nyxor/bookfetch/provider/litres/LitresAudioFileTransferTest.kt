@@ -35,6 +35,17 @@ class LitresAudioFileTransferTest {
         }
     }
 
+    @Test fun zipMimeIsAcceptedOnlyForZipSource() {
+        response(mime="application/zip").use { LitresAudioFileTransfer.checkResponse(it,3,"application/zip") }
+        response(mime="application/x-zip-compressed").use { LitresAudioFileTransfer.checkResponse(it,3,"application/zip") }
+        response(mime="application/zip").use {
+            assertThrows(EpubFailure::class.java) { LitresAudioFileTransfer.checkResponse(it,3) }
+        }
+        response(mime="audio/mpeg").use {
+            assertThrows(EpubFailure::class.java) { LitresAudioFileTransfer.checkResponse(it,3,"application/zip") }
+        }
+    }
+
     @Test fun m4bMimeIsAcceptedOnlyForM4bSource() {
         response(mime="audio/m4b").use { LitresAudioFileTransfer.checkResponse(it,3,"audio/m4b") }
         response(mime="audio/mp4").use { LitresAudioFileTransfer.checkResponse(it,3,"audio/m4b") }

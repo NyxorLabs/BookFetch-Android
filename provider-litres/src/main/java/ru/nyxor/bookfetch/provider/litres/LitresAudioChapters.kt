@@ -95,9 +95,16 @@ internal class LitresAudioChapters(
                  (job.audioContainer == "mp3" && ru.nyxor.bookfetch.Mp3Encoding.fromStored(job.audioEncoding) != null))
             if (m4b && (chapters.size != 1 || chapters.single().mime != "audio/m4b" || !m4bOutputValid))
                 throw EpubFailure("audio_manifest")
-            if (!m4b && chapters.any { it.mime != "audio/mpeg" }) throw EpubFailure("audio_manifest")
-            val names = if (m4b) listOf("01.m4b")
-                else chapters.mapIndexed { i, _ -> AudioOutput.chapterName(i+1, chapters.size, "mp3") }
+            val zip = variant == FoundationAudioExport.ZIP_VARIANT
+            if (zip && (chapters.size != 1 || chapters.single().mime != "application/zip" ||
+                job.mergeAudio || job.audioContainer != null || job.audioEncoding != null))
+                throw EpubFailure("audio_manifest")
+            if (!m4b && !zip && chapters.any { it.mime != "audio/mpeg" }) throw EpubFailure("audio_manifest")
+            val names = when {
+                zip -> listOf("01.zip")
+                m4b -> listOf("01.m4b")
+                else -> chapters.mapIndexed { i, _ -> AudioOutput.chapterName(i+1, chapters.size, "mp3") }
+            }
             val keys = chapters.mapIndexed { i, chapter -> LitresAudioCacheIdentity.chapter(owner,chapter,names[i]) }
             cache.prepare(job.id, owner, chapters.size)
             val verified = arrayOfNulls<File>(chapters.size)

@@ -87,6 +87,14 @@ internal class LitresAudioDownloader(
         if (!storage.hasAccess(folder)) throw EpubFailure("folder")
         val staged = chapters.stage(job,progress)
         val count = staged.files.size
+        if (job.audioQuality == FoundationAudioExport.ZIP_VARIANT) {
+            val archive = staged.files.singleOrNull()?.takeIf { it.name == "01.zip" }
+                ?: throw EpubFailure("audio_invalid")
+            // Publish the original validated bytes; do not extract, retag or transcode.
+            val tags = LitresAudioMetadata.tags(staged.book,job)
+            progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))
+            return@withContext storage.saveAudioZip(folder,tags.title,archive,jobId=job.id) { ctx.ensureActive() }
+        }
         val directory = cache.partialFile(job.id).parentFile ?: throw EpubFailure("audio_cache")
         val taggedDir = File(directory,"tagged")
         val mergeDir = File(directory,"merged")

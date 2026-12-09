@@ -96,8 +96,9 @@ internal object FoundationAudioExport {
     }
 
     const val M4B_VARIANT = "mobile_version_mp4"
+    const val ZIP_VARIANT = "zip_with_mp3"
     private val mp3Variants = listOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
-    val variantIds = mp3Variants + M4B_VARIANT
+    val variantIds = mp3Variants + listOf(M4B_VARIANT, ZIP_VARIANT)
 
     fun variants(payload: JSONObject): List<AudioSourceVariant> {
         val groups = payload.optJSONArray("data") ?: throw CatalogFailure("invalid")
@@ -147,9 +148,10 @@ internal object FoundationAudioExport {
         val files = matching.singleOrNull()?.optJSONArray("files")
             ?: throw CatalogFailure("unavailable")
         val m4b = variant == M4B_VARIANT
-        if (files.length() == 0 || (m4b && files.length() != 1)) throw CatalogFailure("unavailable")
-        val mime = if (m4b) "audio/m4b" else "audio/mpeg"
-        val extension = if (m4b) ".m4b" else ".mp3"
+        val zip = variant == ZIP_VARIANT
+        if (files.length() == 0 || ((m4b || zip) && files.length() != 1)) throw CatalogFailure("unavailable")
+        val mime = when { zip -> "application/zip"; m4b -> "audio/m4b"; else -> "audio/mpeg" }
+        val extension = when { zip -> ".zip"; m4b -> ".m4b"; else -> ".mp3" }
         val seen = mutableSetOf<String>()
         var total = 0L
         return (0 until files.length()).map { index ->

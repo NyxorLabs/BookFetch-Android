@@ -23,6 +23,7 @@ internal fun audioSourceVariantLabel(id: String?): String? = when(id) {
     "standard_quality_mp3" -> stringResource(R.string.audio_source_mp3)
     "standard_quality_mp3_64kbps" -> stringResource(R.string.audio_source_mp3_64)
     "mobile_version_mp4" -> stringResource(R.string.audio_source_m4b)
+    "zip_with_mp3" -> stringResource(R.string.audio_source_zip)
     else -> null
 }
 
@@ -119,13 +120,13 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                                 Spacer(Modifier.width(8.dp))
                                 Column {
                                     Text(audioSourceVariantLabel(option.id) ?: option.id)
-                                    val details = if (option.id == "mobile_version_mp4")
+                                    val details = if (option.id in setOf("mobile_version_mp4","zip_with_mp3"))
                                         stringResource(R.string.audio_source_single_file, Formatter.formatShortFileSize(context,option.bytes))
                                     else stringResource(R.string.audio_source_variant_details,option.chapters,
                                         Formatter.formatShortFileSize(context,option.bytes))
                                     Text(details,style=MaterialTheme.typography.bodySmall)
                                     val duration = option.durationSeconds?.takeIf { it > 0 }
-                                    val bitrate = option.estimatedKbps
+                                    val bitrate = option.estimatedKbps.takeUnless { option.id == "zip_with_mp3" }
                                     val durationLabel = if (duration != null)
                                         stringResource(R.string.audio_source_duration, duration / 3600,
                                             duration / 60 % 60, duration % 60) else null
@@ -139,7 +140,9 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                         }
                     }
                     Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleSmall)
-                    if (selected == "mobile_version_mp4") {
+                    if (selected == "zip_with_mp3") {
+                        Text(stringResource(R.string.audio_source_zip_original))
+                    } else if (selected == "mobile_version_mp4") {
                         AudioProfilePicker(settings.audioProfiles,m4bLabels.getValue(effectiveM4bProfile.id),true,
                             selectedId=effectiveM4bProfile.id,allowedIds=m4bIds,labels=m4bLabels) { id,value ->
                             m4bProfile=AudioProfileChoice(id,value)
@@ -160,7 +163,11 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
             }
         },
         confirmButton={ TextButton(enabled=!busy && failure==null && options.any { it.id==selected },
-            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,if (it == "mobile_version_mp4") m4bSelection else effectiveMp3Profile.selection) } },
+            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,when (it) {
+                "zip_with_mp3" -> AudioSelection()
+                "mobile_version_mp4" -> m4bSelection
+                else -> effectiveMp3Profile.selection
+            }) } },
             modifier=Modifier.testTag("audio-source-confirm")) { Text(stringResource(R.string.audio_download)) } },
         dismissButton={TextButton(onClick=onClose){Text(stringResource(R.string.search_cancel_action))}})
 }

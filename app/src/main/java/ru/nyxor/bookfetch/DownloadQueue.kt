@@ -247,6 +247,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(audioSourceVariant !in setOf("standard_quality_mp3","standard_quality_mp3_64kbps") ||
             AudioProfiles.mp3SourceSelection(AudioSelection(AudioSaveMode.fromStored(mergeAudio,audioContainer)),
                 BuildConfig.MP3_NATIVE) != null)
+        require(audioSourceVariant != "zip_with_mp3" || (!mergeAudio && audioContainer == null && audioEncoding == null))
         require(audioSourceVariant != "mobile_version_mp4" || (mergeAudio &&
             ((audioContainer == "m4b" && audioEncoding == null) ||
              (audioContainer == "mp3" && Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE))))

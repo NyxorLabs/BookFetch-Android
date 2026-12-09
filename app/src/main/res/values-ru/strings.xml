@@ -439,4 +439,6 @@
     <string name="audio_source_m4b_keep">Оригинальный M4B · без перекодирования</string>
     <string name="audio_source_m4b_single_mp3">Один MP3 · %1$s</string>
     <string name="audio_source_custom_output">%1$s (%2$s)</string>
+    <string name="audio_source_zip">ZIP — оригинальный архив MP3</string>
+    <string name="audio_source_zip_original">Сохранить оригинальный ZIP без распаковки и перекодирования.</string>
 </resources>

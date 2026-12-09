@@ -44,8 +44,11 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
         try {
             if (tmp.usableSpace < chapter.bytes) throw EpubFailure("space")
             val call = http.newCall(Request.Builder().url(url)
-                .header("Accept", if (chapter.mime == "audio/m4b")
-                    "audio/m4b, audio/mp4, application/octet-stream" else "audio/mpeg, application/octet-stream")
+                .header("Accept", when (chapter.mime) {
+                    "application/zip" -> "application/zip, application/x-zip-compressed, application/octet-stream"
+                    "audio/m4b" -> "audio/m4b, audio/mp4, application/octet-stream"
+                    else -> "audio/mpeg, application/octet-stream"
+                })
                 .header("Accept-Encoding", "identity")
                 .header("User-Agent", "BookFetch-Android/1.0")
                 .build())
@@ -78,8 +81,11 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
             }
             ctx.ensureActive()
             if (tmp.length() != chapter.bytes) throw EpubFailure("audio_invalid")
-            if (chapter.mime == "audio/m4b") verifyM4b(tmp) { ctx.ensureActive() }
-            else verifyMp3(tmp) { ctx.ensureActive() }
+            when (chapter.mime) {
+                "application/zip" -> LitresAudioZip.verify(tmp) { ctx.ensureActive() }
+                "audio/m4b" -> verifyM4b(tmp) { ctx.ensureActive() }
+                else -> verifyMp3(tmp) { ctx.ensureActive() }
+            }
             cache.commit(jobId, cacheName, identity, tmp) { ctx.ensureActive() }
         } finally { tmp.delete() }
     }
@@ -157,6 +163,7 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
             val body = response.body ?: throw EpubFailure("audio_invalid")
             val mime = body.contentType()?.toString()?.substringBefore(';')
             val permitted = when (sourceMime) {
+                "application/zip" -> setOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
                 "audio/mpeg" -> setOf("audio/mpeg", "application/octet-stream")
                 "audio/m4b" -> setOf("audio/m4b", "audio/mp4", "video/mp4", "application/octet-stream")
                 else -> emptySet()

@@ -93,6 +93,22 @@ class FoundationAudioExportTest {
         rejected { FoundationAudioExport.chapters(payload(group(type,original.put("allowed",false))),true,type) }
     }
 
+    @Test fun originalZipRequiresExplicitChoiceAndSinglePermittedArchive() {
+        val type = FoundationAudioExport.ZIP_VARIANT
+        val archive = file(98,"book.zip").put("mime","application/zip")
+        val mixed = payload(group("standard_quality_mp3",file(1)),group(type,archive))
+        assertEquals(listOf("standard_quality_mp3",type),FoundationAudioExport.variants(mixed).map { it.id })
+        assertEquals("1",FoundationAudioExport.chapters(mixed,true).single().id)
+        val selected = FoundationAudioExport.chapters(mixed,true,type).single()
+        assertEquals("application/zip", selected.mime)
+        val url = "https://content.litres.ru/download_book?art_id=10&file_id=98&mimetype=application%2Fzip&fname=book.zip"
+        assertEquals(url, FoundationAudioExport.link(JSONObject().put("link",url),"10",selected).toString())
+        rejected { FoundationAudioExport.chapters(mixed,false,type) }
+        rejected { FoundationAudioExport.chapters(payload(group(type,archive,archive)),true,type) }
+        rejected { FoundationAudioExport.chapters(payload(group(type,file(99,"bad.mp3").put("mime","application/zip"))),true,type) }
+        rejected { FoundationAudioExport.chapters(payload(group(type,archive.put("allowed",false))),true,type) }
+    }
+
     @Test fun durationAndEstimatedBitrateAreComputedPerVariant() {
         val data = payload(group("standard_quality_mp3",
             file(1,size=8000000L).put("seconds",500),

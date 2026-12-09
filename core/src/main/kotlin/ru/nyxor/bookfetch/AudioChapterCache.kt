@@ -11,7 +11,7 @@ import java.util.concurrent.CancellationException
  * and evictable. Neither credentials nor signed URLs are stored in plaintext. */
 class AudioChapterCache(private val root: File) {
     private val hashPattern = Regex("[a-f0-9]{64}")
-    private val namePattern = Regex("(?:[0-9]{2,3}\\.(mp3|m4a)|01\\.m4b)")
+    private val namePattern = Regex("(?:[0-9]{2,3}\\.(mp3|m4a)|01\\.(m4b|zip))")
     private fun directory(id: String): File {
         require(UUID.fromString(id).toString() == id)
         return File(root, id)

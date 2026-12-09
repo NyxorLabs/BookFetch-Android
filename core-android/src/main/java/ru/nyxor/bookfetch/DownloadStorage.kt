@@ -176,6 +176,13 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     fun savePdf(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =
         saveFile(folder,fileStem,file,".pdf","application/pdf",check).also { recordPublication(jobId,it) }
 
+    /** Publish an already validated original audio archive. No extraction. */
+    fun saveAudioZip(folder: String?, fileStem: String, file: File, jobId: String? = null,
+        check: () -> Unit): SavedEpub {
+        if (!file.isFile || file.name != "01.zip" || file.length() <= 0) throw EpubFailure("audio_invalid")
+        return saveFile(folder,fileStem,file,".zip","application/zip",check).also { recordPublication(jobId,it) }
+    }
+
     private fun recordPublication(jobId: String?, output: SavedEpub) {
         if (publicationJournal != null) publicationJournal.record(requireNotNull(jobId),output)
     }
