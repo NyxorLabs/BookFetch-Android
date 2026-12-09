@@ -23,7 +23,8 @@ internal fun savedKindLabel(job: DownloadJobEntity): Int = when {
     else -> R.string.kind_text
 }
 
-internal data class SavedBookMember(val uri: Uri,val name: String,val mime: String,val bytes: Long)
+internal data class SavedBookMember(val uri: Uri,val name: String,val mime: String,val bytes: Long,
+    val originalAudioZip: Boolean = false)
 internal data class SavedBookMembers(val files: List<SavedBookMember>,val missing: Boolean)
 
 internal object SavedBookAccess {
@@ -37,7 +38,7 @@ internal object SavedBookAccess {
             "epub" -> if(!audio && !comic) "application/epub+zip" else null
             "cbz" -> if(!audio && comic) "application/vnd.comicbook+zip" else null
             "pdf" -> if(!audio && comic) "application/pdf" else null
-            "zip" -> if(audio && !comic && audioZip && name.length > 4) "application/zip" else null
+            "zip" -> if(audio && !comic && audioZip && name.length > 4 && !name.endsWith(".fb2.zip",ignoreCase=true)) "application/zip" else null
             "mp3" -> if(audio) "audio/mpeg" else null
             "m4a","m4b" -> if(audio) "audio/mp4" else null
             else -> null
@@ -93,7 +94,7 @@ internal object SavedBookAccess {
         require(name.isNotBlank() && name.length<=500 && name.none { it.isISOControl() || it=='/' || it=='\\' })
         val media=mime(name,audio,comic,ebookFormat,audioZip) ?: throw EpubFailure("folder")
         if (audioZip && media != "application/zip") throw EpubFailure("folder")
-        return SavedBookMember(safeUri,name,media,entry.bytes)
+        return SavedBookMember(safeUri,name,media,entry.bytes,originalAudioZip=audioZip)
     }
 
     suspend fun inspect(context: Context,job: DownloadJobEntity): SavedBookMembers=withContext(Dispatchers.IO) {
@@ -121,8 +122,12 @@ internal object SavedBookAccess {
 
     private fun validateIntentMember(member: SavedBookMember) {
         require(member.uri.scheme=="content")
+        if (member.originalAudioZip) {
+            require(member.mime == "application/zip" && mime(member.name,true,audioZip=true) == member.mime)
+            require(!member.name.endsWith(".fb2.zip",ignoreCase=true))
+            return
+        }
         require(member.mime in setOf("application/epub+zip","application/vnd.comicbook+zip","application/pdf","audio/mpeg","audio/mp4") ||
-            (member.mime == "application/zip" && mime(member.name,true,audioZip=true) == member.mime) ||
             (member.mime == EbookFormat.FB2.mediaType && mime(member.name,false,false,EbookFormat.FB2.id) == member.mime) ||
             (member.mime == EbookFormat.FB2_ZIP.mediaType && mime(member.name,false,false,EbookFormat.FB2_ZIP.id) == member.mime))
     }

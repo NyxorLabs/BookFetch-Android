@@ -20,13 +20,21 @@ class SavedBookAccessTest {
     }
     @Test fun originalZipUsesReadOnlyContentIntent() {
         val uri=Uri.parse("content://media/external/downloads/44")
-        val intent=SavedBookAccess.viewIntent(SavedBookMember(uri,"book.zip","application/zip",100))
+        val intent=SavedBookAccess.viewIntent(SavedBookMember(uri,"book.zip","application/zip",100,originalAudioZip=true))
         assertEquals(Intent.ACTION_VIEW,intent.action)
         assertEquals("application/zip",intent.type)
         assertEquals(uri,intent.data)
         assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,intent.flags)
         assertThrows(IllegalArgumentException::class.java) {
-            SavedBookAccess.viewIntent(SavedBookMember(uri,"book.mp3","application/zip",100))
+            SavedBookAccess.viewIntent(SavedBookMember(uri,"book.mp3","application/zip",100,originalAudioZip=true))
+        }
+        for (member in listOf(
+            SavedBookMember(uri,"book.zip","application/zip",100),
+            SavedBookMember(uri,"book.fb2.zip","application/zip",100,originalAudioZip=true),
+            SavedBookMember(uri,"book.mp3","audio/mpeg",100,originalAudioZip=true)
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { SavedBookAccess.viewIntent(member) }
+            assertThrows(IllegalArgumentException::class.java) { SavedBookAccess.shareIntent(member) }
         }
     }
 
@@ -50,7 +58,7 @@ class SavedBookAccessTest {
             "book.m4b" to "audio/mp4",
             "book.zip" to "application/zip"
         )) {
-            val chooser=SavedBookAccess.shareIntent(SavedBookMember(uri,name,mime,100))
+            val chooser=SavedBookAccess.shareIntent(SavedBookMember(uri,name,mime,100,originalAudioZip=name=="book.zip"))
             assertEquals(Intent.ACTION_CHOOSER,chooser.action)
             val send=requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
             assertEquals(Intent.ACTION_SEND,send.action)
