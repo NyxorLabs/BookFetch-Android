@@ -56,6 +56,24 @@ class FoundationUnifiedSearchTest {
         assertEquals(listOf("Fixture Author"),book.authors)
     }
 
+    @Test fun personRoleProjectionDoesNotGuessUnknownRoles() {
+        val data=payload()
+        val person=data.getJSONArray("data").getJSONObject(3).getJSONObject("instance")
+        for((raw,expected) in listOf("author" to setOf(PersonRole.AUTHOR),
+            "reader" to setOf(PersonRole.NARRATOR),"unknown" to emptySet<PersonRole>())) {
+            person.put("role",raw)
+            val result=FoundationSearchProtocol.normalizeUnified(data,0,SearchRequest("fixture"))
+            val item=result.items[3]
+            assertEquals("person:7",item.id)
+            assertEquals(expected,item.personRoles)
+            assertEquals(PersonRole.AUTHOR in expected,SearchType.AUTHOR.matches(item))
+            assertEquals(PersonRole.NARRATOR in expected,SearchType.NARRATOR.matches(item))
+            assertTrue(SearchType.PERSON.matches(item))
+            assertFalse(result.categoryCounts!!.containsKey(SearchType.AUTHOR))
+            assertFalse(result.categoryCounts!!.containsKey(SearchType.NARRATOR))
+        }
+    }
+
     @Test fun categoryRequestsNeverInventUnsupportedTypesOrCounts() {
         val expected = mapOf(SearchType.TEXT_AND_COMICS to "text_book",SearchType.AUDIO to "audiobook",
             SearchType.PERSON to "person",SearchType.SERIES to "series")
@@ -94,7 +112,11 @@ class FoundationUnifiedSearchTest {
             assertEquals(listOf("types" to "text_book","languages" to "ru"),
                 FoundationSearchProtocol.parameters(mapped))
         }
-        assertFalse(caps.supportsUnifiedSearch(SearchRequest("fixture",SearchType.AUTHOR)))
+        for(role in listOf(SearchType.AUTHOR,SearchType.NARRATOR)) {
+            val request=SearchRequest("fixture",role)
+            assertFalse(caps.supports(request))
+            assertEquals(SearchType.PERSON,caps.requestForUnifiedSearch(request)?.category)
+        }
         assertFalse(caps.supportsUnifiedSearch(SearchRequest("fixture",SearchType.COMIC,
             setOf(SearchFilter.PURCHASED))))
     }

@@ -24,7 +24,8 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
     queued: DownloadJobEntity? = null,engineError: Boolean=false,adding: Boolean=false,
     message: Int?=null,actionsEnabled: Boolean=true,onDownload: ()->Unit={},
     onOpenDownloads: ()->Unit={},onOpenSerial: (()->Unit)?=null,
-    onOpenCollection: (()->Unit)?=null,onSourceError: ()->Unit={}) {
+    onOpenCollection: (()->Unit)?=null,onSourceError: ()->Unit={},
+    onOpenPersonWorks: (()->Unit)?=null) {
     val context=LocalContext.current
     var sourceError by remember(provider,book) { mutableStateOf(false) }
     val language=LocalConfiguration.current.locales[0].language
@@ -35,7 +36,7 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
         BookKind.COMIC -> if(book.providerId=="litres") R.string.kind_comic_pdf else R.string.kind_comic
         BookKind.SERIAL -> R.string.kind_serial
         BookKind.SERIES -> R.string.kind_series
-        BookKind.PERSON -> R.string.search_kind_person
+        BookKind.PERSON -> searchBookKindLabel(book)
         BookKind.AUTHOR -> R.string.search_kind_author
         else -> R.string.kind_unknown
     }
@@ -67,7 +68,11 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                 book.metadata.publicationDate?.let { Text(stringResource(R.string.book_details_date,it)) }
                 book.metadata.minimumAge?.let { Text(stringResource(R.string.book_details_age,it)) }
                 book.itemCount?.let {
-                    Text(stringResource(if(book.kind==BookKind.SERIAL) R.string.serial_count else R.string.series_count,it))
+                    Text(stringResource(when(book.kind) {
+                        BookKind.SERIAL -> R.string.serial_count
+                        BookKind.PERSON,BookKind.AUTHOR -> R.string.person_works_count
+                        else -> R.string.series_count
+                    },it))
                 }
                 Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),style=MaterialTheme.typography.bodySmall)
                 if(book.relatedSeries.isNotEmpty()) {
@@ -87,6 +92,10 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                     modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.serial_open)) }
                 if(onOpenCollection!=null) OutlinedButton(onClick=onOpenCollection,enabled=actionsEnabled,
                     modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.series_open)) }
+                if(onOpenPersonWorks!=null) OutlinedButton(onClick=onOpenPersonWorks,enabled=actionsEnabled,
+                    modifier=Modifier.fillMaxWidth().testTag("person-works-open")) {
+                    Text(stringResource(R.string.person_open_text_works))
+                }
                 if(queued!=null) {
                     DownloadJobSummary(queued,compact=true)
                     if(engineError && queued.state==QueueStates.QUEUED)

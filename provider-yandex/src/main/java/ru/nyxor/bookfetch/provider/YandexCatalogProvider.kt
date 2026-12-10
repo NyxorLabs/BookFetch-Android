@@ -58,6 +58,26 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         return fetchJson(request,::normalize)
     }
 
+    override fun supportsPersonWorks(person: BookReference): Boolean =
+        person.providerId==id && person.kind==BookKind.PERSON &&
+            PersonRole.AUTHOR in person.personRoles && person.id.startsWith("Person:") &&
+            validId(person.id.removePrefix("Person:"))
+
+    /** Observed public author text-book collection. Narrator/audio relations
+     * need their own verified contract; do not infer them from this endpoint. */
+    override suspend fun personWorks(person: BookReference,cursor: String?): PersonWorksPage {
+        if(!supportsPersonWorks(person)) throw CatalogFailure("unavailable")
+        val page=if(cursor==null) 1 else cursor.toIntOrNull()?.takeIf {
+            it>=2 && it<Int.MAX_VALUE && it.toString()==cursor
+        } ?: throw CatalogFailure("invalid")
+        val url=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+            .addPathSegments("api/v5/authors").addPathSegment(person.id.removePrefix("Person:"))
+            .addPathSegment("books").addQueryParameter("role","author")
+            .addQueryParameter("page",page.toString()).addQueryParameter("per_page","25").build()
+        return fetchJson(Request.Builder().url(url).header("Accept","application/json")
+            .header("User-Agent","BookFetch-Android/1").build()) { normalizeAuthorBooks(it,page) }
+    }
+
     override suspend fun series(bookId: String): SeriesContents {
         val uid = bookId.removePrefix("Series:")
         if (!bookId.startsWith("Series:") || !validId(uid)) throw CatalogFailure("invalid")
@@ -189,7 +209,9 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             SearchType.AUDIO to listOf("AUDIOBOOK"),
             SearchType.SERIAL to listOf("SERIAL"),
             SearchType.COMIC to listOf("COMICBOOK"),
-            SearchType.SERIES to listOf("SERIES"))
+            SearchType.SERIES to listOf("SERIES"),
+            SearchType.AUTHOR to listOf("AUTHOR"),
+            SearchType.NARRATOR to listOf("NARRATOR"))
         private const val MAX_BYTES = 2 * 1024 * 1024
         private val paths = mapOf("TextBook" to "books", "AudioBook" to "audiobooks",
             "ComicBook" to "comicbooks", "TextSerial" to "serials", "Series" to "series")
@@ -267,6 +289,24 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                 narrators=personNames(resource.optJSONArray("narrators") ?: row.optJSONArray("narrators")))
         }
 
+        fun normalizeAuthorBooks(root: JSONObject,page: Int): PersonWorksPage {
+            require(page in 1 until Int.MAX_VALUE)
+            val rows=root.optJSONArray("books") ?: throw CatalogFailure("invalid")
+            if(rows.length()>25) throw CatalogFailure("invalid")
+            val items=linkedMapOf<String,BookReference>()
+            var limited=false
+            for(i in 0 until rows.length()) {
+                val row=rows.optJSONObject(i)
+                // Only HTML text books were observed in the real author endpoint.
+                if(row==null || row.opt("source_type")!="html") { limited=true; continue }
+                val item=normalizeSeriesItem(JSONObject().put("resource_type","book")
+                    .put("resource",row),i+1)?.copy(position=null)
+                if(item==null || items.putIfAbsent(item.id,item)!=null) limited=true
+            }
+            return PersonWorksPage(items.values.toList(),
+                if(rows.length()==25 && !limited) (page+1).toString() else null,limited)
+        }
+
         fun normalize(root: JSONObject): SearchPage {
             if (root.optJSONArray("errors")?.length()?.let { it > 0 } == true) throw CatalogFailure("unavailable")
             val result = root.optJSONObject("data")?.optJSONObject("search") ?: throw CatalogFailure("invalid")
@@ -275,6 +315,26 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             for (i in 0 until minOf(entries.length(), 100)) {
                 val entry = entries.optJSONObject(i) ?: continue
                 val kind = entry.optString("__typename")
+                if(kind=="Person") {
+                    val uid=entry.optString("uuid")
+                    val name=clean(entry.optString("name"))
+                    if(!validId(uid) || name.isBlank()) continue
+                    val rawRoles=entry.optJSONArray("roles")
+                    val roles=(0 until (rawRoles?.length() ?: 0)).mapNotNull { n ->
+                        when(rawRoles?.opt(n)) {
+                            "AUTHOR" -> PersonRole.AUTHOR
+                            "NARRATOR" -> PersonRole.NARRATOR
+                            else -> null
+                        }
+                    }.toSet()
+                    val key="Person:"+uid
+                    val previous=books[key]
+                    books[key]=BookReference("yandex",key,name,
+                        coverUrl=entry.optJSONObject("avatar")?.optString("url")?.let(::publicCover),
+                        kind=BookKind.PERSON,itemCount=(entry.opt("worksCount") as? Int)?.takeIf { it>=0 },
+                        personRoles=roles+previous?.personRoles.orEmpty())
+                    continue
+                }
                 val path = paths[kind] ?: continue
                 val book = if (kind == "Series") entry else entry.optJSONObject("book") ?: continue
                 val uid = book.optString("uuid")

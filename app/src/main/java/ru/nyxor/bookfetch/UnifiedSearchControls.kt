@@ -33,6 +33,7 @@ internal fun unifiedCategoryLabel(type: SearchType): Int = when(type) {
     SearchType.SERIAL -> R.string.search_category_short_serial
     SearchType.SERIES -> R.string.search_category_series
     SearchType.AUTHOR -> R.string.search_category_author
+    SearchType.NARRATOR -> R.string.search_category_narrator
     SearchType.TEXT_AND_COMICS -> R.string.search_category_text_comics
     SearchType.PERSON -> R.string.search_category_person
 }
@@ -56,8 +57,8 @@ private fun filterLabel(filter: SearchFilter): Int = when(filter) {
 internal fun SearchCategoryChips(categories: Set<SearchType>, selected: SearchType,
     counts: Map<SearchType,Int>, enabled: Boolean, onSelect: (SearchType)->Unit) {
     val order=listOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,
-        SearchType.SERIAL,SearchType.SERIES,SearchType.PERSON,SearchType.AUTHOR,
-        SearchType.TEXT_ALL)
+        SearchType.SERIAL,SearchType.SERIES,SearchType.AUTHOR,SearchType.NARRATOR,
+        SearchType.PERSON,SearchType.TEXT_ALL)
     FlowRow(modifier=Modifier.fillMaxWidth().testTag("search-category"),
         horizontalArrangement=Arrangement.spacedBy(6.dp),
         verticalArrangement=Arrangement.spacedBy(0.dp)) {

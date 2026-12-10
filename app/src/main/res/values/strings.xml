@@ -514,4 +514,11 @@
     <string name="series_loaded_total">Loaded: %1$d of %2$d</string>
     <string name="series_load_all">Load entire series catalog</string>
     <string name="series_load_more">Load more</string>
+    <string name="search_category_narrator">Narrators</string>
+    <string name="search_kind_narrator">Narrator</string>
+    <string name="search_kind_author_narrator">Author · Narrator</string>
+    <string name="person_works_count">Works: %1$d</string>
+    <string name="person_open_text_works">Author’s ebooks</string>
+    <string name="person_text_works_note">Text editions only. Audiobooks and other roles are not included.</string>
+    <string name="person_works_partial">Some editions could not be displayed.</string>
 </resources>

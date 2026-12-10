@@ -19,6 +19,7 @@ import ru.nyxor.bookfetch.provider.SearchCapabilities
 import ru.nyxor.bookfetch.provider.SearchRequest
 import ru.nyxor.bookfetch.provider.SearchResponse
 import ru.nyxor.bookfetch.provider.SeriesReference
+import ru.nyxor.bookfetch.provider.PersonRole
 
 internal object FoundationSearchProtocol {
     private val wireTypes = linkedMapOf(
@@ -37,9 +38,10 @@ internal object FoundationSearchProtocol {
     )
     val capabilities = SearchCapabilities(
         serverCategories = setOf(SearchType.ALL) + wireTypes.keys,
-        localCategories = setOf(SearchType.TEXT,SearchType.COMIC),
+        localCategories = setOf(SearchType.TEXT,SearchType.COMIC,SearchType.AUTHOR,SearchType.NARRATOR),
         localCategoryBases = mapOf(SearchType.TEXT to SearchType.TEXT_AND_COMICS,
-            SearchType.COMIC to SearchType.TEXT_AND_COMICS),
+            SearchType.COMIC to SearchType.TEXT_AND_COMICS,
+            SearchType.AUTHOR to SearchType.PERSON,SearchType.NARRATOR to SearchType.PERSON),
         filters = wireFilters.keys.toSet(),
         mutuallyExclusiveFilters = listOf(
             setOf(SearchFilter.FORMAT_TEXT, SearchFilter.FORMAT_AUDIO),
@@ -81,7 +83,12 @@ internal object FoundationSearchProtocol {
         return BookReference("litres", "$type:$nativeId", title,authors=authors,coverUrl=cover,
             kind = if (person) BookKind.PERSON else BookKind.SERIES,
             itemCount = count(row.opt("arts_count")),
-            seriesIdentity = if (person) null else SeriesReference(nativeId,title))
+            seriesIdentity = if (person) null else SeriesReference(nativeId,title),
+            personRoles = if(!person) emptySet() else when(row.opt("role")) {
+                "author" -> setOf(PersonRole.AUTHOR)
+                "reader" -> setOf(PersonRole.NARRATOR)
+                else -> emptySet()
+            })
     }
 
     private fun facets(extra: JSONObject): Map<SearchFilter,SearchFacet>? {

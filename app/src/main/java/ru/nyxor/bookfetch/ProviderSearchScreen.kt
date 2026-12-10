@@ -396,7 +396,18 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     },
                     onOpenSerial=if(book.kind==BookKind.SERIAL && source.supportsSerial) ({openSerial(book)}) else null,
                     onOpenCollection=if(book.kind==BookKind.SERIES && source.supportsSeries) ({openSeries(book)}) else null,
-                    onSourceError={sourceOpenError=true})
+                    onSourceError={sourceOpenError=true},
+                    onOpenPersonWorks=if(source.supportsPersonWorks(book)) ({
+                        detailRoutes=detailRoutes+CatalogDetailRoute.Person(PersonWorksState(book))
+                    }) else null)
+            }
+        }
+        is CatalogDetailRoute.Person -> {
+            val source=registry.get(route.state.person.providerId)
+            if(source!=null) key(route) {
+                PersonWorksDialog(source,route.state,imageLoader,
+                    onOpen={detailRoutes=detailRoutes+CatalogDetailRoute.Book(it)},
+                    onClose={closeCatalogDetails()})
             }
         }
         is CatalogDetailRoute.Series -> {

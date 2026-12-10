@@ -13,6 +13,8 @@ object BookKind {
     fun downloadable(kind: String): Boolean = kind in setOf(TEXT, AUDIO, SERIAL, COMIC)
 }
 
+enum class PersonRole { AUTHOR, NARRATOR }
+
 data class SeriesReference(val id: String, val title: String, val position: Int? = null)
 
 /** Optional catalog display metadata; not an account or access state. */
@@ -39,8 +41,13 @@ data class BookReference(
     val relatedSeries: List<SeriesReference> = emptyList(),
     val metadata: BookMetadata = BookMetadata(),
     /** Native series identity for collection search results, not an edition ID. */
-    val seriesIdentity: SeriesReference? = null
+    val seriesIdentity: SeriesReference? = null,
+    /** Explicit catalog roles. A person ID is never a downloadable edition. */
+    val personRoles: Set<PersonRole> = emptySet()
 )
+
+data class PersonWorksPage(val books: List<BookReference>,val nextCursor: String?=null,
+    val limited: Boolean=false)
 
 data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false,
     val nextCursor: String? = null, val totalItems: Int? = null)
@@ -79,6 +86,10 @@ interface BookProvider {
     val supportsSeriesFromBook: Boolean get() = false
     val supportsSeriesById: Boolean get() = false
     val supportsSerial: Boolean get() = false
+    /** Optional public works catalog, only for supported person roles. */
+    fun supportsPersonWorks(person: BookReference): Boolean = false
+    suspend fun personWorks(person: BookReference,cursor: String?=null): PersonWorksPage =
+        throw CatalogFailure("unavailable")
     /** Categories returned by search, including non-downloadable collections. */
     val searchKinds: Set<String> get() = emptySet()
     val downloadKinds: Set<String> get() = emptySet()

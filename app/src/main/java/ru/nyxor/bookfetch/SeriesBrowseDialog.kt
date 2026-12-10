@@ -23,6 +23,7 @@ import ru.nyxor.bookfetch.provider.*
 internal sealed interface CatalogDetailRoute {
     data class Book(val book: BookReference): CatalogDetailRoute
     data class Series(val state: SeriesBrowseUiState): CatalogDetailRoute
+    data class Person(val state: PersonWorksState): CatalogDetailRoute
 }
 
 /** State survives opening a member card, and belongs only to this navigation entry. */

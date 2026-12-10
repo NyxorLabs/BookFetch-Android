@@ -11,12 +11,19 @@ enum class SearchType(private val kinds: Set<String>) {
     SERIAL(setOf(BookKind.SERIAL)),
     SERIES(setOf(BookKind.SERIES)),
     AUTHOR(setOf(BookKind.AUTHOR)),
+    NARRATOR(emptySet()),
     /** Text editions, including page-based comics; not a precise text-only count. */
     TEXT_AND_COMICS(setOf(BookKind.TEXT, BookKind.SERIAL, BookKind.COMIC)),
     /** A person result need not have an author role. */
     PERSON(setOf(BookKind.PERSON));
 
-    fun matches(item: BookReference): Boolean = this == ALL || item.kind in kinds
+    fun matches(item: BookReference): Boolean = when(this) {
+        AUTHOR -> item.kind==BookKind.AUTHOR ||
+            (item.kind==BookKind.PERSON && PersonRole.AUTHOR in item.personRoles)
+        NARRATOR -> item.kind==BookKind.PERSON && PersonRole.NARRATOR in item.personRoles
+        PERSON -> item.kind in setOf(BookKind.PERSON,BookKind.AUTHOR)
+        else -> this==ALL || item.kind in kinds
+    }
 }
 
 /** Independent source capabilities; no remote parameter names or access grants. */

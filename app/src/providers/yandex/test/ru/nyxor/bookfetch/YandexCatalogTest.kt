@@ -66,6 +66,63 @@ class YandexCatalogTest {
         Unit
     }
 
+    @Test fun personRolesAreExplicitAndIdentityCannotBeDownloaded() {
+        val page=YandexCatalogProvider.normalize(JSONObject("""{"data":{"search":{"page":[
+            {"__typename":"Person","uuid":"p","name":"Fixture","roles":["AUTHOR","NARRATOR"],"worksCount":8},
+            {"__typename":"Person","uuid":"q","name":"Translator","roles":["TRANSLATOR"]}
+        ]}}}"""))
+        val person=page.books.first()
+        assertEquals("Person:p",person.id)
+        assertEquals(setOf(PersonRole.AUTHOR,PersonRole.NARRATOR),person.personRoles)
+        assertTrue(SearchType.AUTHOR.matches(person))
+        assertTrue(SearchType.NARRATOR.matches(person))
+        assertFalse(SearchType.AUTHOR.matches(page.books.last()))
+        assertFalse(YandexCatalogProvider(OkHttpClient()).offersDownload(person))
+    }
+
+    @Test fun personSearchUsesNativeCategories()=runBlocking {
+        val types=mutableListOf<String>()
+        val client=OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer=okio.Buffer()
+            chain.request().body!!.writeTo(buffer)
+            types.add(JSONObject(buffer.readUtf8()).getJSONObject("variables")
+                .getJSONObject("query").getJSONArray("types").getString(0))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("Fixture").body("""{"data":{"search":{"page":[
+                    {"__typename":"Person","uuid":"p","name":"Fixture","roles":["AUTHOR","NARRATOR"]}
+                ]}}}""".toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client)
+        assertEquals("Person:p",provider.search(SearchRequest("fixture",SearchType.AUTHOR)).items.single().id)
+        assertEquals("Person:p",provider.search(SearchRequest("fixture",SearchType.NARRATOR)).items.single().id)
+        assertEquals(listOf("AUTHOR","NARRATOR"),types)
+        Unit
+    }
+
+    @Test fun authorWorksUsesPublicReadOnlyPageAndNoToken()=runBlocking {
+        val client=OkHttpClient.Builder().addInterceptor { chain ->
+            val request=chain.request()
+            assertEquals("GET",request.method)
+            assertEquals("/api/v5/authors/p/books",request.url.encodedPath)
+            assertEquals("author",request.url.queryParameter("role"))
+            assertEquals("25",request.url.queryParameter("per_page"))
+            assertEquals("1",request.url.queryParameter("page"))
+            assertNull(request.header("auth-token"))
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200)
+                .message("Fixture").body("""{"books":[{"uuid":"b","title":"Book","source_type":"html"}]}"""
+                    .toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client) { error("No account access") }
+        val person=BookReference("yandex","Person:p","Author",kind=BookKind.PERSON,
+            personRoles=setOf(PersonRole.AUTHOR))
+        val page=provider.personWorks(person)
+        assertEquals("TextBook:b",page.books.single().id)
+        assertNull(page.nextCursor)
+        assertFalse(page.limited)
+        assertFalse(provider.supportsPersonWorks(person.copy(personRoles=setOf(PersonRole.NARRATOR))))
+        Unit
+    }
+
     @Test fun normalizesAndDeduplicates() {
         val book = """{"__typename":"TextBook","book":{"uuid":"abc","name":"Example","authors":[{"name":"Author"}]}}"""
         val result = YandexCatalogProvider.normalize(JSONObject("""{"data":{"search":{"page":[$book,$book],"cursor":"next"}}}"""))

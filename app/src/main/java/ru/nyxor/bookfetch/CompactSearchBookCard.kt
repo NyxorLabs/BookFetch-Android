@@ -24,7 +24,12 @@ internal fun searchBookKindLabel(book: BookReference): Int=when(book.kind) {
     BookKind.COMIC -> if(book.providerId=="litres") R.string.kind_comic_pdf else R.string.kind_comic
     BookKind.SERIAL -> R.string.kind_serial
     BookKind.SERIES -> R.string.kind_series
-    BookKind.PERSON -> R.string.search_kind_person
+    BookKind.PERSON -> when(book.personRoles) {
+        setOf(PersonRole.AUTHOR) -> R.string.search_kind_author
+        setOf(PersonRole.NARRATOR) -> R.string.search_kind_narrator
+        setOf(PersonRole.AUTHOR,PersonRole.NARRATOR) -> R.string.search_kind_author_narrator
+        else -> R.string.search_kind_person
+    }
     BookKind.AUTHOR -> R.string.search_kind_author
     else -> R.string.kind_unknown
 }
