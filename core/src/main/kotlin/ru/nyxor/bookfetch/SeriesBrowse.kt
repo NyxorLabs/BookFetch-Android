@@ -39,6 +39,14 @@ object SeriesBrowse {
     fun seed(target: SeriesBrowseTarget, candidates: List<BookReference>): BookReference? =
         project(target,candidates).books.firstOrNull()
 
+    /** Direct catalog operation with explicit source identity, no seed required. */
+    suspend fun loadDirect(provider: BookProvider,target: SeriesBrowseTarget): SeriesContents {
+        if (provider.id!=target.providerId || !provider.supportsSeriesById ||
+            target.membership.id.isBlank()) throw CatalogFailure("unavailable")
+        val response=provider.seriesById(target.membership.id)
+        return project(target,provider.validateBooks(response.books),response.limited)
+    }
+
     /** Existing provider operation; no speculative lookup by series title or guessed ID. */
     suspend fun load(provider: BookProvider,target: SeriesBrowseTarget,seed: BookReference): SeriesContents {
         if (provider.id!=target.providerId || !provider.supportsSeriesFromBook ||

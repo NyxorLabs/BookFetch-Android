@@ -1,0 +1,5 @@
+# LITRES-SERIES-004 — alpha.56
+Observed browser HAR: GET series/727 and series/727/arts/facets with accept-version 2, limit=24, offset=0, o=order_in_series_asc, is_for_pda=false, show_unavailable=true. Both HTTP 200; six editions (three text, three audio), explicit series membership and positions 1–3, counters.all=6, next_page=null. No raw HAR, session values or book content committed.
+New public guest catalog direct-by-ID operation, no known seed required. Existing guest initialization and response checks retained. No fallback on refusal. First page only; nonterminal or missing pagination/count marks partial rather than guessing next_page. Guest availability of the observed browser route is a hypothesis pending phone QA. 
+Auto-load direct series from search, group by format, local text/audio filter, existing individual book details and authorized download dialogs. Existing Yandex collection path retained. Bulk original format selection, richer covers and full pagination deferred; no export changes.
+Regression tests for direct request, membership, terminal count, source isolation. CI pending. Main untouched.

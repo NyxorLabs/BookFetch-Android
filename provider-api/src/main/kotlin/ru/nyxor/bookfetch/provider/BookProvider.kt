@@ -76,6 +76,7 @@ interface BookProvider {
     val maxLoadedSearchResults: Int? get() = 500
     val supportsSeries: Boolean get() = false
     val supportsSeriesFromBook: Boolean get() = false
+    val supportsSeriesById: Boolean get() = false
     val supportsSerial: Boolean get() = false
     /** Categories returned by search, including non-downloadable collections. */
     val searchKinds: Set<String> get() = emptySet()
@@ -114,6 +115,7 @@ interface BookProvider {
     suspend fun series(bookId: String): SeriesContents = throw CatalogFailure("unavailable")
     suspend fun seriesMemberships(bookId: String): List<SeriesReference> = throw CatalogFailure("unavailable")
     suspend fun seriesForBook(bookId: String, seriesId: String): SeriesContents = throw CatalogFailure("unavailable")
+    suspend fun seriesById(seriesId: String): SeriesContents = throw CatalogFailure("unavailable")
     suspend fun serial(bookId: String): SerialContents = throw CatalogFailure("unavailable")
 }
 

@@ -181,11 +181,12 @@ internal object FoundationSearchProtocol {
 /** Public search over Foundation API. No per-book HTML requests. */
 internal class FoundationSearchCatalog private constructor(
     private val request: (String, Int) -> SearchPage,
-    private val unifiedRequest: (SearchRequest, Int) -> SearchResponse
+    private val unifiedRequest: (SearchRequest, Int) -> SearchResponse,
+    private val directSeriesRequest: ((String)->SeriesContents)? = null
 ) : BookProvider {
     private var exportAccount: FoundationAccount? = null
 
-    constructor(client: LitresFoundationAuth) : this(client::search, client::search)
+    constructor(client: LitresFoundationAuth) : this(client::search, client::search,client::seriesById)
     constructor() : this(LitresFoundationAuth(LITRES_FOUNDATION_APP_ID))
     constructor(request: (String, Int) -> SearchPage) : this(request, { _, _ ->
         throw CatalogFailure("unavailable")
@@ -199,6 +200,11 @@ internal class FoundationSearchCatalog private constructor(
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
     override val maxLoadedSearchResults: Int? = null
+    override val supportsSeriesById get() = directSeriesRequest!=null
+    override suspend fun seriesById(seriesId: String): SeriesContents = withContext(Dispatchers.IO) {
+        val load=directSeriesRequest ?: throw CatalogFailure("unavailable")
+        load(seriesId)
+    }
     override val supportsSeriesFromBook get() = exportAccount != null
     override suspend fun seriesMemberships(bookId: String) = withContext(Dispatchers.IO) {
         val account = exportAccount ?: throw CatalogFailure("unavailable")

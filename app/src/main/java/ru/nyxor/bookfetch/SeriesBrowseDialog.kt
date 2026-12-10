@@ -33,12 +33,13 @@ internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: Li
     val seed get()=SeriesBrowse.seed(target,contents.books)
 
     suspend fun refresh(provider: BookProvider) {
-        val member=seed ?: return
-        if(busy) return
+        val member=seed
+        if(busy || (!provider.supportsSeriesById && member==null)) return
         busy=true
         error=null
         try {
-            val result=SeriesBrowse.load(provider,target,member)
+            val result=if(provider.supportsSeriesById) SeriesBrowse.loadDirect(provider,target)
+                else SeriesBrowse.load(provider,target,requireNotNull(member))
             // Preserve explicit known members even when a server returns a partial page.
             val previous=contents.books
             val merged=(result.books+previous).distinctBy { it.id }
@@ -56,6 +57,10 @@ internal fun SeriesBrowseDialog(provider: BookProvider,state: SeriesBrowseUiStat
     onOpenMember: (BookReference)->Unit,onClose: ()->Unit) {
     val scope=rememberCoroutineScope()
     val language=LocalConfiguration.current.locales[0].language
+    LaunchedEffect(provider.id,state) {
+        if(provider.supportsSeriesById && !state.loaded && state.error==null) state.refresh(provider)
+    }
+    var selectedGroup by remember(state) { mutableIntStateOf(-1) }
     val groups=listOf(
         R.string.search_kind_text to setOf(BookKind.TEXT,BookKind.SERIAL),
         R.string.search_category_audio to setOf(BookKind.AUDIO),
@@ -70,8 +75,8 @@ internal fun SeriesBrowseDialog(provider: BookProvider,state: SeriesBrowseUiStat
                     style=MaterialTheme.typography.bodySmall)
                 if(state.contents.limited) Text(stringResource(R.string.series_browse_partial),
                     style=MaterialTheme.typography.bodySmall)
-                if(state.contents.books.isEmpty()) Text(stringResource(R.string.series_browse_empty))
-                if(provider.supportsSeriesFromBook && state.seed!=null) {
+                if(state.contents.books.isEmpty() && !state.busy) Text(stringResource(R.string.series_browse_empty))
+                if(provider.supportsSeriesById || (provider.supportsSeriesFromBook && state.seed!=null)) {
                     OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.refresh(provider) }},
                         modifier=Modifier.fillMaxWidth().testTag("series-browse-load")) {
                         Text(stringResource(if(state.loaded) R.string.series_browse_refresh else R.string.series_browse_load))
@@ -88,7 +93,17 @@ internal fun SeriesBrowseDialog(provider: BookProvider,state: SeriesBrowseUiStat
                         else -> R.string.search_failed
                     }),color=MaterialTheme.colorScheme.error)
                 }
-                groups.forEach { (label,kinds) ->
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected=selectedGroup==-1,onClick={selectedGroup=-1},
+                        label={Text(stringResource(R.string.search_category_all))})
+                    groups.take(2).forEachIndexed { index,(label,kinds) ->
+                        if(state.contents.books.any { it.kind in kinds })
+                            FilterChip(selected=selectedGroup==index,onClick={selectedGroup=index},
+                                label={Text(stringResource(if(index==0) R.string.search_category_short_books else R.string.search_category_audio))})
+                    }
+                }
+                groups.forEachIndexed { index,(label,kinds) ->
+                    if(selectedGroup!=-1 && selectedGroup!=index) return@forEachIndexed
                     val members=state.contents.books.filter { it.kind in kinds }
                     if(members.isNotEmpty()) {
                         HorizontalDivider()

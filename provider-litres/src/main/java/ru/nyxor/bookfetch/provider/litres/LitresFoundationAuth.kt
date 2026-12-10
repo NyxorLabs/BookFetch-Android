@@ -59,6 +59,7 @@ internal class LitresFoundationAuth(
         EBOOK_GROUPED("https://api.litres.ru/foundation/api/arts".toHttpUrl()),
         EBOOK_LINK("https://api.litres.ru/foundation/api/arts/files".toHttpUrl()),
         SERIES_DETAIL("https://api.litres.ru/foundation/api/series".toHttpUrl()),
+        SERIES_FACETS("https://api.litres.ru/foundation/api/series".toHttpUrl()),
         SERIES_AROUND("https://api.litres.ru/foundation/api/arts".toHttpUrl())
     }
 
@@ -107,15 +108,7 @@ internal class LitresFoundationAuth(
         if (!validAppId()) throw CatalogFailure("auth")
         if (query.trim().length !in 3..200 || offset < 0) throw CatalogFailure("invalid")
         return try {
-            val state = guestSearchState ?: State().also { fresh ->
-                request(fresh, Endpoint.HOME)
-                fresh.supersid = fresh.cookiesFor(Endpoint.HOME.url)
-                    .firstOrNull { it.name == "supersid" }?.value ?: invalid()
-                if (!headerValue(fresh.supersid)) invalid()
-                request(fresh, Endpoint.GUEST)
-                if (!headerValue(fresh.sid)) invalid()
-                guestSearchState = fresh
-            }
+            val state = guestState()
             val params = (listOf("q" to query.trim()) + options).toMutableList()
             if (offset > 0) params.add("offset" to offset.toString())
             normalize(apiPayload(request(state, Endpoint.SEARCH, query = params)))
@@ -140,6 +133,47 @@ internal class LitresFoundationAuth(
         } catch (_: IllegalArgumentException) {
             throw CatalogFailure("invalid")
         }
+    }
+
+    private fun guestState(): State = guestSearchState ?: State().also { fresh ->
+                request(fresh, Endpoint.HOME)
+                fresh.supersid = fresh.cookiesFor(Endpoint.HOME.url)
+                    .firstOrNull { it.name == "supersid" }?.value ?: invalid()
+                if (!headerValue(fresh.supersid)) invalid()
+                request(fresh, Endpoint.GUEST)
+                if (!headerValue(fresh.sid)) invalid()
+                guestSearchState = fresh
+            }
+
+    /** Public catalog only: the observed series ID and first-page facets request. */
+    @Synchronized fun seriesById(seriesId: String): SeriesContents {
+        if (!validAppId()) throw CatalogFailure("auth")
+        if (!seriesId.matches(Regex("[1-9][0-9]{0,17}"))) throw CatalogFailure("invalid")
+        return try {
+            val state=guestState()
+            val detail=data(request(state,Endpoint.SERIES_DETAIL,segments=listOf(seriesId)))
+            val raw=detail.opt("id")
+            require((raw is Int || raw is Long) && raw.toString()==seriesId)
+            val payload=apiPayload(request(state,Endpoint.SERIES_FACETS,
+                segments=listOf(seriesId,"arts","facets"),
+                query=listOf("is_for_pda" to "false","limit" to "24",
+                    "o" to "order_in_series_asc","offset" to "0","show_unavailable" to "true")))
+            FoundationSeriesProtocol.normalizeFacets(detail,payload,seriesId)
+        } catch(e: ProtocolError) {
+            throw CatalogFailure(when(val reason=e.result) {
+                is FoundationAuthResult.Rejected -> when(reason.status) {
+                    401,403 -> "auth"
+                    429 -> "rate"
+                    in 500..599 -> "network"
+                    else -> "unavailable"
+                }
+                FoundationAuthResult.ChallengeRequired -> "auth"
+                else -> "invalid"
+            })
+        } catch(e: CatalogFailure) { throw e }
+        catch(_: IOException) { throw CatalogFailure("network") }
+        catch(_: JSONException) { throw CatalogFailure("invalid") }
+        catch(_: IllegalArgumentException) { throw CatalogFailure("invalid") }
     }
 
     fun login(login: String, password: String): FoundationAuthResult {
@@ -468,7 +502,8 @@ internal class LitresFoundationAuth(
                 .header("supersid", state.supersid)
                 .header("app-id", appId)
         }
-        if (endpoint == Endpoint.SEARCH) builder.header("accept-version", "2")
+        if (endpoint == Endpoint.SEARCH || endpoint == Endpoint.SERIES_FACETS)
+            builder.header("accept-version", "2")
         val cookies = state.cookiesFor(url)
         if (cookies.isNotEmpty())
             builder.header("Cookie", cookies.joinToString("; ") { it.name + "=" + it.value })

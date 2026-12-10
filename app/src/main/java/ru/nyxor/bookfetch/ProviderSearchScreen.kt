@@ -364,7 +364,9 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     fun openCatalogSeries(target: SeriesBrowseTarget,seed: BookReference? = null) {
         val candidates=(listOfNotNull(seed)+books).distinctBy { it.providerId to it.id }
         // Avoid unbounded navigation if a member points back to its parent series.
-        val existing=detailRoutes.indexOfLast { it is CatalogDetailRoute.Series && it.state.target==target }
+        val existing=detailRoutes.indexOfLast { it is CatalogDetailRoute.Series &&
+            it.state.target.providerId==target.providerId &&
+            it.state.target.membership.id==target.membership.id }
         detailRoutes=if(existing>=0) detailRoutes.take(existing+1)
             else detailRoutes+CatalogDetailRoute.Series(SeriesBrowseUiState(target,candidates))
     }

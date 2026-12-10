@@ -45,6 +45,26 @@ class SeriesBrowseTest {
         override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
     }
 
+    @Test fun directSeriesDoesNotNeedKnownBook()=runBlocking {
+        var calls=0
+        val provider=object: BookProvider {
+            override val id="a"
+            override val supportsSeriesById=true
+            override suspend fun seriesById(seriesId: String): SeriesContents {
+                assertEquals("42",seriesId)
+                calls++
+                return SeriesContents(listOf(book("2",BookKind.AUDIO,2),first))
+            }
+            override suspend fun search(query: String,cursor: String?): SearchPage=error("Unexpected search")
+            override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
+        }
+        val result=SeriesBrowse.loadDirect(provider,target)
+        assertEquals(listOf("1","2"),result.books.map { it.id })
+        assertFalse(result.limited)
+        assertEquals(1,calls)
+        Unit
+    }
+
     @Test fun existingProviderOperationPreservesSeedAndMarksPartial()=runBlocking {
         val provider=Fixture(SeriesContents(listOf(book("2",BookKind.AUDIO,1)),limited=false))
         val result=SeriesBrowse.load(provider,target,first)

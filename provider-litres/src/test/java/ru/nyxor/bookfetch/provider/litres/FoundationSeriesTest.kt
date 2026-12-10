@@ -14,6 +14,54 @@ class FoundationSeriesTest {
         {"id":11,"title":"Text 1","art_type":0,"series":[{"id":813185,"name":"Fixture","art_order":1}]}
     ]}""")
 
+    @Test fun facetsRequireTerminalPageAndMatchingCount() {
+        val complete=JSONObject(payload.toString())
+            .put("pagination",JSONObject().put("next_page",JSONObject.NULL).put("previous_page",JSONObject.NULL))
+            .put("counters",JSONObject().put("all",4))
+        assertFalse(FoundationSeriesProtocol.normalizeFacets(detail,complete,"813185").limited)
+        complete.getJSONObject("pagination").put("next_page","opaque")
+        assertTrue(FoundationSeriesProtocol.normalizeFacets(detail,complete,"813185").limited)
+        complete.getJSONObject("pagination").put("next_page",JSONObject.NULL)
+        complete.getJSONObject("counters").put("all",8)
+        assertTrue(FoundationSeriesProtocol.normalizeFacets(detail,complete,"813185").limited)
+    }
+
+    @Test fun guestDirectSeriesUsesObservedPathWithoutSeed() {
+        val requests=mutableListOf<okhttp3.Request>()
+        val client=LitresFoundationAuth("1") { request ->
+            requests.add(request)
+            val builder=okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("fixture")
+            val body=when(request.url.encodedPath) {
+                "/" -> {
+                    builder.header("Set-Cookie","supersid=fixture-super; Path=/; Secure")
+                    "<html></html>"
+                }
+                "/foundation/api/auth/socials" -> {
+                    builder.header("Request-Session-Id","guest")
+                    "{}"
+                }
+                "/foundation/api/series/813185" -> JSONObject().put("status",200)
+                    .put("error",JSONObject.NULL).put("payload",JSONObject().put("data",detail)).toString()
+                "/foundation/api/series/813185/arts/facets" -> JSONObject().put("status",200)
+                    .put("error",JSONObject.NULL).put("payload",JSONObject(payload.toString())
+                        .put("pagination",JSONObject().put("next_page",JSONObject.NULL))
+                        .put("counters",JSONObject().put("all",4))).toString()
+                else -> error("Unexpected endpoint")
+            }
+            builder.body(okhttp3.ResponseBody.create(null,body)).build()
+        }
+        val result=client.seriesById("813185")
+        assertFalse(result.limited)
+        assertEquals(4,result.books.size)
+        assertEquals(4,requests.size)
+        assertEquals("2",requests.last().header("accept-version"))
+        assertEquals("24",requests.last().url.queryParameter("limit"))
+        assertEquals("0",requests.last().url.queryParameter("offset"))
+        assertEquals("order_in_series_asc",requests.last().url.queryParameter("o"))
+        assertTrue(requests.all { it.method=="GET" })
+    }
+
     @Test fun sortsMixedEditionsByKindAndOrder() {
         val result=FoundationSeriesProtocol.normalize(detail,payload,"813185")
         assertFalse(result.limited)
