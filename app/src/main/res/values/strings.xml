@@ -564,7 +564,7 @@
     <string name="account_library_finished_text">Finished ebooks</string>
     <string name="account_library_series">Followed series</string>
     <string name="account_library_qa_notice">Experimental account library. Only observed source filters are enabled.</string>
-    <string name="account_library_yandex_series_only">Followed series are available. The source does not currently allow book library requests through this API.</string>
+    <string name="account_library_yandex_text_and_series">Ebooks and followed series are available. The audiobook and comic library is not supported yet.</string>
     <string name="account_library_schema_error">The library query does not match the source schema.</string>
     <string name="account_library_invalid_response">The source returned an invalid library response.</string>
     <string name="account_library_diagnostic">Diagnostic code: %1$s</string>

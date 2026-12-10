@@ -101,8 +101,8 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
         item("paged-library-header") {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(if(source.id=="yandex" && views==setOf(AccountLibraryView.SERIES))
-                    R.string.account_library_yandex_series_only else R.string.account_library_qa_notice),
+                Text(stringResource(if(source.id=="yandex")
+                    R.string.account_library_yandex_text_and_series else R.string.account_library_qa_notice),
                     style=MaterialTheme.typography.bodySmall)
                 Row {
                     TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,true) }},

@@ -46,7 +46,7 @@ class YandexCatalogTest {
         assertEquals(2,requests)
     }
 
-    @Test fun libraryOnlyExposesVerifiedSeriesAndMakesNoUnsupportedRequests()=runBlocking {
+    @Test fun libraryOnlyExposesVerifiedRestViewsAndMakesNoUnsupportedRequests()=runBlocking {
         val requests=mutableListOf<okhttp3.Request>()
         val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
             val req=chain.request()
@@ -68,8 +68,9 @@ class YandexCatalogTest {
         }.build()
         assertTrue(YandexCatalogProvider(client).accountLibraryViews.isEmpty())
         val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
-        assertEquals(setOf(AccountLibraryView.SERIES),provider.accountLibraryViews)
-        for(view in AccountLibraryView.entries.filter { it!=AccountLibraryView.SERIES }) {
+        val supported=setOf(AccountLibraryView.TEXT,AccountLibraryView.ADDED_TEXT,AccountLibraryView.FINISHED_TEXT,AccountLibraryView.SERIES)
+        assertEquals(supported,provider.accountLibraryViews)
+        for(view in AccountLibraryView.entries.filter { it !in supported }) {
             try {
                 provider.accountLibraryPage(view)
                 fail("Unsupported view must fail")
@@ -85,6 +86,62 @@ class YandexCatalogTest {
         assertTrue(page.limited)
         assertNull(page.nextCursor)
         assertEquals(2,requests.size)
+    }
+
+    @Test fun restLibraryUsesCurrentProfileAndVerifiedSubsets()=runBlocking {
+        val requested=mutableListOf<String>()
+        val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+            val req=chain.request()
+            assertEquals("GET",req.method)
+            assertEquals("api.bookmate.yandex.net",req.url.host)
+            assertEquals("fixture-token",req.header("auth-token"))
+            val path=req.url.encodedPath
+            val body=if(path=="/api/v5/profile") """{"user":{"login":"fixture"}}""" else {
+                assertTrue(path in setOf("/api/v5/users/fixture/books","/api/v5/users/fixture/books/added","/api/v5/users/fixture/books/finished"))
+                assertEquals("20",req.url.queryParameter("per_page"))
+                val page=req.url.queryParameter("page")
+                requested.add(path+":"+page)
+                val count=if(path.endsWith("/books") && page=="1") 20 else 1
+                val state=if(path.endsWith("/finished")) "finished" else "reading"
+                val rows=org.json.JSONArray()
+                repeat(count) { i -> rows.put(JSONObject().put("uuid","b"+page+"_"+i).put("title","Fixture")
+                    .put("source_type","html").put("library_card",JSONObject().put("state",state))) }
+                JSONObject().put("books",rows).toString()
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("Fixture")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
+        val first=provider.accountLibraryPage(AccountLibraryView.TEXT)
+        assertEquals(20,first.books.size)
+        assertEquals("2",first.nextCursor)
+        val second=provider.accountLibraryPage(AccountLibraryView.TEXT,first.nextCursor)
+        assertEquals("TextBook:b2_0",second.books.single().id)
+        assertNull(second.nextCursor)
+        for(view in listOf(AccountLibraryView.ADDED_TEXT,AccountLibraryView.FINISHED_TEXT))
+            assertEquals(1,provider.accountLibraryPage(view).books.size)
+        assertEquals(listOf("/api/v5/users/fixture/books:1","/api/v5/users/fixture/books:2",
+            "/api/v5/users/fixture/books/added:1","/api/v5/users/fixture/books/finished:1"),requested)
+        try {
+            provider.accountLibraryPage(AccountLibraryView.TEXT,"02")
+            fail("Invalid cursor must fail")
+        } catch(e: CatalogFailure) { assertEquals("invalid",e.code) }
+        assertEquals(4,requested.size)
+    }
+
+    @Test fun restLibraryRejectsWrongSubsetDuplicateAndUnknownType() {
+        val row="""{"uuid":"b","title":"Fixture","source_type":"html","library_card":{"state":"finished"}}"""
+        val valid=JSONObject("""{"books":[$row]}""")
+        assertEquals("TextBook:b",YandexCatalogProvider.normalizeRestLibrary(valid,AccountLibraryView.FINISHED_TEXT,1,2).books.single().id)
+        assertThrows(CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeRestLibrary(valid,AccountLibraryView.ADDED_TEXT,1,2)
+        }
+        assertThrows(CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeRestLibrary(JSONObject("""{"books":[$row,$row]}"""),AccountLibraryView.TEXT,1,2)
+        }
+        assertThrows(CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeRestLibrary(JSONObject("""{"books":[${row.replace("html","unknown")}]}"""),AccountLibraryView.TEXT,1,2)
+        }
     }
 
     @Test fun libraryRejectsWrongProfileRepeatedCursorAndWrongKind() {
