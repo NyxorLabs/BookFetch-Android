@@ -20,6 +20,8 @@ class YandexCatalogTest {
         assertEquals("library_graphql_denied",YandexCatalogProvider.libraryGraphqlError(forbidden))
         val unknown=JSONObject("""{"errors":[{"message":"secret","extensions":{"code":"private fixture"}}]}""")
         assertEquals("library_graphql_error",YandexCatalogProvider.libraryGraphqlError(unknown))
+        val whitelist=JSONObject("""{"errors":[{"message":"Whitelist: query not found"}]}""")
+        assertEquals("library_graphql_unsupported",YandexCatalogProvider.libraryGraphqlError(whitelist))
         assertEquals("library_graphql_denied",assertThrows(CatalogFailure::class.java) {
             YandexCatalogProvider.normalizeLibrary(forbidden,"fixture",AccountLibraryView.OPENED,null)
         }.code)
@@ -30,7 +32,7 @@ class YandexCatalogTest {
         val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
             requests++
             val req=chain.request()
-            val profile=req.url.host=="api.bookmate.yandex.net"
+            val profile=req.url.encodedPath=="/api/v5/profile"
             val body=if(profile) """{"user":{"login":"fixture"}}""" else """{"message":"private fixture"}"""
             Response.Builder().request(req).protocol(Protocol.HTTP_1_1)
                 .code(if(profile) 200 else 403).message("Fixture")
@@ -38,54 +40,51 @@ class YandexCatalogTest {
         }.build()
         val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
         try {
-            provider.accountLibraryPage(AccountLibraryView.OPENED)
+            provider.accountLibraryPage(AccountLibraryView.SERIES)
             fail("Expected refusal")
         } catch(e: CatalogFailure) { assertEquals("library_http_403",e.code) }
         assertEquals(2,requests)
     }
 
-    @Test fun libraryNativeQaProbeUsesCurrentProfileAndOpaqueCursor()=runBlocking {
+    @Test fun libraryOnlyExposesVerifiedSeriesAndMakesNoUnsupportedRequests()=runBlocking {
         val requests=mutableListOf<okhttp3.Request>()
         val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
             val req=chain.request()
             requests.add(req)
             assertEquals("fixture-token",req.header("auth-token"))
             assertNull(req.header("Cookie"))
-            val body=when(req.url.host) {
-                "api.bookmate.yandex.net" -> {
-                    assertEquals("/api/v5/profile",req.url.encodedPath)
-                    """{"user":{"login":"fixture"}}"""
+            assertEquals("api.bookmate.yandex.net",req.url.host)
+            val body=when(req.url.encodedPath) {
+                "/api/v5/profile" -> """{"user":{"login":"fixture"}}"""
+                "/api/v5/users/fixture/series/following" -> {
+                    assertEquals("1",req.url.queryParameter("page"))
+                    assertEquals("20",req.url.queryParameter("per_page"))
+                    """{"series":[{"uuid":"s","title":"Fixture","following":true,"parts_count":3}]}"""
                 }
-                "api-gateway.bookmate.yandex.net" -> {
-                    val buffer=okio.Buffer()
-                    req.body!!.writeTo(buffer)
-                    val payload=JSONObject(buffer.readUtf8())
-                    assertEquals("GetUserLibrary",payload.getString("operationName"))
-                    val vars=payload.getJSONObject("variables")
-                    assertEquals("fixture",vars.getString("userLogin"))
-                    val params=vars.getJSONObject("params")
-                    assertEquals("ALL",params.getString("state"))
-                    assertEquals("AUDIOBOOK",params.getString("contentFilter"))
-                    assertEquals(20,params.getInt("step"))
-                    val first=params.getString("cursor").isEmpty()
-                    if(!first) assertEquals("opaque",params.getString("cursor"))
-                    val id=if(first) "a" else "b"
-                    val cursor=if(first) "opaque" else ""
-                    """{"data":{"user":{"login":"fixture","library":{"books":{"cursor":"$cursor","page":[{"__typename":"AudioBook","book":{"uuid":"$id","name":"Fixture"}}]}}}}}"""
-                }
-                else -> error("Unexpected host")
+                else -> error("Unexpected path")
             }
             Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("Fixture")
                 .body(body.toResponseBody("application/json".toMediaType())).build()
         }.build()
         assertTrue(YandexCatalogProvider(client).accountLibraryViews.isEmpty())
         val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
-        val first=provider.accountLibraryPage(AccountLibraryView.AUDIO)
-        val second=provider.accountLibraryPage(AccountLibraryView.AUDIO,first.nextCursor)
-        assertEquals("AudioBook:a",first.books.single().id)
-        assertEquals("AudioBook:b",second.books.single().id)
-        assertNull(second.nextCursor)
-        assertEquals(4,requests.size)
+        assertEquals(setOf(AccountLibraryView.SERIES),provider.accountLibraryViews)
+        for(view in AccountLibraryView.entries.filter { it!=AccountLibraryView.SERIES }) {
+            try {
+                provider.accountLibraryPage(view)
+                fail("Unsupported view must fail")
+            } catch(e: CatalogFailure) { assertEquals("unavailable",e.code) }
+        }
+        try {
+            provider.accountLibraryPage(AccountLibraryView.SERIES,"opaque")
+            fail("Unverified continuation must fail")
+        } catch(e: CatalogFailure) { assertEquals("unavailable",e.code) }
+        assertTrue(requests.isEmpty())
+        val page=provider.accountLibraryPage(AccountLibraryView.SERIES)
+        assertEquals("Series:s",page.books.single().id)
+        assertTrue(page.limited)
+        assertNull(page.nextCursor)
+        assertEquals(2,requests.size)
     }
 
     @Test fun libraryRejectsWrongProfileRepeatedCursorAndWrongKind() {

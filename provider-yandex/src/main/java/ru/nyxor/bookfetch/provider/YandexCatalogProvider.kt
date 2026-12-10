@@ -17,11 +17,10 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     override fun displayName(language: String) = if (language == "ru") "Яндекс Книги" else "Yandex Books"
     override val publicSearch = true
     override val supportsAccountLibrary get()=libraryEnabled
-    override val accountLibraryViews get()=if(libraryEnabled) AccountLibraryView.entries.toSet() else emptySet()
+    override val accountLibraryViews get()=if(libraryEnabled) setOf(AccountLibraryView.SERIES) else emptySet()
 
-    /** QA-only native transport probe for the HAR-observed read-only contract.
-     * Resolve the Books login from the current authenticated profile; never
-     * accept a caller-supplied login or replay browser credentials. */
+    /** QA-only followed series: the native gateway rejects the book-library
+     * operation. Expose only the verified REST capability. */
     override suspend fun accountLibraryPage(view: AccountLibraryView,cursor: String?): AccountLibraryPage {
         if(view !in accountLibraryViews) throw CatalogFailure("unavailable")
         if(cursor!=null && (cursor.isBlank() || cursor.length>4096 || cursor.any { it.isISOControl() }))
@@ -30,22 +29,13 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         val token=bookToken() ?: throw CatalogFailure("auth")
         fun request(url: String)=Request.Builder().url(url).header("Accept","application/json")
             .header("User-Agent","BookFetch-Android/1").header("auth-token",token)
-        // The native path and authorization are hypotheses to validate on the QA phone.
         val login=fetchJson(request("https://api.bookmate.yandex.net/api/v5/profile").build(),::libraryLogin)
         if(bookToken()!=token) throw CatalogFailure("auth")
-        val result=if(view==AccountLibraryView.SERIES) {
-            val url=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
-                .addPathSegments("api/v5/users").addPathSegment(login).addPathSegments("series/following")
-                .addQueryParameter("page","1").addQueryParameter("per_page","20")
-                .addQueryParameter("lang","ru").build()
-            fetchJson(request(url.toString()).build(),::normalizeFollowedSeries)
-        } else {
-            val payload=libraryPayload(login,view,cursor)
-            fetchJson(request("https://api-gateway.bookmate.yandex.net/graphql")
-                .post(payload.toString().toRequestBody("application/json".toMediaType())).build(),true) {
-                normalizeLibrary(it,login,view,cursor)
-            }
-        }
+        val url=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+            .addPathSegments("api/v5/users").addPathSegment(login).addPathSegments("series/following")
+            .addQueryParameter("page","1").addQueryParameter("per_page","20")
+            .addQueryParameter("lang","ru").build()
+        val result=fetchJson(request(url.toString()).build(),true,::normalizeFollowedSeries)
         if(bookToken()!=token) throw CatalogFailure("auth")
         return result
     }
@@ -473,22 +463,6 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                 throw CatalogFailure("invalid")
             return login
         }
-        private fun libraryFilter(view: AccountLibraryView): Pair<String,String?> = when(view) {
-            AccountLibraryView.OPENED -> "OPENED" to null
-            AccountLibraryView.ADDED_TEXT -> "ADDED" to "TEXTBOOK"
-            AccountLibraryView.FINISHED_TEXT -> "FINISHED" to "TEXTBOOK"
-            AccountLibraryView.TEXT -> "ALL" to "TEXTBOOK"
-            AccountLibraryView.AUDIO -> "ALL" to "AUDIOBOOK"
-            AccountLibraryView.COMIC -> "ALL" to "COMICBOOK"
-            AccountLibraryView.SERIES -> throw CatalogFailure("unavailable")
-        }
-        private fun libraryPayload(login: String,view: AccountLibraryView,cursor: String?): JSONObject {
-            val (state,filter)=libraryFilter(view)
-            return JSONObject().put("operationName","GetUserLibrary").put("query",LIBRARY_QUERY)
-                .put("variables",JSONObject().put("userLogin",login).put("params",JSONObject()
-                    .put("cursor",cursor ?: "").put("step",20).put("state",state)
-                    .put("contentFilter",filter ?: JSONObject.NULL)))
-        }
         /** Categorize errors using fixed output codes, not arbitrary server messages. */
         fun libraryGraphqlError(root: JSONObject): String? {
             val errors=root.optJSONArray("errors") ?: return null
@@ -504,10 +478,11 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                     code in setOf("GRAPHQL_VALIDATION_FAILED","GRAPHQL_PARSE_FAILED","BAD_USER_INPUT") ||
                         message.startsWith("Cannot query field ") || message.startsWith("Unknown argument ") ||
                         message.startsWith("Unknown type ") -> "library_graphql_schema"
+                    message.equals("Whitelist: query not found",ignoreCase=true) -> "library_graphql_unsupported"
                     else -> "library_graphql_error"
                 })
             }
-            return listOf("library_graphql_auth","library_graphql_denied","library_graphql_schema")
+            return listOf("library_graphql_auth","library_graphql_denied","library_graphql_schema","library_graphql_unsupported")
                 .firstOrNull { it in categories } ?: "library_graphql_error"
         }
         fun normalizeLibrary(root: JSONObject,login: String,view: AccountLibraryView,
@@ -572,36 +547,6 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             return AccountLibraryPage(items.values.toList(),limited=true)
         }
         // Minimal read-only selection of fields observed in the browser HAR.
-        // login is additionally selected from the existing User GraphQL schema
-        // to bind the response to the authenticated Books profile.
-        private val LIBRARY_QUERY="""
-query GetUserLibrary(${'$'}userLogin: String!, ${'$'}params: UserLibraryBooksParamsInput!) {
-  user(login: ${'$'}userLogin) {
-    login
-    library {
-      books(params: ${'$'}params) {
-        cursor
-        page {
-          __typename
-          ... on AudioBook { book { ...LibraryBook } listenersCount }
-          ... on TextBook { book { ...LibraryBook } readersCount }
-          ... on TextSerial { book { ...LibraryBook } episodes { total } readersCount }
-          ... on ComicBook { book { ...LibraryBook } readersCount }
-        }
-      }
-    }
-  }
-}
-fragment LibraryBook on Book {
-  uuid name annotation ageRestriction
-  cover { url ratio backgroundColorHex }
-  topics { name uuid totalBook }
-  publisher { uuid name }
-  translators { uuid name }
-  authors { uuid name roles }
-}
-"""
-
         // Search document adapted from stepan163s/yandex-book-api (MIT).
         // Original notice bundled in assets/licenses/yandex-book-api.txt.
         private val QUERY = """
