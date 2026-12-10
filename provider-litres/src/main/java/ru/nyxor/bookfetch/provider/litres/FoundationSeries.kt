@@ -33,7 +33,7 @@ internal object FoundationSeriesProtocol {
     fun normalizeFacets(detail: JSONObject,payload: JSONObject,seriesId: String): SeriesContents {
         val result=normalize(detail,payload,seriesId)
         val pagination=payload.optJSONObject("pagination")
-        val terminal=pagination?.has("next_page")==true && pagination.isNull("next_page")
+        val terminal=pagination!=null && pagination.has("next_page") && pagination.isNull("next_page")
         val total=(payload.optJSONObject("counters")?.opt("all") as? Int)?.takeIf { it>=0 }
         return result.copy(limited=result.limited || !terminal || total!=result.books.size)
     }

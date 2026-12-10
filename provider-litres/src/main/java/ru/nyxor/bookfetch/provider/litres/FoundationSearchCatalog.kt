@@ -10,6 +10,7 @@ import ru.nyxor.bookfetch.provider.BookProvider
 import ru.nyxor.bookfetch.provider.BookReference
 import ru.nyxor.bookfetch.provider.CatalogFailure
 import ru.nyxor.bookfetch.provider.SearchPage
+import ru.nyxor.bookfetch.provider.SeriesContents
 import ru.nyxor.bookfetch.provider.EbookFormat
 import ru.nyxor.bookfetch.provider.SearchType
 import ru.nyxor.bookfetch.provider.SearchFilter

@@ -12,6 +12,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.CatalogFailure
 import ru.nyxor.bookfetch.provider.SearchPage
+import ru.nyxor.bookfetch.provider.SeriesContents
 import ru.nyxor.bookfetch.provider.SearchRequest
 import ru.nyxor.bookfetch.provider.SearchResponse
 import ru.nyxor.bookfetch.provider.EbookFormat
