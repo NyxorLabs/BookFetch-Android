@@ -13,6 +13,29 @@ import okhttp3.Response
 import okhttp3.Protocol
 
 class YandexCatalogTest {
+    @Test fun restAuthorBooksPreserveObjectCreditsAndValidatedCover() {
+        val page=YandexCatalogProvider.normalizeAuthorBooks(JSONObject("""{"books":[
+            {"uuid":"b","title":"Fixture","source_type":"html","authors":"Author",
+             "authors_objects":[{"uuid":"p","name":"Author"}],
+             "cover":{"large":"https://api.bookmate.yandex.net/assets/books/fixture.jpg","small":"https://evil.example/cover.jpg"},
+             "readers_count":21,"age_restriction":16,"paper_pages":397},
+            {"uuid":"c","title":"Fixture 2","source_type":"html","authors":"Display Only",
+             "cover":{"large":"https://evil.example/cover.jpg","small":"https://api.bookmate.ru/assets/books/small.png"}},
+            {"uuid":"d","title":"Fixture 3","source_type":"html","cover":{"url":"https://evil.example/a.jpg"}}
+        ]}"""),1)
+        val first=page.books[0]
+        assertEquals(listOf("Author"),first.authors)
+        assertEquals("https://api.bookmate.yandex.net/assets/books/fixture.jpg",first.coverUrl)
+        assertEquals(listOf("Person:p"),first.linkedPeople().map { it.id })
+        assertEquals(21,first.metadata.readersCount)
+        assertEquals(16,first.metadata.minimumAge)
+        assertEquals(397,first.metadata.paperPages)
+        assertEquals(listOf("Display Only"),page.books[1].authors)
+        assertTrue(page.books[1].linkedPeople().isEmpty())
+        assertEquals("https://api.bookmate.ru/assets/books/small.png",page.books[1].coverUrl)
+        assertNull(page.books[2].coverUrl)
+    }
+
     @Test fun unifiedAdapterUsesVerifiedServerTypesAndCursor() = runBlocking {
         val bodies=mutableListOf<JSONObject>()
         val client=OkHttpClient.Builder().addInterceptor { chain ->

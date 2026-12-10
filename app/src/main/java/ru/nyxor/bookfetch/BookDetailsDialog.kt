@@ -17,10 +17,10 @@ import coil.ImageLoader
 import coil.compose.AsyncImage
 import ru.nyxor.bookfetch.provider.*
 
-/** Immediate catalog metadata. Opening this dialog does not issue a request. */
+/** Immediate catalog metadata. Opening this page does not issue a request. */
 @Composable
-internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imageLoader: ImageLoader,
-    onClose: ()->Unit, onOpenSeries: ((SeriesReference)->Unit)? = null,
+internal fun BookDetailsPage(provider: BookProvider, book: BookReference, imageLoader: ImageLoader,
+    route: CatalogDetailRoute.Book,modifier: Modifier,onClose: ()->Unit, onOpenSeries: ((SeriesReference)->Unit)? = null,
     queued: DownloadJobEntity? = null,engineError: Boolean=false,adding: Boolean=false,
     message: Int?=null,actionsEnabled: Boolean=true,onDownload: ()->Unit={},
     onOpenDownloads: ()->Unit={},onOpenSerial: (()->Unit)?=null,
@@ -41,11 +41,10 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
         BookKind.AUTHOR -> R.string.search_kind_author
         else -> R.string.kind_unknown
     }
-    AlertDialog(onDismissRequest=onClose,
-        title={Text(stringResource(R.string.book_details_open))},
-        text={
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag("book-details-content"),
-                verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        CatalogPageHeader(stringResource(R.string.book_details_open),provider.displayName(language),onClose)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(route.scroll).testTag("book-details-content"),
+            verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     if(cover!=null) AsyncImage(model=cover,imageLoader=imageLoader,contentDescription=null,
                         modifier=Modifier.width(88.dp).height(126.dp))
@@ -117,10 +116,10 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                 details.annotation?.let { annotation ->
                     HorizontalDivider()
                     Text(stringResource(R.string.book_details_annotation),style=MaterialTheme.typography.titleSmall)
-                    var expanded by remember(book.id) { mutableStateOf(false) }
+                    val expanded=route.annotationExpanded
                     Text(annotation,maxLines=if(expanded) Int.MAX_VALUE else 5,
                         overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    if(annotation.length>180 || annotation.count { it=='\n' }>4) TextButton(onClick={expanded=!expanded}) {
+                    if(annotation.length>180 || annotation.count { it=='\n' }>4) TextButton(onClick={route.annotationExpanded=!expanded}) {
                         Text(stringResource(if(expanded) R.string.book_details_annotation_less else R.string.book_details_annotation_more))
                     }
                 }
@@ -175,9 +174,7 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                     },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_source)) }
                 }
                 if(sourceError) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton={TextButton(onClick=onClose,modifier=Modifier.testTag("book-details-close")) {
-            Text(stringResource(R.string.book_details_close))
-        }})
+                Spacer(Modifier.height(8.dp))
+        }
+    }
 }

@@ -97,18 +97,19 @@ internal fun PersonWorksPage(provider: BookProvider,catalog: PersonCatalogState,
     val shown=state.books.filter { state.filterCategory.matches(it) && matchesCatalogFilter(it,state.filterQuery) }
     Column(modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         CatalogPageHeader(catalog.person.title,provider.displayName(language)+" · "+
-            stringResource(searchBookKindLabel(catalog.person)),onClose)
+            stringResource(searchBookKindLabel(catalog.person)),onClose,
+            cover=catalog.person.coverUrl?.let(provider::publicCoverUrl),imageLoader=imageLoader)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("person-works-list"),
             state=state.scroll,verticalArrangement=Arrangement.spacedBy(6.dp)) {
             item("person-header") {
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    if(catalog.modes.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         catalog.modes.forEach { mode ->
                             FilterChip(selected=catalog.mode==mode,enabled=!state.busy,
                                 onClick={catalog.select(mode)},label={Text(stringResource(when(mode) {
-                                    PersonWorksMode.AUTHOR_TEXT -> R.string.person_open_text_works
-                                    PersonWorksMode.AUTHOR_SEARCH -> R.string.person_open_author_search
-                                    PersonWorksMode.NARRATOR_SEARCH -> R.string.person_open_narrator_search
+                                    PersonWorksMode.AUTHOR_TEXT -> R.string.person_mode_books
+                                    PersonWorksMode.AUTHOR_SEARCH -> R.string.person_mode_works
+                                    PersonWorksMode.NARRATOR_SEARCH -> R.string.person_mode_narrated
                                 }))})
                         }
                     }
@@ -119,8 +120,9 @@ internal fun PersonWorksPage(provider: BookProvider,catalog: PersonCatalogState,
                         Text(stringResource(R.string.person_works_partial))
                     state.error?.let { CatalogPageError(it) }
                     if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        categories.filter { type -> type==SearchType.ALL || state.books.any(type::matches) }.forEach { type ->
+                    val types=categories.filter { type -> type!=SearchType.ALL && state.books.any(type::matches) }
+                    if(types.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        (listOf(SearchType.ALL)+types).forEach { type ->
                             FilterChip(selected=state.filterCategory==type,onClick={state.filterCategory=type},
                                 label={Text(stringResource(unifiedCategoryLabel(type)))})
                         }

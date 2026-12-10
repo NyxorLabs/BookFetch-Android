@@ -392,36 +392,10 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         else if(enqueueBusy==null && !batchBusy && pending==null) prepareDownload(book)
     }
     val catalogPage=activeCatalogPage(detailRoutes)
-    BackHandler(enabled=detailRoutes.isNotEmpty() && detailRoutes.lastOrNull() !is CatalogDetailRoute.Book &&
+    BackHandler(enabled=detailRoutes.isNotEmpty() &&
         pending==null && serialBook==null && seriesBook==null && !batchBusy &&
         (catalogPage as? CatalogDetailRoute.Series)?.state?.batchOpen!=true) { closeCatalogDetails() }
 
-    when(val route=detailRoutes.lastOrNull()) {
-        is CatalogDetailRoute.Book -> {
-            val book=route.book
-            val source=providerFor(book)
-            if(source!=null && pending==null && serialBook==null && seriesBook==null) key(route) {
-                val queued=byBook[book.providerId to book.id]
-                BookDetailsDialog(source,book,imageLoader,onClose={closeCatalogDetails()},
-                    onOpenSeries={ membership ->
-                        SeriesBrowse.fromMember(book,membership)?.let { target -> openCatalogSeries(target,book) }
-                    },
-                    queued=queued,engineError=engineError,adding=enqueueBusy==bookKey(book),
-                    message=enqueueMessages[bookKey(book)],actionsEnabled=enqueueBusy==null && !batchBusy,
-                    onDownload={prepareDownload(book)},onOpenDownloads={
-                        onOpenDownloads()
-                    },
-                    onOpenSerial=if(book.kind==BookKind.SERIAL && source.supportsSerial) ({openSerial(book)}) else null,
-                    onOpenCollection=if(book.kind==BookKind.SERIES && source.supportsSeries) ({openCatalogBook(book)}) else null,
-                    onSourceError={sourceOpenError=true},
-                    onOpenPersonWorks=if(source.personWorksModes(book).isNotEmpty()) ({ mode ->
-                        openPerson(book,mode)
-                    }) else null,
-                    onOpenPerson={ person -> if(person.providerId==book.providerId) openPerson(person) })
-            }
-        }
-        else -> Unit
-    }
     pending?.let { book ->
         val provider=providerFor(book) ?: return@let
         if ((provider.supportsEbookFormats && book.kind == BookKind.TEXT) ||
@@ -469,6 +443,33 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.comic_download; else -> R.string.epub_download}))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.search_cancel_action)) } })
+    }
+    when(val route=detailRoutes.lastOrNull()) {
+        is CatalogDetailRoute.Book -> {
+            val book=route.book
+            val source=providerFor(book)
+            if(source!=null) key(route) {
+                val queued=byBook[book.providerId to book.id]
+                BookDetailsPage(source,book,imageLoader,route,modifier,onClose={closeCatalogDetails()},
+                    onOpenSeries={ membership ->
+                        SeriesBrowse.fromMember(book,membership)?.let { target -> openCatalogSeries(target,book) }
+                    },
+                    queued=queued,engineError=engineError,adding=enqueueBusy==bookKey(book),
+                    message=enqueueMessages[bookKey(book)],actionsEnabled=enqueueBusy==null && !batchBusy,
+                    onDownload={prepareDownload(book)},onOpenDownloads={
+                        onOpenDownloads()
+                    },
+                    onOpenSerial=if(book.kind==BookKind.SERIAL && source.supportsSerial) ({openSerial(book)}) else null,
+                    onOpenCollection=if(book.kind==BookKind.SERIES && source.supportsSeries) ({openCatalogBook(book)}) else null,
+                    onSourceError={sourceOpenError=true},
+                    onOpenPersonWorks=if(source.personWorksModes(book).isNotEmpty()) ({ mode ->
+                        openPerson(book,mode)
+                    }) else null,
+                    onOpenPerson={ person -> if(person.providerId==book.providerId) openPerson(person) })
+            }
+            return
+        }
+        else -> Unit
     }
     when(val route=catalogPage) {
         is CatalogDetailRoute.Person -> {

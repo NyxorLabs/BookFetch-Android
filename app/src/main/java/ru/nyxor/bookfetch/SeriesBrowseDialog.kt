@@ -23,7 +23,10 @@ import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
 internal sealed interface CatalogDetailRoute {
-    data class Book(val book: BookReference): CatalogDetailRoute
+    data class Book(val book: BookReference): CatalogDetailRoute {
+        val scroll=androidx.compose.foundation.ScrollState(0)
+        var annotationExpanded by mutableStateOf(false)
+    }
     data class Series(val state: SeriesBrowseUiState): CatalogDetailRoute
     data class Person(val catalog: PersonCatalogState): CatalogDetailRoute
 }

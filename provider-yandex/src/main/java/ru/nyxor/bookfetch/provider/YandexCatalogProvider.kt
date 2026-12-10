@@ -275,12 +275,13 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             return BookMetadata(
                 languageCode=(book.opt("language") as? String)?.takeIf { it.matches(Regex("[a-z]{2,3}")) },
                 publicationDate=catalogDate(book.opt("publication_date")),
-                minimumAge=(book.opt("ageRestriction") as? Int)?.takeIf { it in 0..21 },
+                minimumAge=((book.opt("ageRestriction") as? Int) ?: (book.opt("age_restriction") as? Int))?.takeIf { it in 0..21 },
                 annotation=displayAnnotation(book.opt("annotation")),
                 topics=catalogLabels(book.optJSONArray("topics")),
                 tags=catalogLabels(book.optJSONArray("tags")),
                 writtenYear=year,paperPages=pages,
-                readersCount=(entry.opt("readersCount") as? Int)?.takeIf { it>=0 && kind!=BookKind.AUDIO },
+                readersCount=((entry.opt("readersCount") as? Int) ?: (book.opt("readers_count") as? Int))
+                    ?.takeIf { it>=0 && kind!=BookKind.AUDIO },
                 listenersCount=(entry.opt("listenersCount") as? Int)?.takeIf { it>=0 && kind==BookKind.AUDIO })
         }
 
@@ -332,11 +333,16 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             val position = sequenceOf(row.opt("position_label"),row.opt("position"))
                 .mapNotNull { when(it) { is String -> clean(it); is Number -> it.toString(); else -> null } }
                 .firstOrNull { it.isNotBlank() } ?: ordinal.toString()
-            val authors = resource.optJSONArray("authors")
-            val names = (0 until minOf(authors?.length() ?: 0,30)).mapNotNull {
-                authors?.optJSONObject(it)?.let { author -> clean(author.optString("name")).takeIf(String::isNotBlank) }
-            }.distinct()
-            val cover = resource.optJSONObject("cover")?.optString("url")?.let(::publicCover)
+            // REST book objects use authors_objects and cover.small/large;
+            // series fixtures also support the older object-array and cover.url shape.
+            val authors = resource.optJSONArray("authors_objects") ?: resource.optJSONArray("authors")
+            val names = personNames(authors).ifEmpty {
+                listOfNotNull((resource.opt("authors") as? String)?.let(::clean)?.takeIf(String::isNotBlank))
+            }
+            val image = resource.optJSONObject("cover")
+            val cover = listOf("url","large","small").firstNotNullOfOrNull { field ->
+                (image?.opt(field) as? String)?.let(::publicCover)
+            }
             return BookReference("yandex","$kind:$uid",title,names,cover,kind,
                 "https://books.yandex.ru/${paths.getValue(kind)}/$uid",position,
                 publisher=publisherName(resource),translators=personNames(resource.optJSONArray("translators")),

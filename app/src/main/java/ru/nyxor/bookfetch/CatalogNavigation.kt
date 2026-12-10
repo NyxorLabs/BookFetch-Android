@@ -3,6 +3,8 @@ package ru.nyxor.bookfetch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import coil.ImageLoader
+import coil.compose.AsyncImage
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -31,11 +33,14 @@ internal fun activeCatalogPage(routes: List<CatalogDetailRoute>): CatalogDetailR
     routes.lastOrNull { it !is CatalogDetailRoute.Book }
 
 @Composable
-internal fun CatalogPageHeader(title: String,subtitle: String,onBack:()->Unit,enabled: Boolean=true) {
+internal fun CatalogPageHeader(title: String,subtitle: String,onBack:()->Unit,enabled: Boolean=true,
+    cover: String?=null,imageLoader: ImageLoader?=null) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         TextButton(onClick=onBack,enabled=enabled,modifier=Modifier.testTag("catalog-back")) {
             Text("‹ "+stringResource(R.string.series_browse_back))
         }
+        if(cover!=null && imageLoader!=null) AsyncImage(model=cover,imageLoader=imageLoader,
+            contentDescription=null,modifier=Modifier.padding(end=8.dp).size(44.dp))
         Column(Modifier.weight(1f)) {
             Text(title,style=MaterialTheme.typography.titleMedium,maxLines=2)
             Text(subtitle,style=MaterialTheme.typography.bodySmall)
