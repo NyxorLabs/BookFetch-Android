@@ -11,7 +11,9 @@
     <application android:name=".BookFetchApplication" android:allowBackup="false" android:label="${bookfetchAppLabel}"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/Theme.BookFetch"
         android:localeConfig="@xml/locales_config" android:usesCleartextTraffic="false" android:supportsRtl="true">
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- Compose adapts to size changes without discarding the active library/session. -->
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

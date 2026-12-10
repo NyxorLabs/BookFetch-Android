@@ -161,6 +161,10 @@
     <string name="queue_retry">Download from the beginning</string>
     <string name="queue_remove">Delete</string>
     <string name="queue_more_actions">More download actions</string>
+    <string name="queue_output_missing">Saved files are missing.</string>
+    <string name="queue_output_partial">Some recorded files are missing.</string>
+    <string name="queue_output_unknown">Could not check whether files are present. Check storage access.</string>
+    <string name="queue_redownload_warning">Download this edition again using the saved format and profile? This replaces the old download record. Any remaining published files are kept on the device; a new copy may use a different name.</string>
     <string name="storage_default">Downloads (default)</string>
     <string name="storage_default_note">Files are saved in the public Downloads folder.</string>
     <string name="storage_reset">Use Downloads folder</string>

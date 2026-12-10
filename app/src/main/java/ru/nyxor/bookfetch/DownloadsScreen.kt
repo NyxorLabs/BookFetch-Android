@@ -63,6 +63,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
     fun isBusy(id: String) = busy[id] == true || id in removing
     var pendingCancel by remember { mutableStateOf<String?>(null) }
     var pendingRetry by remember { mutableStateOf<String?>(null) }
+    var pendingRetryMissing by remember { mutableStateOf(false) }
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
     var deleteFiles by rememberSaveable { mutableStateOf(false) }
     fun change(id: String, action: suspend () -> Unit) {
@@ -97,7 +98,9 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             }
         )
     }
-    val retrying=jobs.firstOrNull { it.id==pendingRetry && queue.hasHandler(it.providerId) && QueueStates.canRetry(it) && it.id !in removing }
+    val retrying=jobs.firstOrNull { it.id==pendingRetry && queue.hasHandler(it.providerId) &&
+        (if(pendingRetryMissing) it.state==QueueStates.COMPLETED && !it.outputUri.isNullOrBlank()
+         else QueueStates.canRetry(it)) && it.id !in removing }
     LaunchedEffect(pendingRetry,retrying?.id) {
         if(pendingRetry!=null && retrying==null) pendingRetry=null
     }
@@ -108,7 +111,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DownloadConfirmationIdentity(row.title,savedKindLabel(row),when { row.isAudio -> null; row.isComic -> comicFormatLabel(row); else -> row.ebookFormat?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }?.let(::ebookFormatLabel) ?: "EPUB" })
-                    Text(stringResource(R.string.queue_retry_warning))
+                    Text(stringResource(if(pendingRetryMissing) R.string.queue_redownload_warning else R.string.queue_retry_warning))
                     Text(stringResource(when {row.isAudio -> R.string.audio_confirm; row.isComic -> R.string.comic_confirm; else -> R.string.epub_confirm}))
                     if(row.isComic && row.ebookFormat != "pdf") Text(stringResource(R.string.cbz_cdn_notice))
                     if (row.isAudio) {
@@ -119,10 +122,17 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 }
             },
             confirmButton = { TextButton(enabled = !isBusy(id), onClick = {
+                val missing=pendingRetryMissing
                 pendingRetry = null
                 change(id) {
-                    queue.retry(id, exportAuthorized = true)
-                    DownloadForegroundService.requestStart(context, queue)
+                    val accepted=if(missing) queue.retryMissing(id,row.outputUri,true) {
+                        SavedBookAccess.presence(context,it)
+                    } else {
+                        queue.retry(id, exportAuthorized = true)
+                        true
+                    }
+                    if(accepted) DownloadForegroundService.requestStart(context, queue)
+                    else error=true
                 }
             }) { Text(stringResource(R.string.queue_retry)) } },
             dismissButton = { TextButton(onClick = { pendingRetry = null }) {
@@ -207,6 +217,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 Text(stringResource(heading),style=MaterialTheme.typography.titleMedium)
             }
             items(rows,key={"job-"+it.id},contentType={"job"}) { job ->
+                val presence=rememberSavedOutputPresence(job,job.id in removing)
                 DownloadQueueCard(job,imageLoader,providers,language,queue.hasHandler(job.providerId),
                     isBusy(job.id),removing[job.id],removalErrors[job.id],
                     onPause={change(job.id) { queue.pause(job.id) }},
@@ -214,11 +225,28 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                         queue.resume(job.id)
                         DownloadForegroundService.requestStart(context, queue)
                     }},
-                    onCancel={pendingCancel=job.id},onRetry={pendingRetry=job.id},
-                    onRemove={deleteFiles=false;pendingDelete=job.id})
+                    onCancel={pendingCancel=job.id},onRetry={pendingRetryMissing=job.state==QueueStates.COMPLETED;pendingRetry=job.id},
+                    onRemove={deleteFiles=false;pendingDelete=job.id},presence=presence)
             }
         }
     }
+}
+
+/** Only composed rows are checked; repeat on returning from a file manager. */
+@Composable
+private fun rememberSavedOutputPresence(job: DownloadJobEntity,removing: Boolean): SavedOutputPresence? {
+    if(job.state!=QueueStates.COMPLETED || removing || job.outputUri.isNullOrBlank()) return null
+    val context=LocalContext.current
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var revision by remember(job.id,job.outputUri) { mutableIntStateOf(0) }
+    DisposableEffect(lifecycle,job.id,job.outputUri) {
+        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_RESUME) revision++ }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var presence by remember(job.id,job.outputUri,revision) { mutableStateOf<SavedOutputPresence?>(null) }
+    LaunchedEffect(job.id,job.outputUri,revision) { presence=SavedBookAccess.presence(context,job) }
+    return presence
 }
 
 /** Shared queue card for every provider. Queue mutations remain in DownloadsScreen. */
@@ -227,7 +255,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
 internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
     providers: ProviderRegistry,language: String,sourceAvailable: Boolean,busy: Boolean,
     removing: Boolean?,removalError: String?,onPause:()->Unit,onResume:()->Unit,
-    onCancel:()->Unit,onRetry:()->Unit,onRemove:()->Unit) {
+    onCancel:()->Unit,onRetry:()->Unit,onRemove:()->Unit,presence: SavedOutputPresence?=null) {
     val canRemove=QueueStates.canRemove(job.state) && removing==null
     var menu by remember(job.id) { mutableStateOf(false) }
     LaunchedEffect(canRemove,busy) { if(!canRemove || busy) menu=false }
@@ -254,7 +282,20 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
             DownloadJobSummary(job,queueCard=true)
             if(!sourceAvailable && job.state!=QueueStates.COMPLETED)
                 Text(stringResource(R.string.queue_source_missing),style=MaterialTheme.typography.bodySmall)
-            if(job.state==QueueStates.COMPLETED && removing==null) SavedBookActions(job)
+            if(job.state==QueueStates.COMPLETED && removing==null) {
+                when(presence) {
+                    SavedOutputPresence.MISSING -> Text(stringResource(R.string.queue_output_missing),
+                        color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                    SavedOutputPresence.PARTIAL -> Text(stringResource(R.string.queue_output_partial),
+                        color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                    SavedOutputPresence.UNKNOWN -> Text(stringResource(R.string.queue_output_unknown),
+                        style=MaterialTheme.typography.bodySmall)
+                    else -> Unit
+                }
+                if(presence!=SavedOutputPresence.MISSING) SavedBookActions(job)
+                if(!sourceAvailable && presence?.allowsRedownload==true)
+                    Text(stringResource(R.string.queue_source_missing),style=MaterialTheme.typography.bodySmall)
+            }
             removalError?.let { code ->
                 Text(stringResource(if(code=="delete_file") R.string.queue_delete_failed else R.string.queue_error),
                     color=MaterialTheme.colorScheme.error)
@@ -268,7 +309,8 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
                 val pause=QueueStates.canPause(job)
                 val resume=sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized
                 val cancel=QueueStates.canCancel(job)
-                val retry=sourceAvailable && QueueStates.canRetry(job)
+                val retry=sourceAvailable && (QueueStates.canRetry(job) ||
+                    (job.state==QueueStates.COMPLETED && presence?.allowsRedownload==true))
                 if(pause || resume || cancel || retry) FlowRow(Modifier.fillMaxWidth(),
                     horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     if(pause) OutlinedButton(enabled=!busy,onClick=onPause,modifier=Modifier.testTag("pause-job-"+job.id)) {

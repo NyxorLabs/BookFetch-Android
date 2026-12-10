@@ -2,6 +2,12 @@ package ru.nyxor.bookfetch
 
 import android.content.ClipData
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Process
+import android.provider.MediaStore
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,6 +19,7 @@ import java.io.File
 import java.util.Locale
 import ru.nyxor.bookfetch.provider.EbookFormat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -27,7 +34,79 @@ internal data class SavedBookMember(val uri: Uri,val name: String,val mime: Stri
     val originalAudioZip: Boolean = false)
 internal data class SavedBookMembers(val files: List<SavedBookMember>,val missing: Boolean)
 
+internal enum class SavedOutputPresence {
+    PRESENT, MISSING, PARTIAL, UNKNOWN;
+    val allowsRedownload: Boolean get() = this==MISSING || this==PARTIAL
+}
+
 internal object SavedBookAccess {
+    /** Metadata only. A null cursor, invalid reference, inaccessible volume or
+     * revoked grant is not evidence that the file has been deleted. */
+    private fun entryPresence(context: Context,entry: AudioOutputFile): SavedOutputPresence {
+        return try {
+            val uri=Uri.parse(entry.reference)
+            require(uri.encodedQuery==null && uri.encodedFragment==null && uri.userInfo==null)
+            when(uri.scheme) {
+                "content" -> {
+                    if(uri.authority=="media") {
+                        val parts=uri.pathSegments
+                        require(Build.VERSION.SDK_INT>=29 && parts.size==3 && parts[1]=="downloads" &&
+                            (parts[2].toLongOrNull() ?: -1)>0)
+                        val volumes=MediaStore.getExternalVolumeNames(context)
+                        if(volumes.isEmpty() || (parts[0]!="external" && parts[0] !in volumes))
+                            return SavedOutputPresence.UNKNOWN
+                    } else {
+                        require(DocumentsContract.isDocumentUri(context,uri))
+                        // A revoked SAF grant may look like an empty query on some providers.
+                        if(context.checkUriPermission(uri,Process.myPid(),Process.myUid(),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION)!=PackageManager.PERMISSION_GRANTED)
+                            return SavedOutputPresence.UNKNOWN
+                    }
+                    context.contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)
+                        ?.use { if(it.moveToFirst()) SavedOutputPresence.PRESENT else SavedOutputPresence.MISSING }
+                        ?: SavedOutputPresence.UNKNOWN
+                }
+                "file" -> {
+                    require(Build.VERSION.SDK_INT<=28 && uri.authority.isNullOrEmpty())
+                    @Suppress("DEPRECATION")
+                    val root=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
+                    val file=File(requireNotNull(uri.path))
+                    require(file.absoluteFile==file.canonicalFile && file.path.startsWith(root.path+File.separator))
+                    if(!root.isDirectory || !root.canRead()) return SavedOutputPresence.UNKNOWN
+                    try {
+                        if(Files.readAttributes(file.toPath(),BasicFileAttributes::class.java).isRegularFile)
+                            SavedOutputPresence.PRESENT else SavedOutputPresence.MISSING
+                    } catch(_: NoSuchFileException) { SavedOutputPresence.MISSING }
+                }
+                else -> SavedOutputPresence.UNKNOWN
+            }
+        } catch(e: CancellationException) { throw e }
+        catch(_: Exception) { SavedOutputPresence.UNKNOWN }
+    }
+
+    /** Group entries include recorded audio sidecars; do not scan unrecorded paths. */
+    suspend fun presence(context: Context,job: DownloadJobEntity): SavedOutputPresence=withContext(Dispatchers.IO) {
+        try {
+            var present=false
+            var missing=false
+            for(entry in recordedFiles(job)) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                when(entryPresence(context,entry)) {
+                    SavedOutputPresence.PRESENT -> present=true
+                    SavedOutputPresence.MISSING -> missing=true
+                    else -> return@withContext SavedOutputPresence.UNKNOWN
+                }
+            }
+            when {
+                missing && present -> SavedOutputPresence.PARTIAL
+                missing -> SavedOutputPresence.MISSING
+                present -> SavedOutputPresence.PRESENT
+                else -> SavedOutputPresence.UNKNOWN
+            }
+        } catch(e: CancellationException) { throw e }
+        catch(_: Exception) { SavedOutputPresence.UNKNOWN }
+    }
+
     fun mime(name: String,audio: Boolean,comic: Boolean=false,ebookFormat: String?=null, audioZip: Boolean=false): String? {
         if (ebookFormat != null) {
             val format=EbookFormat.fromId(ebookFormat) ?: return null

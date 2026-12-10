@@ -161,6 +161,10 @@
     <string name="queue_retry">Скачать сначала</string>
     <string name="queue_remove">Удалить</string>
     <string name="queue_more_actions">Дополнительные действия загрузки</string>
+    <string name="queue_output_missing">Сохранённые файлы отсутствуют.</string>
+    <string name="queue_output_partial">Часть сохранённых файлов отсутствует.</string>
+    <string name="queue_output_unknown">Не удалось проверить наличие файлов. Проверьте доступ к хранилищу.</string>
+    <string name="queue_redownload_warning">Скачать это издание заново с прежним форматом и профилем? Старая запись загрузки будет заменена. Оставшиеся файлы не удаляются; новая копия может получить другое имя.</string>
     <string name="storage_default">Загрузки (по умолчанию)</string>
     <string name="storage_default_note">Файлы сохраняются в общей системной папке Download.</string>
     <string name="storage_reset">Использовать папку «Загрузки»</string>

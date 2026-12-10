@@ -87,9 +87,18 @@ DOWNLOAD_CARD_TESTS = {("ru.nyxor.bookfetch.DownloadCardTest", name) for name in
     "completedCardKeepsOpenShareAndRemovalInMenu",
     "unavailableSourceKeepsErrorAndAllowsOnlyRemoval",
     "savingCardDoesNotPretendToHaveKnownProgressOrCancelableWork",
+    "missingCompletedOutputOffersExplicitRedownload",
+    "unknownCompletedOutputDoesNotOfferRedownload",
 )}
 EBOOK_TESTS |= DOWNLOAD_CARD_TESTS
 EXPECTED |= DOWNLOAD_CARD_TESTS
+PRESENCE_TESTS = {("ru.nyxor.bookfetch.SavedOutputPresenceTest", name) for name in (
+    "metadataPresenceIgnoresRecordedSizeAndDetectsMissingGroupMembers",
+    "completedRetryRechecksPresenceAndNeverDeletesPublishedOutput",
+    "mainActivityHandlesSizeConfigurationChanges",
+)}
+EBOOK_TESTS |= PRESENCE_TESTS
+EXPECTED |= PRESENCE_TESTS
 
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST

@@ -25,7 +25,8 @@ class DownloadCardTest {
     private val app get()=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
     private val actions=mutableListOf<String>()
 
-    private fun show(job: DownloadJobEntity,available: Boolean=true,busy: Boolean=false,font: Float=1f) {
+    private fun show(job: DownloadJobEntity,available: Boolean=true,busy: Boolean=false,font: Float=1f,
+        presence: SavedOutputPresence?=null) {
         compose.setContent {
             MaterialTheme {
                 val density=LocalDensity.current
@@ -34,7 +35,7 @@ class DownloadCardTest {
                         DownloadQueueCard(job,app.coverLoader,ProviderRegistry(),"en",available,busy,null,null,
                             onPause={actions.add("pause")},onResume={actions.add("resume")},
                             onCancel={actions.add("cancel")},onRetry={actions.add("retry")},
-                            onRemove={actions.add("remove-request")})
+                            onRemove={actions.add("remove-request")},presence=presence)
                     }
                 }
             }
@@ -77,6 +78,23 @@ class DownloadCardTest {
         compose.onNodeWithTag("download-more-fixture").performClick()
         compose.onNodeWithTag("delete-job-fixture").performClick()
         assertEquals(listOf("remove-request"),actions)
+    }
+
+    @Test fun missingCompletedOutputOffersExplicitRedownload() {
+        show(job(QueueStates.COMPLETED).copy(bytesDownloaded=1000,outputUri="content://fixture/book"),
+            presence=SavedOutputPresence.MISSING)
+        compose.onNodeWithText(app.getString(R.string.queue_output_missing)).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.saved_open)).assertDoesNotExist()
+        compose.onNodeWithTag("retry-job-fixture").performClick()
+        assertEquals(listOf("retry"),actions)
+    }
+
+    @Test fun unknownCompletedOutputDoesNotOfferRedownload() {
+        show(job(QueueStates.COMPLETED).copy(bytesDownloaded=1000,outputUri="content://fixture/book"),
+            presence=SavedOutputPresence.UNKNOWN)
+        compose.onNodeWithText(app.getString(R.string.queue_output_unknown)).assertIsDisplayed()
+        compose.onNodeWithTag("retry-job-fixture").assertDoesNotExist()
+        assertTrue(actions.isEmpty())
     }
 
     @Test fun savingCardDoesNotPretendToHaveKnownProgressOrCancelableWork() {

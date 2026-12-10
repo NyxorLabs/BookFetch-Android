@@ -309,6 +309,23 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         }
     }
 
+    /** A completed job can be retried only after explicit confirmation and a
+     * fresh absence check. Never delete remaining published files. */
+    internal suspend fun retryMissing(id: String,expectedOutput: String?,exportAuthorized: Boolean,
+        check: suspend (DownloadJobEntity)->SavedOutputPresence): Boolean {
+        require(exportAuthorized)
+        return mutex.withLock {
+            ensureInitializedLocked()
+            val row=dao.find(id) ?: return@withLock false
+            if(id in _removing.value || !hasHandler(row.providerId) ||
+                row.state!=QueueStates.COMPLETED || row.outputUri.isNullOrBlank() ||
+                row.outputUri!=expectedOutput || !check(row).allowsRedownload) return@withLock false
+            clearPartial(row.id)
+            dao.upsert(QueueStates.reset(row).copy(exportAuthorized=exportAuthorized))
+            true
+        }
+    }
+
     suspend fun pause(id: String) {
         mutex.withLock {
             ensureInitializedLocked()
