@@ -2,6 +2,7 @@ package ru.nyxor.bookfetch
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +67,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val error=results.error
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
-    var detailRoutes by remember { mutableStateOf(emptyList<CatalogDetailRoute>()) }
+    var detailRoutes by searchState.catalogRoutes
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
     var selectedComicFormat by remember { mutableStateOf(ComicFormat.CBZ) }
@@ -361,23 +362,39 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 Text(stringResource(R.string.search_cancel_action))
             }})
     }
+    fun push(route: CatalogDetailRoute) {
+        detailRoutes=pushCatalogRoute(detailRoutes,route)
+    }
     fun openCatalogSeries(target: SeriesBrowseTarget,seed: BookReference? = null) {
         val candidates=(listOfNotNull(seed)+books).distinctBy { it.providerId to it.id }
-        // Avoid unbounded navigation if a member points back to its parent series.
-        val existing=detailRoutes.indexOfLast { it is CatalogDetailRoute.Series &&
-            it.state.target.providerId==target.providerId &&
-            it.state.target.membership.id==target.membership.id }
-        detailRoutes=if(existing>=0) detailRoutes.take(existing+1)
-            else detailRoutes+CatalogDetailRoute.Series(SeriesBrowseUiState(target,candidates))
+        push(CatalogDetailRoute.Series(SeriesBrowseUiState(target,candidates)))
     }
     fun closeCatalogDetails() { detailRoutes=detailRoutes.dropLast(1) }
-
-    fun openCatalogBook(book: BookReference) {
-        val target=SeriesBrowse.fromEntity(book)
-        detailRoutes=emptyList()
-        if(target!=null) openCatalogSeries(target)
-        else detailRoutes=listOf(CatalogDetailRoute.Book(book))
+    fun openPerson(person: BookReference,preferred: PersonWorksMode?=null): Boolean {
+        val source=providerFor(person) ?: return false
+        val modes=source.personWorksModes(person)
+        val initial=preferred?.takeIf { it in modes } ?: defaultPersonMode(modes,unified?.snapshot?.request?.category)
+            ?: return false
+        push(CatalogDetailRoute.Person(PersonCatalogState(person,modes,initial)))
+        return true
     }
+    fun openCatalogBook(book: BookReference) {
+        val source=providerFor(book) ?: return
+        val target=SeriesBrowse.fromEntity(book)
+        if(target!=null) openCatalogSeries(target)
+        else if(book.kind==BookKind.SERIES && source.supportsSeries) {
+            val native=SeriesBrowseTarget(book.providerId,SeriesReference(book.id,book.title))
+            push(CatalogDetailRoute.Series(SeriesBrowseUiState(native,emptyList(),book)))
+        } else if(!openPerson(book)) push(CatalogDetailRoute.Book(book))
+    }
+    fun quickCatalogBook(book: BookReference) {
+        if((book.providerId to book.id) in byBook) onOpenDownloads()
+        else if(enqueueBusy==null && !batchBusy && pending==null) prepareDownload(book)
+    }
+    val catalogPage=activeCatalogPage(detailRoutes)
+    BackHandler(enabled=detailRoutes.isNotEmpty() && detailRoutes.lastOrNull() !is CatalogDetailRoute.Book &&
+        pending==null && serialBook==null && seriesBook==null && !batchBusy &&
+        (catalogPage as? CatalogDetailRoute.Series)?.state?.batchOpen!=true) { closeCatalogDetails() }
 
     when(val route=detailRoutes.lastOrNull()) {
         is CatalogDetailRoute.Book -> {
@@ -392,74 +409,18 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     queued=queued,engineError=engineError,adding=enqueueBusy==bookKey(book),
                     message=enqueueMessages[bookKey(book)],actionsEnabled=enqueueBusy==null && !batchBusy,
                     onDownload={prepareDownload(book)},onOpenDownloads={
-                        detailRoutes=emptyList();onOpenDownloads()
+                        onOpenDownloads()
                     },
                     onOpenSerial=if(book.kind==BookKind.SERIAL && source.supportsSerial) ({openSerial(book)}) else null,
-                    onOpenCollection=if(book.kind==BookKind.SERIES && source.supportsSeries) ({openSeries(book)}) else null,
+                    onOpenCollection=if(book.kind==BookKind.SERIES && source.supportsSeries) ({openCatalogBook(book)}) else null,
                     onSourceError={sourceOpenError=true},
                     onOpenPersonWorks=if(source.personWorksModes(book).isNotEmpty()) ({ mode ->
-                        detailRoutes=detailRoutes+CatalogDetailRoute.Person(PersonWorksState(book,mode))
+                        openPerson(book,mode)
                     }) else null,
-                    onOpenPerson={ person ->
-                        if(person.providerId==book.providerId && source.personWorksModes(person).isNotEmpty()) {
-                            val existing=detailRoutes.indexOfLast { it is CatalogDetailRoute.Book &&
-                                it.book.providerId==person.providerId && it.book.id==person.id }
-                            detailRoutes=if(existing>=0) detailRoutes.take(existing+1)
-                                else detailRoutes+CatalogDetailRoute.Book(person)
-                        }
-                    })
+                    onOpenPerson={ person -> if(person.providerId==book.providerId) openPerson(person) })
             }
         }
-        is CatalogDetailRoute.Person -> {
-            val source=registry.get(route.state.person.providerId)
-            if(source!=null) key(route) {
-                PersonWorksDialog(source,route.state,imageLoader,
-                    onOpen={detailRoutes=detailRoutes+CatalogDetailRoute.Book(it)},
-                    onClose={closeCatalogDetails()})
-            }
-        }
-        is CatalogDetailRoute.Series -> {
-            val source=registry.get(route.state.target.providerId)
-            if(source!=null) key(route) {
-                SeriesBrowseDialog(source,route.state,imageLoader,byBook.keys,settings,
-                    onOpenMember={ detailRoutes=detailRoutes+CatalogDetailRoute.Book(it) },
-                    onClose={closeCatalogDetails()},
-                    onBatch={ items,format,variant,profile ->
-                        var added=0
-                        var skipped=0
-                        val failures=mutableListOf<Pair<String,String>>()
-                        batchBusy=true
-                        try {
-                            for(book in items) {
-                                try {
-                                    val choice=SeriesBatchExport.resolve(source,book,format,variant)
-                                    val audio=book.kind==BookKind.AUDIO
-                                    val selected=if(audio) profile else AudioSelection()
-                                    if(queue.enqueue(book,exportAuthorized=true,quality=AudioQuality.MAX,
-                                        mergeAudio=audio && selected.mode.merge,
-                                        audioContainer=selected.mode.container.takeIf { audio },
-                                        audioEncoding=selected.encoding.stored.takeIf { audio && selected.mode.transcodes },
-                                        comicFormat="pdf".takeIf { choice.ebookFormat==EbookFormat.PDF },
-                                        ebookFormat=choice.ebookFormat?.id,audioSourceVariant=choice.audioVariant)) added++
-                                    else skipped++
-                                } catch(e: CancellationException) { throw e }
-                                catch(e: CatalogFailure) {
-                                    failures.add(book.title to e.code)
-                                    if(e.code in setOf("auth","rate","network")) {
-                                        skipped+=items.size-added-skipped-failures.size
-                                        break
-                                    }
-                                } catch(_: Exception) { failures.add(book.title to "invalid") }
-                            }
-                            SeriesBatchResult(added,skipped,failures)
-                        } finally {
-                            if(added>0) DownloadForegroundService.requestStart(context,queue)
-                            batchBusy=false
-                        }
-                    })
-            }
-        }
-        null -> Unit
+        else -> Unit
     }
     pending?.let { book ->
         val provider=providerFor(book) ?: return@let
@@ -508,6 +469,84 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 Text(stringResource(when(book.kind) {"AudioBook" -> R.string.audio_download; "ComicBook" -> R.string.comic_download; else -> R.string.epub_download}))
             } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.search_cancel_action)) } })
+    }
+    when(val route=catalogPage) {
+        is CatalogDetailRoute.Person -> {
+            val source=registry.get(route.catalog.person.providerId)
+            if(source!=null) key(route) {
+                PersonWorksPage(source,route.catalog,imageLoader,byBook.keys,modifier,
+                    onOpen={openCatalogBook(it)},onClose={closeCatalogDetails()},
+                    onQuick={quickCatalogBook(it)},actionsEnabled=enqueueBusy==null && !batchBusy && pending==null)
+            }
+            return
+        }
+        is CatalogDetailRoute.Series -> {
+            val source=registry.get(route.state.target.providerId)
+            if(source!=null) key(route) {
+                SeriesBrowsePage(source,route.state,imageLoader,byBook.keys,settings,modifier,
+                    onOpenMember={openCatalogBook(it)},onClose={closeCatalogDetails()},
+                    onQuick={quickCatalogBook(it)},actionsEnabled=enqueueBusy==null && !batchBusy && pending==null,
+                    onBatch={ items,format,variant,profile ->
+                        var added=0
+                        var skipped=0
+                        val failures=mutableListOf<Pair<String,String>>()
+                        batchBusy=true
+                        try {
+                            for(book in items) {
+                                try {
+                                    val choice=SeriesBatchExport.resolve(source,book,format,variant)
+                                    val audio=book.kind==BookKind.AUDIO
+                                    val selected=if(audio) profile else AudioSelection()
+                                    if(queue.enqueue(book,exportAuthorized=true,quality=AudioQuality.MAX,
+                                        mergeAudio=audio && selected.mode.merge,
+                                        audioContainer=selected.mode.container.takeIf { audio },
+                                        audioEncoding=selected.encoding.stored.takeIf { audio && selected.mode.transcodes },
+                                        comicFormat="pdf".takeIf { choice.ebookFormat==EbookFormat.PDF },
+                                        ebookFormat=choice.ebookFormat?.id,audioSourceVariant=choice.audioVariant)) added++
+                                    else skipped++
+                                } catch(e: CancellationException) { throw e }
+                                catch(e: CatalogFailure) {
+                                    failures.add(book.title to e.code)
+                                    if(e.code in setOf("auth","rate","network")) {
+                                        skipped+=items.size-added-skipped-failures.size
+                                        break
+                                    }
+                                } catch(_: Exception) { failures.add(book.title to "invalid") }
+                            }
+                            SeriesBatchResult(added,skipped,failures)
+                        } finally {
+                            if(added>0) DownloadForegroundService.requestStart(context,queue)
+                            batchBusy=false
+                        }
+                    },
+                    onNativeBatch={ items,profile,quality,comic ->
+                        var added=0
+                        var skipped=0
+                        val failures=mutableListOf<Pair<String,String>>()
+                        batchBusy=true
+                        try {
+                            for(book in items) {
+                                try {
+                                    val audio=book.kind==BookKind.AUDIO
+                                    if(queue.enqueue(book,exportAuthorized=true,quality=quality,
+                                        mergeAudio=audio && profile.mode.merge,
+                                        audioContainer=profile.mode.container.takeIf { audio },
+                                        audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes },
+                                        comicFormat=comic.stored.takeIf { book.kind==BookKind.COMIC })) added++
+                                    else skipped++
+                                } catch(e: CancellationException) { throw e }
+                                catch(_: Exception) { failures.add(book.title to "invalid") }
+                            }
+                            SeriesBatchResult(added,skipped,failures)
+                        } finally {
+                            if(added>0) DownloadForegroundService.requestStart(context,queue)
+                            batchBusy=false
+                        }
+                    })
+            }
+            return
+        }
+        else -> Unit
     }
     val editionCounts=remember(books) { books.groupingBy { listOf(it.providerId,it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(if(unified!=null) 12.dp else 20.dp),

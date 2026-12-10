@@ -10,7 +10,7 @@
     <string name="search_cancelled">Поиск отменён. Можно повторить запрос.</string>
     <string name="search_clear">Очистить поиск</string>
     <string name="search_empty_hint">Попробуйте другое название или имя автора.</string>
-    <string name="search_hint">Название книги или автор</string>
+    <string name="search_hint">Название, автор или диктор</string>
     <string name="search_empty">В этой сборке источники книг ещё не подключены.</string>
     <string name="catalogs_empty">Каталоги OPDS появятся в следующем этапе разработки.</string>
     <string name="downloads_empty">Нет загрузок. Движок загрузок пока не реализован.</string>
@@ -492,7 +492,7 @@
     <string name="series_browse_load">Загрузить состав серии</string>
     <string name="series_browse_refresh">Обновить состав серии</string>
     <string name="series_browse_back">Назад</string>
-    <string name="search_local_sources">Фильтрация загруженных страниц: %1$s. Другие совпадения могут появиться на следующих страницах.</string>
+    <string name="search_local_sources">Фильтр загруженных страниц: %1$s.</string>
     <string name="search_multi_shown">Показано: %1$d</string>
     <string name="search_choose_category">Искать по категории</string>
     <string name="search_result_filters">Фильтры результатов</string>
@@ -536,4 +536,8 @@
     <string name="book_details_annotation">Аннотация</string>
     <string name="book_details_annotation_more">Развернуть аннотацию</string>
     <string name="book_details_annotation_less">Свернуть</string>
+    <string name="catalog_filter_loaded">Поиск по загруженным произведениям</string>
+    <string name="catalog_filter_empty">Среди загруженных произведений совпадений нет.</string>
+    <string name="catalog_select">Выбрать</string>
+    <string name="catalog_finish_selection">Готово</string>
 </resources>

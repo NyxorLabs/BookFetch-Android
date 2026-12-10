@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListState
  * Dialogs remain local to the visible screen. No result or token is persisted. */
 internal class ProviderSearchState {
     val scroll = LazyListState()
+    val catalogRoutes=mutableStateOf(emptyList<CatalogDetailRoute>())
     var results by mutableStateOf(SearchResults())
     var category by mutableStateOf(SearchCategory.ALL)
     fun effectiveCategory(searchKinds: Set<String>): SearchCategory =

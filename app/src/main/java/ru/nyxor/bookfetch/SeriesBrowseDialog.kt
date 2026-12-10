@@ -1,6 +1,8 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,11 +25,12 @@ import ru.nyxor.bookfetch.provider.*
 internal sealed interface CatalogDetailRoute {
     data class Book(val book: BookReference): CatalogDetailRoute
     data class Series(val state: SeriesBrowseUiState): CatalogDetailRoute
-    data class Person(val state: PersonWorksState): CatalogDetailRoute
+    data class Person(val catalog: PersonCatalogState): CatalogDetailRoute
 }
 
 /** State survives opening a member card, and belongs only to this navigation entry. */
-internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: List<BookReference>) {
+internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: List<BookReference>,
+    val nativeSeries: BookReference?=null) {
     var contents by mutableStateOf(SeriesBrowse.project(target,candidates))
         private set
     var busy by mutableStateOf(false)
@@ -41,21 +44,29 @@ internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: Li
     var batchOpen by mutableStateOf(false)
     var batchBusy by mutableStateOf(false)
     var batchResult by mutableStateOf<SeriesBatchResult?>(null)
-    val scroll=androidx.compose.foundation.ScrollState(0)
+    val scroll=androidx.compose.foundation.lazy.LazyListState()
+    var filterQuery by mutableStateOf("")
+    var selectionMode by mutableStateOf(false)
     val seed get()=SeriesBrowse.seed(target,contents.books)
 
     suspend fun refresh(provider: BookProvider) {
         val member=seed
-        if(busy || (!provider.supportsSeriesById && member==null)) return
+        if(busy || (nativeSeries==null && !provider.supportsSeriesById && member==null)) return
         busy=true
         error=null
         try {
-            val result=if(provider.supportsSeriesById) SeriesBrowse.loadDirect(provider,target)
+            val result=if(nativeSeries!=null) {
+                if(nativeSeries.providerId!=provider.id || nativeSeries.kind!=BookKind.SERIES ||
+                    !provider.supportsSeries) throw CatalogFailure("unavailable")
+                val raw=provider.series(nativeSeries.id)
+                val checked=provider.validateBooks(raw.books).filter { BookKind.downloadable(it.kind) }.distinctBy { it.id }
+                raw.copy(books=checked,limited=raw.limited || checked.size!=raw.books.size)
+            } else if(provider.supportsSeriesById) SeriesBrowse.loadDirect(provider,target)
                 else SeriesBrowse.load(provider,target,requireNotNull(member))
             // Preserve explicit known members even when a server returns a partial page.
             val previous=contents.books
             val merged=(result.books+previous).distinctBy { it.id }
-            contents=if(provider.supportsSeriesById) result
+            contents=if(nativeSeries!=null || provider.supportsSeriesById) result
                 else SeriesBrowse.project(target,merged,result.limited || merged.size!=result.books.size)
             selection=selection.intersect(contents.books.map { it.id }.toSet())
             loaded=true
@@ -94,149 +105,179 @@ internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: Li
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SeriesBrowseDialog(provider: BookProvider,state: SeriesBrowseUiState,
+internal fun SeriesBrowsePage(provider: BookProvider,state: SeriesBrowseUiState,
     imageLoader: ImageLoader,queued: Set<Pair<String,String>>,settings: AppSettings,
-    onOpenMember: (BookReference)->Unit,onClose: ()->Unit,
-    onBatch: suspend (List<BookReference>,EbookFormat,String,AudioSelection)->SeriesBatchResult) {
+    modifier: Modifier,onOpenMember: (BookReference)->Unit,onClose: ()->Unit,
+    onQuick: (BookReference)->Unit,actionsEnabled: Boolean,
+    onBatch: suspend (List<BookReference>,EbookFormat,String,AudioSelection)->SeriesBatchResult,
+    onNativeBatch: suspend (List<BookReference>,AudioSelection,AudioQuality,ComicFormat)->SeriesBatchResult) {
     val scope=rememberCoroutineScope()
     val language=LocalConfiguration.current.locales[0].language
     LaunchedEffect(provider.id,state) {
-        if(provider.supportsSeriesById && !state.loaded && state.error==null) state.refresh(provider)
+        if((state.nativeSeries!=null || provider.supportsSeriesById) && !state.loaded && state.error==null)
+            state.refresh(provider)
     }
-    val selectedGroup=state.selectedGroup
     val groups=listOf(
-        R.string.search_kind_text to setOf(BookKind.TEXT,BookKind.SERIAL),
+        R.string.search_category_short_books to setOf(BookKind.TEXT,BookKind.SERIAL),
         R.string.search_category_audio to setOf(BookKind.AUDIO),
         R.string.search_category_comic to setOf(BookKind.COMIC))
-    val eligible=state.contents.books.filter { SeriesBatchExport.supported(provider,it) &&
-        (it.providerId to it.id) !in queued }
-    val visible=eligible.filter { selectedGroup==-1 || it.kind in groups[selectedGroup].second }
+    fun supported(book: BookReference)=if(state.nativeSeries!=null) provider.offersDownload(book)
+        else SeriesBatchExport.supported(provider,book)
+    val eligible=state.contents.books.filter { supported(it) && (it.providerId to it.id) !in queued }
+    val shown=state.contents.books.filter { (state.selectedGroup==-1 ||
+        it.kind in groups[state.selectedGroup].second) && matchesCatalogFilter(it,state.filterQuery) }
+    val visible=eligible.filter { it in shown }
     val selected=eligible.filter { it.id in state.selection }
+    val enabled=actionsEnabled && !state.busy && !state.batchBusy
     if(state.batchOpen) {
-        SeriesBatchOptionsDialog(state,provider,selected,settings,onBatch)
-        return
+        if(state.nativeSeries!=null) NativeSeriesBatchDialog(state,provider,selected,settings,onNativeBatch)
+        else SeriesBatchOptionsDialog(state,provider,selected,settings,onBatch)
     }
-    AlertDialog(onDismissRequest=onClose,
-        title={Text(state.target.membership.title)},
-        text={
-            Column(Modifier.fillMaxWidth().verticalScroll(state.scroll).testTag("series-browse-content"),
-                verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    val cover=state.contents.books.firstNotNullOfOrNull { it.coverUrl?.let(provider::publicCoverUrl) }
-                    if(cover!=null) AsyncImage(model=cover,imageLoader=imageLoader,contentDescription=null,
-                        modifier=Modifier.width(44.dp).height(64.dp))
-                    Column {
-                        Text(stringResource(R.string.search_source,provider.displayName(language)))
-                        val authors=state.contents.books.flatMap { it.authors }.distinct()
-                        if(authors.isNotEmpty()) Text(authors.joinToString(", "),
-                            style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    }
-                }
-                val total=state.contents.totalItems
-                Text(if(total!=null) stringResource(R.string.series_loaded_total,state.contents.books.size,total)
-                    else stringResource(R.string.search_multi_loaded,state.contents.books.size),
-                    style=MaterialTheme.typography.bodySmall)
-                if(state.contents.limited) Text(stringResource(R.string.series_browse_partial),
-                    style=MaterialTheme.typography.bodySmall)
-                if(state.contents.books.isEmpty() && !state.busy) Text(stringResource(R.string.series_browse_empty))
-                if(provider.supportsSeriesById || (provider.supportsSeriesFromBook && state.seed!=null)) {
-                    OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.refresh(provider) }},
-                        modifier=Modifier.fillMaxWidth().testTag("series-browse-load")) {
-                        Text(stringResource(if(state.loaded) R.string.series_browse_refresh else R.string.series_browse_load))
-                    }
-                } else if(state.contents.limited) {
-                    Text(stringResource(R.string.series_browse_no_seed),style=MaterialTheme.typography.bodySmall)
-                }
-                if(state.contents.nextCursor!=null) {
-                    OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.loadMore(provider,true) }},
+    Column(modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        CatalogPageHeader(state.target.membership.title,provider.displayName(language),onClose,
+            enabled=!state.batchBusy)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("series-browse-content"),
+            state=state.scroll,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            item("series-header") {
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    val total=state.contents.totalItems
+                    Text(if(total!=null) stringResource(R.string.series_loaded_total,state.contents.books.size,total)
+                        else stringResource(R.string.search_multi_loaded,state.contents.books.size),
+                        style=MaterialTheme.typography.bodySmall)
+                    if(state.contents.limited) Text(stringResource(R.string.series_browse_partial),
+                        style=MaterialTheme.typography.bodySmall)
+                    if(state.contents.books.isEmpty() && !state.busy) Text(stringResource(R.string.series_browse_empty))
+                    if(state.nativeSeries!=null || provider.supportsSeriesById || (provider.supportsSeriesFromBook && state.seed!=null)) {
+                        TextButton(enabled=enabled,onClick={scope.launch { state.refresh(provider) }},
+                            modifier=Modifier.testTag("series-browse-load")) {
+                            Text(stringResource(if(state.loaded) R.string.series_browse_refresh else R.string.series_browse_load))
+                        }
+                    } else if(state.contents.limited) Text(stringResource(R.string.series_browse_no_seed),
+                        style=MaterialTheme.typography.bodySmall)
+                    if(state.contents.nextCursor!=null) OutlinedButton(enabled=enabled,
+                        onClick={scope.launch { state.loadMore(provider,true) }},
                         modifier=Modifier.fillMaxWidth().testTag("series-load-all")) {
                         Text(stringResource(R.string.series_load_all))
                     }
-                }
-                if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                state.error?.let { code ->
-                    Text(stringResource(when(code) {
-                        "auth" -> R.string.series_auth
-                        "network" -> R.string.search_network
-                        "rate" -> R.string.search_rate
-                        else -> R.string.search_failed
-                    }),color=MaterialTheme.colorScheme.error)
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    FilterChip(selected=selectedGroup==-1,onClick={state.selectedGroup=-1; state.selection=emptySet()},
-                        label={Text(stringResource(R.string.search_category_all))})
-                    groups.forEachIndexed { index,(_,kinds) ->
-                        if(state.contents.books.any { it.kind in kinds })
-                            FilterChip(selected=selectedGroup==index,onClick={state.selectedGroup=index; state.selection=emptySet()},
-                                label={Text(stringResource(when(index) { 0 -> R.string.search_category_short_books; 1 -> R.string.search_category_audio; else -> R.string.search_category_comic }))})
+                    if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    state.error?.let { code -> CatalogPageError(code) }
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        FilterChip(selected=state.selectedGroup==-1,enabled=enabled,
+                            onClick={state.selectedGroup=-1; state.selection=emptySet()},
+                            label={Text(stringResource(R.string.search_category_all))})
+                        groups.forEachIndexed { index,(label,kinds) ->
+                            if(state.contents.books.any { it.kind in kinds })
+                                FilterChip(selected=state.selectedGroup==index,enabled=enabled,
+                                    onClick={state.selectedGroup=index;state.selection=emptySet()},
+                                    label={Text(stringResource(label))})
+                        }
                     }
-                }
-                if(eligible.isNotEmpty()) Row {
-                    TextButton(enabled=!state.busy && visible.isNotEmpty(),
-                        onClick={state.selection=visible.map { it.id }.toSet()}) {
-                        Text(stringResource(R.string.series_select_visible))
-                    }
-                    TextButton(enabled=!state.busy,onClick={state.selection=emptySet()}) {
-                        Text(stringResource(R.string.series_clear))
-                    }
-                }
-                groups.forEachIndexed { index,(label,kinds) ->
-                    if(selectedGroup!=-1 && selectedGroup!=index) return@forEachIndexed
-                    val members=state.contents.books.filter { it.kind in kinds }
-                    if(members.isNotEmpty()) {
-                        HorizontalDivider()
-                        Text(stringResource(label),style=MaterialTheme.typography.titleSmall)
-                        members.forEach { book ->
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-                                horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                if(SeriesBatchExport.supported(provider,book)) {
-                                    Checkbox(checked=book.id in state.selection && book in eligible,
-                                        enabled=!state.busy && book in eligible,
-                                        onCheckedChange={ checked -> state.selection=if(checked)
-                                            state.selection+book.id else state.selection-book.id },
-                                        modifier=Modifier.testTag("series-select-"+unifiedBookKey(book)))
-                                }
-                                Card(onClick={onOpenMember(book)},enabled=!state.busy,
-                                    modifier=Modifier.weight(1f).testTag("series-member-"+unifiedBookKey(book))) {
-                                    Row(Modifier.fillMaxWidth().padding(6.dp),
-                                        verticalAlignment=Alignment.CenterVertically,
-                                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        val cover=book.coverUrl?.let(provider::publicCoverUrl)
-                                        if(cover!=null) AsyncImage(model=cover,imageLoader=imageLoader,
-                                            contentDescription=null,modifier=Modifier.width(42.dp).height(60.dp))
-                                        Column(Modifier.weight(1f)) {
-                                            Text(listOfNotNull(book.position,book.title).joinToString(". "),
-                                                style=MaterialTheme.typography.titleSmall)
-                                            if(book.authors.isNotEmpty()) Text(book.authors.joinToString(", "),
-                                                style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                            if(book.narrators.isNotEmpty()) Text(stringResource(R.string.edition_narrator,book.narrators.joinToString(", ")),
-                                                style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                            if((book.providerId to book.id) in queued)
-                                                Text(stringResource(R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
-                                        }
-                                    }
-                                }
-                            }
+                    CatalogFilterField(state.filterQuery,enabled) { state.filterQuery=it;state.selection=emptySet() }
+                    if(eligible.isNotEmpty()) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        TextButton(enabled=enabled,onClick={
+                            state.selectionMode=!state.selectionMode;state.selection=emptySet()
+                        }) { Text(stringResource(if(state.selectionMode) R.string.catalog_finish_selection else R.string.catalog_select)) }
+                        if(state.selectionMode) {
+                            TextButton(enabled=enabled && visible.isNotEmpty(),
+                                onClick={state.selection=visible.map { it.id }.toSet()}) { Text(stringResource(R.string.series_select_visible)) }
+                            TextButton(enabled=enabled,onClick={state.selection=emptySet()}) { Text(stringResource(R.string.series_clear)) }
                         }
                     }
                 }
-                if(state.contents.nextCursor!=null) {
-                    OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.loadMore(provider,false) }},
-                        modifier=Modifier.fillMaxWidth().testTag("series-load-more")) {
-                        Text(stringResource(R.string.series_load_more))
+            }
+            groups.forEachIndexed { index,(label,kinds) ->
+                val members=shown.filter { it.kind in kinds }
+                if(members.isNotEmpty()) {
+                    item("series-group-"+index) {
+                        Text(stringResource(label),style=MaterialTheme.typography.titleSmall)
+                    }
+                    items(members,key={unifiedBookKey(it)}) { book ->
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            if(state.selectionMode && supported(book)) Checkbox(
+                                checked=book.id in state.selection && book in eligible,
+                                enabled=enabled && book in eligible,
+                                onCheckedChange={ checked -> state.selection=if(checked) state.selection+book.id else state.selection-book.id },
+                                modifier=Modifier.testTag("series-select-"+unifiedBookKey(book)))
+                            CompactSearchBookCard(provider,book,imageLoader,language,
+                                duplicateEdition=false,queued=(book.providerId to book.id) in queued,
+                                adding=false,message=null,modifier=Modifier.weight(1f)
+                                    .testTag("series-member-"+unifiedBookKey(book)),
+                                quickEnabled=enabled && !state.selectionMode,
+                                showQuickAction=!state.selectionMode,
+                                displayTitle=listOfNotNull(book.position,book.title).joinToString(". "),
+                                onQuickAction={if(enabled) onQuick(book)},
+                                onOpen={if(enabled) onOpenMember(book)})
+                        }
                     }
                 }
             }
-        },
-        confirmButton={TextButton(enabled=selected.isNotEmpty() && !state.busy,
-            onClick={state.batchResult=null;state.batchOpen=true},modifier=Modifier.testTag("series-batch-open")) {
+            if(shown.isEmpty() && state.contents.books.isNotEmpty()) item("series-filter-empty") {
+                Text(stringResource(R.string.catalog_filter_empty))
+            }
+            if(state.contents.nextCursor!=null) item("series-more") {
+                OutlinedButton(enabled=enabled,onClick={scope.launch { state.loadMore(provider,false) }},
+                    modifier=Modifier.fillMaxWidth().testTag("series-load-more")) {
+                    Text(stringResource(R.string.series_load_more))
+                }
+            }
+        }
+        if(state.selectionMode) Button(enabled=selected.isNotEmpty() && enabled,
+            onClick={state.batchResult=null;state.batchOpen=true},
+            modifier=Modifier.fillMaxWidth().testTag("series-batch-open")) {
             Text(stringResource(R.string.series_download_selected,selected.size))
-        }},
-        dismissButton={TextButton(onClick=onClose,modifier=Modifier.testTag("series-browse-back")) {
-            Text(stringResource(R.string.series_browse_back))
-        }})
+        }
+    }
+}
+
+@Composable
+private fun NativeSeriesBatchDialog(state: SeriesBrowseUiState,provider: BookProvider,
+    selected: List<BookReference>,settings: AppSettings,
+    onBatch: suspend (List<BookReference>,AudioSelection,AudioQuality,ComicFormat)->SeriesBatchResult) {
+    val scope=rememberCoroutineScope()
+    var quality by remember { mutableStateOf(AudioQuality.MAX) }
+    var comic by remember { mutableStateOf(ComicFormat.CBZ) }
+    var profile by remember { mutableStateOf(AudioProfiles.resolveDefault(settings.defaultAudioProfile,
+        settings.audioProfiles,BuildConfig.MP3_NATIVE)) }
+    val close={if(!state.batchBusy) {state.batchOpen=false;state.batchResult=null}}
+    val result=state.batchResult
+    AlertDialog(onDismissRequest=close,title={Text(state.target.membership.title)},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(result!=null) {
+                Text(stringResource(R.string.series_batch_summary,result.added,result.skipped,result.failures.size))
+                result.failures.forEach { (title,code) -> Text(title+" · "+code) }
+            } else {
+                Text(stringResource(R.string.series_download_selected,selected.size))
+                if(selected.any { it.kind==BookKind.AUDIO }) {
+                    if(provider.supportsAudioQualitySelection) AudioSourceQualityPicker(quality) { if(!state.batchBusy) quality=it }
+                    Text(stringResource(R.string.audio_profile_title))
+                    AudioProfilePicker(settings.audioProfiles,profileLabel(profile.id,settings.audioProfiles),
+                        !state.batchBusy,selectedId=profile.id) { id,value -> profile=AudioProfileChoice(id,value) }
+                    AudioProfileSummary(profile.selection)
+                }
+                if(selected.any { it.kind==BookKind.COMIC }) {
+                    ComicFormatPicker(comic,!state.batchBusy) { comic=it }
+                    Text(stringResource(R.string.search_comic_export_notice))
+                }
+                Text(stringResource(R.string.series_consent))
+                if(state.contents.limited) Text(stringResource(R.string.series_browse_partial))
+                if(state.batchBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+    },confirmButton={
+        if(result!=null) TextButton(onClick=close) {Text(stringResource(R.string.series_browse_back))}
+        else TextButton(enabled=selected.isNotEmpty() && !state.batchBusy,onClick={
+            val snapshot=selected.toList()
+            state.batchBusy=true
+            scope.launch {
+                try {state.batchResult=onBatch(snapshot,profile.selection,quality,comic);state.selection=emptySet()}
+                finally {state.batchBusy=false}
+            }
+        }) {Text(stringResource(R.string.series_download_selected,selected.size))}
+    },dismissButton={if(result==null) TextButton(enabled=!state.batchBusy,onClick=close) {
+        Text(stringResource(R.string.search_cancel_action))
+    }})
 }
 
 /** One explicit choice for each format, no substitutions on unavailable editions. */

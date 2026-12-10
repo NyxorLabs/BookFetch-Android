@@ -32,6 +32,8 @@ internal class PersonWorksState(val person: BookReference,val mode: PersonWorksM
     var error by mutableStateOf<String?>(null)
         private set
     val scroll=androidx.compose.foundation.lazy.LazyListState()
+    var filterQuery by mutableStateOf("")
+    var filterCategory by mutableStateOf(SearchType.ALL)
 
     suspend fun load(provider: BookProvider) {
         if(busy || (loaded && nextCursor==null)) return
@@ -71,54 +73,78 @@ internal class PersonWorksState(val person: BookReference,val mode: PersonWorksM
     }
 }
 
+internal class PersonCatalogState(val person: BookReference,val modes: Set<PersonWorksMode>,initial: PersonWorksMode) {
+    init { require(initial in modes) }
+    private val states=modes.associateWith { PersonWorksState(person,it) }
+    var mode by mutableStateOf(initial)
+        private set
+    val current get()=states.getValue(mode)
+    fun select(value: PersonWorksMode) { if(value in modes) mode=value }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PersonWorksDialog(provider: BookProvider,state: PersonWorksState,imageLoader: ImageLoader,
-    onOpen:(BookReference)->Unit,onClose:()->Unit) {
+internal fun PersonWorksPage(provider: BookProvider,catalog: PersonCatalogState,imageLoader: ImageLoader,
+    queued: Set<Pair<String,String>>,modifier: Modifier,onOpen:(BookReference)->Unit,onClose:()->Unit,
+    onQuick:(BookReference)->Unit,actionsEnabled: Boolean) {
+    val state=catalog.current
     val scope=rememberCoroutineScope()
+    val language=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
     LaunchedEffect(provider.id,state) {
         if(!state.loaded && state.error==null) state.load(provider)
     }
-    AlertDialog(onDismissRequest=onClose,title={Text(state.person.title)},text={
-        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(if(state.mode==PersonWorksMode.AUTHOR_TEXT) R.string.person_text_works_note
-                else R.string.person_search_works_note),style=MaterialTheme.typography.bodySmall)
-            Text(stringResource(R.string.search_multi_loaded,state.books.size))
-            if(state.limited) Text(stringResource(R.string.person_works_partial))
-            state.error?.let { code ->
-                Text(stringResource(when(code) {
-                    "network" -> R.string.search_network
-                    "rate" -> R.string.search_rate
-                    else -> R.string.search_failed
-                }),color=MaterialTheme.colorScheme.error)
-            }
-            if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(state.loaded && state.books.isEmpty()) Text(stringResource(
-                if(state.nextCursor!=null) R.string.person_search_empty_page else R.string.search_no_results))
-            LazyColumn(state=state.scroll,modifier=Modifier.heightIn(max=360.dp)
-                .testTag("person-works-list"),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                items(state.books,key={it.id}) { book ->
-                    Card(onClick={onOpen(book)},modifier=Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(8.dp),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            val cover=book.coverUrl?.let(provider::publicCoverUrl)
-                            if(cover!=null) AsyncImage(model=cover,imageLoader=imageLoader,contentDescription=null,
-                                modifier=Modifier.width(42.dp).height(60.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(book.title,style=MaterialTheme.typography.titleSmall)
-                                Text(stringResource(searchBookKindLabel(book)),style=MaterialTheme.typography.labelSmall)
-                                if(book.authors.isNotEmpty()) Text(book.authors.joinToString(", "),
-                                    style=MaterialTheme.typography.bodySmall)
-                                if(book.narrators.isNotEmpty()) Text(stringResource(R.string.edition_narrator,book.narrators.joinToString(", ")),
-                                    style=MaterialTheme.typography.bodySmall)
-                            }
+    val categories=listOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,SearchType.SERIAL)
+    val shown=state.books.filter { state.filterCategory.matches(it) && matchesCatalogFilter(it,state.filterQuery) }
+    Column(modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        CatalogPageHeader(catalog.person.title,provider.displayName(language)+" · "+
+            stringResource(searchBookKindLabel(catalog.person)),onClose)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("person-works-list"),
+            state=state.scroll,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            item("person-header") {
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        catalog.modes.forEach { mode ->
+                            FilterChip(selected=catalog.mode==mode,enabled=!state.busy,
+                                onClick={catalog.select(mode)},label={Text(stringResource(when(mode) {
+                                    PersonWorksMode.AUTHOR_TEXT -> R.string.person_open_text_works
+                                    PersonWorksMode.AUTHOR_SEARCH -> R.string.person_open_author_search
+                                    PersonWorksMode.NARRATOR_SEARCH -> R.string.person_open_narrator_search
+                                }))})
                         }
                     }
+                    Text(stringResource(if(state.mode==PersonWorksMode.AUTHOR_TEXT) R.string.person_text_works_note
+                        else R.string.person_search_works_note),style=MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.search_multi_loaded,state.books.size))
+                    if(state.limited && state.mode==PersonWorksMode.AUTHOR_TEXT)
+                        Text(stringResource(R.string.person_works_partial))
+                    state.error?.let { CatalogPageError(it) }
+                    if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        categories.filter { type -> type==SearchType.ALL || state.books.any(type::matches) }.forEach { type ->
+                            FilterChip(selected=state.filterCategory==type,onClick={state.filterCategory=type},
+                                label={Text(stringResource(unifiedCategoryLabel(type)))})
+                        }
+                    }
+                    CatalogFilterField(state.filterQuery,true) { state.filterQuery=it }
+                    if(state.loaded && state.books.isEmpty()) Text(stringResource(
+                        if(state.nextCursor!=null) R.string.person_search_empty_page else R.string.search_no_results))
                 }
             }
-            if(!state.loaded || state.nextCursor!=null) OutlinedButton(enabled=!state.busy,
-                onClick={scope.launch { state.load(provider) }},modifier=Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.series_load_more))
+            items(shown,key={unifiedBookKey(it)}) { book ->
+                CompactSearchBookCard(provider,book,imageLoader,language,false,
+                    (book.providerId to book.id) in queued,false,null,
+                    quickEnabled=actionsEnabled,onQuickAction={if(actionsEnabled) onQuick(book)},
+                    onOpen={onOpen(book)})
+            }
+            if(shown.isEmpty() && state.books.isNotEmpty()) item("person-filter-empty") {
+                Text(stringResource(R.string.catalog_filter_empty))
+            }
+            if(!state.loaded || state.nextCursor!=null) item("person-more") {
+                OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.load(provider) }},
+                    modifier=Modifier.fillMaxWidth().testTag("person-load-more")) {
+                    Text(stringResource(R.string.series_load_more))
+                }
             }
         }
-    },confirmButton={TextButton(onClick=onClose) {Text(stringResource(R.string.series_browse_back))}})
+    }
 }

@@ -12,6 +12,22 @@ class SeriesBrowseTest {
         BookReference(source,id,"Book "+id,kind=kind,relatedSeries=listOf(SeriesReference(series,"Series",position)))
     private val first=book("1",BookKind.TEXT,1)
 
+    @Test fun catalogNavigationRetainsParentAndSourceIdentity() {
+        val root=CatalogDetailRoute.Series(SeriesBrowseUiState(target,listOf(first)))
+        val member=CatalogDetailRoute.Book(first)
+        val routes=pushCatalogRoute(listOf(root),member)
+        assertSame(root,activeCatalogPage(routes))
+        assertEquals(listOf(root),pushCatalogRoute(routes,CatalogDetailRoute.Series(
+            SeriesBrowseUiState(target,emptyList()))))
+        val other=CatalogDetailRoute.Series(SeriesBrowseUiState(target.copy(providerId="b"),emptyList()))
+        assertEquals(3,pushCatalogRoute(routes,other).size)
+        assertTrue(matchesCatalogFilter(first,"BOOK 1"))
+        assertFalse(matchesCatalogFilter(first,"missing"))
+        val modes=setOf(PersonWorksMode.AUTHOR_TEXT,PersonWorksMode.NARRATOR_SEARCH)
+        assertEquals(PersonWorksMode.NARRATOR_SEARCH,defaultPersonMode(modes,SearchType.NARRATOR))
+        assertEquals(PersonWorksMode.AUTHOR_TEXT,defaultPersonMode(modes,SearchType.AUTHOR))
+    }
+
     @Test fun explicitMembershipOnlyAndOrderedGroups() {
         val result=SeriesBrowse.project(target,listOf(
             book("3",BookKind.AUDIO,1),book("2",BookKind.TEXT,2),first,first,

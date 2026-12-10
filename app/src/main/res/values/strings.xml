@@ -10,7 +10,7 @@
     <string name="search_cancelled">Search cancelled. You can try again.</string>
     <string name="search_clear">Clear search</string>
     <string name="search_empty_hint">Try a different title or author.</string>
-    <string name="search_hint">Book title or author</string>
+    <string name="search_hint">Title, author or narrator</string>
     <string name="search_empty">Book sources are not connected in this build.</string>
     <string name="catalogs_empty">OPDS catalogs will be available in a later build.</string>
     <string name="downloads_empty">No downloads. The download engine is not implemented yet.</string>
@@ -492,7 +492,7 @@
     <string name="series_browse_load">Load series members</string>
     <string name="series_browse_refresh">Refresh series</string>
     <string name="series_browse_back">Back</string>
-    <string name="search_local_sources">Local filtering of loaded pages: %1$s. More matches may appear on the next page.</string>
+    <string name="search_local_sources">Filter loaded pages: %1$s.</string>
     <string name="search_multi_shown">Shown: %1$d</string>
     <string name="search_choose_category">Search category</string>
     <string name="search_result_filters">Filter results</string>
@@ -536,4 +536,8 @@
     <string name="book_details_annotation">Description</string>
     <string name="book_details_annotation_more">Show full description</string>
     <string name="book_details_annotation_less">Collapse</string>
+    <string name="catalog_filter_loaded">Filter loaded works</string>
+    <string name="catalog_filter_empty">No matches among loaded works.</string>
+    <string name="catalog_select">Select</string>
+    <string name="catalog_finish_selection">Done</string>
 </resources>

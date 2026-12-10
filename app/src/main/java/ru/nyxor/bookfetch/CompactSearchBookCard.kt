@@ -38,7 +38,8 @@ internal fun searchBookKindLabel(book: BookReference): Int=when(book.kind) {
 @Composable
 internal fun CompactSearchBookCard(provider: BookProvider,book: BookReference,imageLoader: ImageLoader,
     language: String,duplicateEdition: Boolean,queued: Boolean,adding: Boolean,message: Int?,
-    modifier: Modifier=Modifier,quickEnabled: Boolean=true,onQuickAction: ()->Unit={},onOpen: ()->Unit) {
+    modifier: Modifier=Modifier,quickEnabled: Boolean=true,onQuickAction: ()->Unit={},
+    showQuickAction: Boolean=true,displayTitle: String=book.title,onOpen: ()->Unit) {
     val cover=remember(provider,book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
     Card(onClick=onOpen,modifier=modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),
@@ -46,7 +47,7 @@ internal fun CompactSearchBookCard(provider: BookProvider,book: BookReference,im
             if(cover!=null) AsyncImage(model=cover,imageLoader=imageLoader,contentDescription=null,
                 modifier=Modifier.width(58.dp).height(82.dp))
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                Text(book.title,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(displayTitle,style=MaterialTheme.typography.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                 if(book.authors.isNotEmpty()) Text(book.authors.joinToString(", "),
                     style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(provider.displayName(language)+" · "+stringResource(searchBookKindLabel(book)),
@@ -70,7 +71,7 @@ internal fun CompactSearchBookCard(provider: BookProvider,book: BookReference,im
                 else if(message!=null) Text(stringResource(message),style=MaterialTheme.typography.bodySmall,
                     color=if(message==R.string.queue_error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if(queued || (provider.offersDownload(book) && !adding)) {
+            if(showQuickAction && (queued || (provider.offersDownload(book) && !adding))) {
                 val label=stringResource(if(queued) R.string.queue_open else R.string.queue_add)
                 IconButton(onClick=onQuickAction,enabled=quickEnabled || queued,
                     modifier=Modifier.testTag("book-quick-"+unifiedBookKey(book)).semantics {

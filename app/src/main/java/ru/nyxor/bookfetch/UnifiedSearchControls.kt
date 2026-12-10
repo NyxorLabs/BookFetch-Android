@@ -248,7 +248,6 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                     sourceProvider?.searchCapabilities?.supportsUnifiedSearch(active.request)==false,
                     if(projected) active.visible(id).size else null)
                 if(projected && source.results.loadedPages>0 && active.visible(id).isEmpty()) {
-                    Text(stringResource(R.string.search_category_no_matches),style=MaterialTheme.typography.bodySmall)
                     if(source.results.cursor!=null) Text(stringResource(R.string.search_category_next_hint),
                         style=MaterialTheme.typography.bodySmall)
                 }
@@ -289,17 +288,21 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
     val language=LocalConfiguration.current.locales[0].language
     val enabled=!session.busy && !session.savingSources && !session.changed(query,selectedIds)
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        val moreIds=snapshot.sources.filter { (_,source) ->
+            source.results.status==SearchStatus.SUCCESS && source.results.cursor!=null
+        }.keys
+        if(moreIds.isNotEmpty()) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
+            .testTag("multi-next-all"),onClick={
+                session.more(registry,selectedIds,query,moreIds,false,scope,onPage)
+            }) { Text(stringResource(R.string.series_load_more)) }
         snapshot.sources.forEach { (id,source) ->
             val provider=registry.get(id) ?: return@forEach
-            val results=source.results
-            val retry=results.status in setOf(SearchStatus.ERROR,SearchStatus.CANCELLED) &&
+            val retry=source.results.status in setOf(SearchStatus.ERROR,SearchStatus.CANCELLED) &&
                 provider.searchCapabilities.supportsUnifiedSearch(snapshot.request)
-            val more=results.status==SearchStatus.SUCCESS && results.cursor!=null
-            if(retry || more) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
+            if(retry) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
                 .testTag("multi-next-"+id),onClick={
-                    session.more(registry,selectedIds,query,setOf(id),retry,scope,onPage)
-                }) { Text(stringResource(if(retry) R.string.search_retry_source else R.string.search_more_source,
-                    provider.displayName(language))) }
+                    session.more(registry,selectedIds,query,setOf(id),true,scope,onPage)
+                }) { Text(stringResource(R.string.search_retry_source,provider.displayName(language))) }
         }
     }
 }
