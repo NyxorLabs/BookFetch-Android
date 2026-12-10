@@ -46,6 +46,9 @@ internal fun CompactSearchBookCard(provider: BookProvider,book: BookReference,im
                     style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(provider.displayName(language)+" · "+stringResource(searchBookKindLabel(book)),
                     style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                if(book.kind==BookKind.SERIES) book.itemCount?.let {
+                    Text(stringResource(R.string.series_card_count,it),style=MaterialTheme.typography.bodySmall)
+                }
                 if(book.narrators.isNotEmpty()) Text(stringResource(R.string.edition_narrator,book.narrators.joinToString(", ")),
                     style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(duplicateEdition) Text(stringResource(R.string.edition_identifier,provider.displayBookId(book)),

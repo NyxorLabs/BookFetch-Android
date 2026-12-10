@@ -506,4 +506,9 @@
     <string name="ebook_local_format">The returned file list does not contain a validated original PDF (E02).</string>
     <string name="ebook_source_denied">The export API returned HTTP 403 (E03).</string>
     <string name="ebook_source_unavailable">The export API returned HTTP 404 (E04).</string>
+    <string name="series_select_visible">Select all shown</string>
+    <string name="series_batch_exact">Only the chosen format is queued. Unavailable editions are reported; no automatic substitution.</string>
+    <string name="series_batch_checking">Checking selected editions…</string>
+    <string name="series_batch_summary">Added: %1$d · Skipped: %2$d · Errors: %3$d</string>
+    <string name="series_card_count">Editions: %1$d</string>
 </resources>

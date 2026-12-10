@@ -45,6 +45,39 @@ class SeriesBrowseTest {
         override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
     }
 
+    @Test fun batchResolvesOnlyExactOfferedFormatAndVariant()=runBlocking {
+        var calls=0
+        val provider=object: BookProvider {
+            override val id="a"
+            override val downloadKinds=setOf(BookKind.TEXT,BookKind.AUDIO,BookKind.COMIC)
+            override val supportsEbookFormats=true
+            override val supportsOriginalComicFormats=true
+            override val supportsAudioSourceVariants=true
+            override fun acceptsAudioSourceVariant(id: String)=id=="mp3" || id=="zip"
+            override suspend fun ebookFormats(bookId: String): List<EbookFormat> {
+                calls++
+                return if(bookId=="3") listOf(EbookFormat.PDF) else listOf(EbookFormat.EPUB)
+            }
+            override suspend fun audioSourceVariants(bookId: String): List<AudioSourceVariant> {
+                calls++
+                return listOf(AudioSourceVariant("mp3",2,100))
+            }
+            override suspend fun search(query: String,cursor: String?): SearchPage=error("Unexpected search")
+            override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
+        }
+        assertEquals(SeriesExportChoice(EbookFormat.EPUB,null),SeriesBatchExport.resolve(provider,first,EbookFormat.EPUB,"mp3"))
+        assertEquals(SeriesExportChoice(null,"mp3"),SeriesBatchExport.resolve(provider,book("2",BookKind.AUDIO,1),EbookFormat.EPUB,"mp3"))
+        assertEquals(SeriesExportChoice(EbookFormat.PDF,null),SeriesBatchExport.resolve(provider,book("3",BookKind.COMIC,1),EbookFormat.EPUB,"mp3"))
+        for((b,f,v) in listOf(Triple(first,EbookFormat.FB2,"mp3"),
+            Triple(book("2",BookKind.AUDIO,1),EbookFormat.EPUB,"zip"),
+            Triple(book("4",BookKind.TEXT,1,"other"),EbookFormat.EPUB,"mp3"))) {
+            try { SeriesBatchExport.resolve(provider,b,f,v); fail("Expected rejection") }
+            catch(e: CatalogFailure) { assertEquals("unavailable",e.code) }
+        }
+        assertEquals(5,calls)
+        Unit
+    }
+
     @Test fun directSeriesDoesNotNeedKnownBook()=runBlocking {
         var calls=0
         val provider=object: BookProvider {

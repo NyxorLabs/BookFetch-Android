@@ -45,6 +45,17 @@ class FoundationUnifiedSearchTest {
         assertEquals(5,result.pageSize)
     }
 
+    @Test fun seriesCardUsesOnlyProvidedPublicCoverAndAuthors() {
+        val data=payload()
+        val series=data.getJSONArray("data").getJSONObject(4).getJSONObject("instance")
+        series.put("top_arts",org.json.JSONArray("""[{"cover_url":"https://evil.example/x.jpg"},
+            {"cover_url":"/pub/c/cover/42.jpg"}]"""))
+        series.put("authors",org.json.JSONArray("""[{"full_name":"Fixture Author"}]"""))
+        val book=FoundationSearchProtocol.normalizeUnified(data,0,SearchRequest("fixture")).items.last()
+        assertEquals("https://cdn.litres.ru/pub/c/cover/42.jpg",book.coverUrl)
+        assertEquals(listOf("Fixture Author"),book.authors)
+    }
+
     @Test fun categoryRequestsNeverInventUnsupportedTypesOrCounts() {
         val expected = mapOf(SearchType.TEXT_AND_COMICS to "text_book",SearchType.AUDIO to "audiobook",
             SearchType.PERSON to "person",SearchType.SERIES to "series")

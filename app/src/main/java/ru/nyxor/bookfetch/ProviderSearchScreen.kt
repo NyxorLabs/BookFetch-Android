@@ -402,9 +402,42 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         is CatalogDetailRoute.Series -> {
             val source=registry.get(route.state.target.providerId)
             if(source!=null) key(route) {
-                SeriesBrowseDialog(source,route.state,
+                SeriesBrowseDialog(source,route.state,imageLoader,byBook.keys,settings,
                     onOpenMember={ detailRoutes=detailRoutes+CatalogDetailRoute.Book(it) },
-                    onClose={closeCatalogDetails()})
+                    onClose={closeCatalogDetails()},
+                    onBatch={ items,format,variant,profile ->
+                        var added=0
+                        var skipped=0
+                        val failures=mutableListOf<Pair<String,String>>()
+                        batchBusy=true
+                        try {
+                            for(book in items) {
+                                try {
+                                    val choice=SeriesBatchExport.resolve(source,book,format,variant)
+                                    val audio=book.kind==BookKind.AUDIO
+                                    val selected=if(audio) profile else AudioSelection()
+                                    if(queue.enqueue(book,exportAuthorized=true,quality=AudioQuality.MAX,
+                                        mergeAudio=audio && selected.mode.merge,
+                                        audioContainer=selected.mode.container.takeIf { audio },
+                                        audioEncoding=selected.encoding.stored.takeIf { audio && selected.mode.transcodes },
+                                        comicFormat="pdf".takeIf { choice.ebookFormat==EbookFormat.PDF },
+                                        ebookFormat=choice.ebookFormat?.id,audioSourceVariant=choice.audioVariant)) added++
+                                    else skipped++
+                                } catch(e: CancellationException) { throw e }
+                                catch(e: CatalogFailure) {
+                                    failures.add(book.title to e.code)
+                                    if(e.code in setOf("auth","rate","network")) {
+                                        skipped+=items.size-added-skipped-failures.size
+                                        break
+                                    }
+                                } catch(_: Exception) { failures.add(book.title to "invalid") }
+                            }
+                            SeriesBatchResult(added,skipped,failures)
+                        } finally {
+                            if(added>0) DownloadForegroundService.requestStart(context,queue)
+                            batchBusy=false
+                        }
+                    })
             }
         }
         null -> Unit

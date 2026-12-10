@@ -506,4 +506,9 @@
     <string name="ebook_local_format">В полученном списке не найден подходящий оригинальный PDF (E02).</string>
     <string name="ebook_source_denied">API экспорта вернул HTTP 403 (E03).</string>
     <string name="ebook_source_unavailable">API экспорта вернул HTTP 404 (E04).</string>
+    <string name="series_select_visible">Выбрать все</string>
+    <string name="series_batch_exact">Добавляется только выбранный формат. Недоступные издания отмечаются без автоматической замены.</string>
+    <string name="series_batch_checking">Проверяем выбранные издания…</string>
+    <string name="series_batch_summary">Добавлено: %1$d · Пропущено: %2$d · Ошибок: %3$d</string>
+    <string name="series_card_count">Изданий: %1$d</string>
 </resources>

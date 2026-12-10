@@ -70,7 +70,15 @@ internal object FoundationSearchProtocol {
             ?: throw IllegalArgumentException("Invalid entity title")
         // The native art, person and series ID spaces may overlap. Non-art
         // IDs are namespaced; they cannot enter the numeric export path.
-        return BookReference("litres", "$type:$nativeId", title,
+        val top=row.optJSONArray("top_arts")
+        val cover=if(person) null else (0 until (top?.length() ?: 0)).firstNotNullOfOrNull { i ->
+            clean(top?.optJSONObject(i)?.opt("cover_url"))?.let(FoundationLibraryProtocol::cover)
+        }
+        val people=row.optJSONArray("authors")
+        val authors=if(person) emptyList() else (0 until (people?.length() ?: 0)).mapNotNull { i ->
+            clean(people?.optJSONObject(i)?.opt("full_name"))
+        }.distinct()
+        return BookReference("litres", "$type:$nativeId", title,authors=authors,coverUrl=cover,
             kind = if (person) BookKind.PERSON else BookKind.SERIES,
             itemCount = count(row.opt("arts_count")),
             seriesIdentity = if (person) null else SeriesReference(nativeId,title))
