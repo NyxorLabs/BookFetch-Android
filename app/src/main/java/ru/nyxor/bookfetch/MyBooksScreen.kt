@@ -26,7 +26,7 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
     var selected by remember { mutableStateOf<String?>(null) }
     val source=accountSources.firstOrNull { it.id==selected }
     val language=LocalConfiguration.current.locales[0].language
-    Column(modifier) {
+    Column(Modifier.fillMaxSize()) {
         if(accountSources.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal=12.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             FilterChip(selected=source==null,onClick={selected=null},
@@ -36,7 +36,7 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
                     label={Text(item.displayName(language))},modifier=Modifier.testTag("library-source-"+item.id))
             }
         }
-        val content=Modifier.weight(1f).fillMaxWidth()
+        val content=modifier.weight(1f).fillMaxWidth()
         if(source==null) SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads)
         else key(source.id) {
             SourceLibraryScreen(source,jobs,imageLoader,queue,settings,scope,content,

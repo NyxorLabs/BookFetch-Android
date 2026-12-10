@@ -1,0 +1,10 @@
+# YANDEX-LIBRARY-RESEARCH-001
+Sanitized observations from owner-provided browser HAR (2026-12-10). Do not commit the HAR, account identifiers, cookies, tokens, CSRF values, response bodies, or personal reading history.
+
+- Web POST /graphql-proxy, operation GetUserLibrary, HTTP 200 on four calls.
+- Query variables: userLogin (current Books profile login), params UserLibraryBooksParamsInput: cursor (empty string on first page), step=20, state=OPENED or ALL, contentFilter=null or TEXTBOOK respectively.
+- Observed OPENED returned 15 rows (TextBook, AudioBook, ComicBook). ALL with TEXTBOOK returned five TextBook rows. All four response cursors were empty strings; no multi-page behavior established.
+- Response envelope: data.user.library.books { cursor, page }. Entries contain __typename, book, availability, progress; readersCount or listenersCount; TextSerial query fragment also requests episodes.total. Book fields uuid, initUuid, name, annotation, ageRestriction, editorAnnotation, cover, topics, publisher, translators, authors. Progress fields inLibrary, finished, progress (integer). Availability is source metadata, not export permission.
+- Web GET /p/api/v5/profile and /p/api/v5/profile/counters expose current Books login and category counters. Profile responses contain sensitive personal data: do not log full response. 
+- Native Android currently uses its existing source-owned OAuth account and native API endpoints. Web transport is session/CSRF based, whereas native authorization for this specific library operation has not been verified. No browser credential replay, invented account ID, or new token destination. Need a normal authorized read-only native library test before exposing the capability. No evidence yet for ALL without content filter, other states, or nonempty cursors.
+- Alpha.67 CI #98 failed at resource compilation (account_library_unsupported); replace unescaped apostrophe. Preserve route test tag on scrollable content when adding library tabs. No new library endpoint in this fix.
