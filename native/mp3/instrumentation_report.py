@@ -73,6 +73,9 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
     "pagedLibraryQuickOpensConfirmationWithoutDetails",
     "snapshotLibraryQuickOpensOriginalFormatWithoutDetails",
     "queuedLibraryQuickStillOpensDownloads",
+    "sourceSwitchRestoresIndependentFilterSortQueryAndScrollAfterReload",
+    "leavingLibraryRestoresSelectedSourceAndScroll",
+    "followedSeriesViewAndScrollSurviveSourceSwitch",
 )}
 EBOOK_TESTS |= LIBRARY_ACTION_TESTS
 EXPECTED |= LIBRARY_ACTION_TESTS

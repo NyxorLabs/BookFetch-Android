@@ -2,10 +2,13 @@ package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -84,12 +87,31 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
     modifier: Modifier,onAccounts:()->Unit,onDownloads:()->Unit) {
     val views=source.accountLibraryViews
     val unified=source.supportsUnifiedAccountLibrary
-    var view by remember(source,unified) { mutableStateOf<AccountLibraryView?>(if(unified) null else views.first()) }
-    var kind by remember(source) { mutableStateOf<String?>(null) }
-    var alphabetical by remember(source) { mutableStateOf(false) }
+    var selectedView by rememberSaveable(source.id,unified) {
+        mutableStateOf<String?>(if(unified) null else views.first().name)
+    }
+    val view=views.firstOrNull { it.name==selectedView } ?: if(unified) null else views.first()
+    val viewStates=rememberSaveableStateHolder()
+    viewStates.SaveableStateProvider(view?.name ?: "ALL") {
+        PagedAccountLibraryView(source,view,{selectedView=it?.name},jobs,imageLoader,queue,settings,
+            scope,modifier,onAccounts,onDownloads)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PagedAccountLibraryView(source: BookProvider,view: AccountLibraryView?,
+    onSelectView:(AccountLibraryView?)->Unit,jobs: List<DownloadJobEntity>,
+    imageLoader: ImageLoader,queue: DownloadQueue,settings: AppSettings,scope: CoroutineScope,
+    modifier: Modifier,onAccounts:()->Unit,onDownloads:()->Unit) {
+    val views=source.accountLibraryViews
+    val unified=source.supportsUnifiedAccountLibrary
+    var kind by rememberSaveable { mutableStateOf<String?>(null) }
+    var alphabetical by rememberSaveable { mutableStateOf(false) }
     val state=remember(source,view) { AccountLibraryPageState() }
-    val scroll=key(view) { rememberLazyListState() }
-    var filter by remember(view) { mutableStateOf("") }
+    val scroll=rememberLazyListState()
+    val loadingScroll=remember { LazyListState() }
+    var filter by rememberSaveable { mutableStateOf("") }
     val detailState=remember(source) { ProviderSearchState() }
     val language=LocalConfiguration.current.locales[0].language
     val localScope=rememberCoroutineScope()
@@ -100,7 +122,7 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
     ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
         detailState.scroll,"",{},jobs,modifier,sources=listOf(source),
         libraryContent={ actions ->
-            LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
+            LazyColumn(modifier=modifier,state=if(state.loaded) scroll else loadingScroll,contentPadding=PaddingValues(12.dp),
                 verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 item("paged-library-header") {
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -115,12 +137,12 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
                         }
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                             if(unified) {
-                                FilterChip(selected=view==null,enabled=!state.busy,onClick={view=null},
+                                FilterChip(selected=view==null,enabled=!state.busy,onClick={onSelectView(null)},
                                     label={Text(stringResource(R.string.account_library_all_books))},
                                     modifier=Modifier.testTag("library-view-ALL"))
                             }
                             views.filter { !unified || it==AccountLibraryView.SERIES }.forEach { option ->
-                                FilterChip(selected=view==option,enabled=!state.busy,onClick={view=option},
+                                FilterChip(selected=view==option,enabled=!state.busy,onClick={onSelectView(option)},
                                     label={Text(stringResource(libraryViewLabel(option)))},
                                     modifier=Modifier.testTag("library-view-"+option.name))
                             }

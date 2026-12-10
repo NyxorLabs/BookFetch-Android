@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -23,7 +25,8 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
     localScroll: LazyListState,modifier: Modifier,providers: ProviderRegistry,
     accountSources: List<BookProvider>,queue: DownloadQueue,settings: AppSettings,scope: CoroutineScope,
     onAccounts:(String)->Unit,onDownloads:()->Unit) {
-    var selected by remember { mutableStateOf<String?>(null) }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    val sourceStates=rememberSaveableStateHolder()
     val source=accountSources.firstOrNull { it.id==selected }
     val language=LocalConfiguration.current.locales[0].language
     Column(Modifier.fillMaxSize()) {
@@ -38,7 +41,7 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
         }
         val content=modifier.weight(1f).fillMaxWidth()
         if(source==null) SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads)
-        else key(source.id) {
+        else sourceStates.SaveableStateProvider(source.id) {
             if(source.accountLibraryViews.isNotEmpty())
                 PagedAccountLibraryScreen(source,jobs,imageLoader,queue,settings,scope,content,
                     onAccounts={onAccounts(source.id)},onDownloads=onDownloads)
@@ -59,10 +62,12 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
     var error by remember(source) { mutableStateOf<String?>(null) }
     var busy by remember(source) { mutableStateOf(false) }
     var refresh by remember(source) { mutableIntStateOf(0) }
-    var kind by remember(source) { mutableStateOf<String?>(null) }
-    var alphabetical by remember(source) { mutableStateOf(false) }
-    var filter by remember { mutableStateOf("") }
+    var kind by rememberSaveable(source.id) { mutableStateOf<String?>(null) }
+    var alphabetical by rememberSaveable(source.id) { mutableStateOf(false) }
+    var filter by rememberSaveable(source.id) { mutableStateOf("") }
     val scroll=rememberLazyListState()
+    // Never measure a restored list position against the temporary header-only list.
+    val loadingScroll=remember { LazyListState() }
     val detailState=remember { ProviderSearchState() }
     val language=LocalConfiguration.current.locales[0].language
     val queued=remember(jobs) { jobs.map { it.providerId to it.bookId }.toSet() }
@@ -87,7 +92,7 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
     ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
         detailState.scroll,"",{},jobs,modifier,sources=listOf(source),
         libraryContent={ actions ->
-            LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
+            LazyColumn(modifier=modifier,state=if(snapshot!=null) scroll else loadingScroll,contentPadding=PaddingValues(12.dp),
                 verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 item("library-source-header") {
                     Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
