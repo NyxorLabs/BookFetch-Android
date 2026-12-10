@@ -57,7 +57,7 @@ internal fun SearchCategoryChips(categories: Set<SearchType>, selected: SearchTy
     counts: Map<SearchType,Int>, enabled: Boolean, onSelect: (SearchType)->Unit) {
     val order=listOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,
         SearchType.SERIAL,SearchType.SERIES,SearchType.PERSON,SearchType.AUTHOR,
-        SearchType.TEXT_ALL,SearchType.TEXT_AND_COMICS)
+        SearchType.TEXT_ALL)
     FlowRow(modifier=Modifier.fillMaxWidth().testTag("search-category"),
         horizontalArrangement=Arrangement.spacedBy(6.dp),
         verticalArrangement=Arrangement.spacedBy(0.dp)) {
@@ -103,7 +103,9 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
         it.searchCapabilities.requestForUnifiedSearch(request)?.category!=request.category
     }
     val disabled=session.busy || session.savingSources
-    val categories=(caps.flatMap { it.serverCategories+it.localCategories } + session.category + SearchType.ALL).toSet()
+    // TEXT_AND_COMICS is a transport category, not a user-facing choice.
+    val categories=(caps.flatMap { it.serverCategories+it.localCategories } + session.category + SearchType.ALL)
+        .toSet()-SearchType.TEXT_AND_COMICS
     val activeProviders=registry.all().filter { it.id in snapshot?.selectedIds.orEmpty() }
     val activeCaps=activeProviders.map { it.searchCapabilities }
     val activeRequest=snapshot?.request

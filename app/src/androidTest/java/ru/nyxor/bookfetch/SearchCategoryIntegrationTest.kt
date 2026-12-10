@@ -93,8 +93,8 @@ class SearchCategoryIntegrationTest {
     }
 
     @Test fun unifiedCategoriesWrapInNarrowViewport() {
-        val categories=setOf(SearchType.ALL,SearchType.AUDIO,SearchType.SERIES,
-            SearchType.TEXT_AND_COMICS,SearchType.PERSON)
+        val categories=setOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,
+            SearchType.SERIES,SearchType.PERSON)
         var selected by mutableStateOf(SearchType.ALL)
         compose.setContent {
             MaterialTheme {
@@ -111,6 +111,9 @@ class SearchCategoryIntegrationTest {
             compose.onNodeWithTag("multi-category-"+it.name).fetchSemanticsNode().boundsInRoot.top
         }.distinct()
         assertTrue(rows.size>1)
+        compose.onNodeWithTag("multi-category-TEXT").performClick().assertIsSelected()
+        compose.onNodeWithTag("multi-category-COMIC").performClick().assertIsSelected()
+        compose.onNodeWithTag("multi-category-TEXT_AND_COMICS").assertDoesNotExist()
         compose.onNodeWithTag("multi-category-PERSON").performClick().assertIsSelected()
     }
 

@@ -43,7 +43,7 @@ data class MultiSearchState internal constructor(
      * current capabilities or mutable UI selection. */
     fun isLocalProjection(providerId: String): Boolean =
         sources[providerId]?.results?.activeRequest?.let {
-            it.category==SearchType.ALL && request.category!=SearchType.ALL
+            it.category!=request.category
         } == true
 
     /** Stable provider order, retaining distinct editions across different sources.
@@ -115,7 +115,7 @@ class MultiSearchBatch internal constructor(
 }
 
 /** No source-specific wire parameters or silent fallback after rejection.
- * A declared local projection has its own frozen unfiltered provider request.
+ * A declared local projection has its own frozen broader provider request.
  * Cursors never cross sources or requests. */
 object MultiSearchEngine {
     fun start(registry: ProviderRegistry, selectedIds: Set<String>, request: SearchRequest): MultiSearchBatch {

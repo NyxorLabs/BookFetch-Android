@@ -36,6 +36,9 @@ internal object FoundationSearchProtocol {
     )
     val capabilities = SearchCapabilities(
         serverCategories = setOf(SearchType.ALL) + wireTypes.keys,
+        localCategories = setOf(SearchType.TEXT,SearchType.COMIC),
+        localCategoryBases = mapOf(SearchType.TEXT to SearchType.TEXT_AND_COMICS,
+            SearchType.COMIC to SearchType.TEXT_AND_COMICS),
         filters = wireFilters.keys.toSet(),
         mutuallyExclusiveFilters = listOf(
             setOf(SearchFilter.FORMAT_TEXT, SearchFilter.FORMAT_AUDIO),

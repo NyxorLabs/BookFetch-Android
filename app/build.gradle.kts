@@ -60,11 +60,11 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (litresAuthQa) 1750 else 1190
-        versionName = if (litresAuthQa) "1.2.0-alpha.52-qa" else "1.1.1"
+        versionCode = if (litresAuthQa) 1760 else 1190
+        versionName = if (litresAuthQa) "1.2.0-alpha.53-qa" else "1.1.1"
         if (combinedSearchQa) {
-            versionCode = 1750
-            versionName = "1.2.0-alpha.52-search-qa"
+            versionCode = 1760
+            versionName = "1.2.0-alpha.53-search-qa"
         }
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

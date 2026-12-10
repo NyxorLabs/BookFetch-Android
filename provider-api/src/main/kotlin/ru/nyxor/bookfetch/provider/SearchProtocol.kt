@@ -36,7 +36,10 @@ data class SearchCapabilities(
     val pageSizeRange: IntRange? = null,
     val mutuallyExclusiveFilters: List<Set<SearchFilter>> = emptyList(),
     /** Explicitly supported projections of unfiltered pages; never server counts. */
-    val localCategories: Set<SearchType> = emptySet()
+    val localCategories: Set<SearchType> = emptySet(),
+    /** Narrowest verified server category containing each local category.
+     * Unspecified projections retain the existing ALL behavior. */
+    val localCategoryBases: Map<SearchType,SearchType> = emptyMap()
 ) {
     fun supports(request: SearchRequest): Boolean =
         request.category in serverCategories &&
@@ -51,7 +54,8 @@ data class SearchCapabilities(
     fun requestForUnifiedSearch(request: SearchRequest): SearchRequest? {
         if (supports(request)) return request
         if (request.category in serverCategories || request.category !in localCategories) return null
-        return request.copy(category=SearchType.ALL).takeIf(::supports)
+        val base = localCategoryBases[request.category] ?: SearchType.ALL
+        return request.copy(category=base).takeIf(::supports)
     }
 
     fun supportsUnifiedSearch(request: SearchRequest): Boolean =

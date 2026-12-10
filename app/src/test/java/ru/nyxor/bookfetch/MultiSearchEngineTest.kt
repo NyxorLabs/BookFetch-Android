@@ -203,6 +203,46 @@ class MultiSearchEngineTest {
         Unit
     }
 
+    @Test fun narrowProjectionUsesCombinedTextPagesWithoutInventingComicTotals()=runBlocking {
+        val caps=SearchCapabilities(
+            serverCategories=setOf(SearchType.ALL,SearchType.TEXT_AND_COMICS),
+            localCategories=setOf(SearchType.TEXT,SearchType.COMIC),
+            localCategoryBases=mapOf(SearchType.TEXT to SearchType.TEXT_AND_COMICS,
+                SearchType.COMIC to SearchType.TEXT_AND_COMICS),
+            filters=setOf(SearchFilter.LANGUAGE_RU))
+        val local=Fixture("local",searchCapabilities=caps) { req ->
+            assertEquals(SearchType.TEXT_AND_COMICS,req.category)
+            assertEquals(setOf(SearchFilter.LANGUAGE_RU),req.filters)
+            if(req.cursor==null) page("local","next",2,bookId="text")
+            else page("local",total=2,bookId="comic",kind=BookKind.COMIC)
+        }
+        val server=Fixture("server",searchCapabilities=SearchCapabilities(
+            serverCategories=setOf(SearchType.ALL,SearchType.COMIC),
+            filters=setOf(SearchFilter.LANGUAGE_RU))) { req ->
+            assertEquals(SearchType.COMIC,req.category)
+            page("server",kind=BookKind.COMIC)
+        }
+        val registry=ProviderRegistry(listOf(local,server))
+        val request=SearchRequest("fixture",SearchType.COMIC,setOf(SearchFilter.LANGUAGE_RU))
+        val first=MultiSearchEngine.start(registry,setOf("local","server"),request).finish()
+        assertTrue(first.isLocalProjection("local"))
+        assertFalse(first.isLocalProjection("server"))
+        assertTrue(first.visible("local").isEmpty())
+        assertNull(first.totalCount)
+        val done=MultiSearchEngine.more(registry,first,setOf("local")).finish()
+        assertEquals(listOf(null,"next"),local.requests.map { it.cursor })
+        assertEquals(listOf("comic"),done.visible("local").map { it.id })
+        assertTrue(done.books.all { it.kind==BookKind.COMIC })
+        assertNull(done.totalCount)
+        assertEquals(2,done.sources.getValue("local").results.books.size)
+        val text=MultiSearchEngine.start(registry,setOf("local"),
+            request.copy(category=SearchType.TEXT)).finish()
+        assertEquals(listOf("text"),text.books.map { it.id })
+        assertTrue(text.isLocalProjection("local"))
+        assertNull(text.totalCount)
+        Unit
+    }
+
     @Test fun localProjectionNeverDropsUnsupportedServerFilters()=runBlocking {
         val local=Fixture("local",searchCapabilities=SearchCapabilities(
             localCategories=setOf(SearchType.AUDIO))) { error("Unsupported filters reached transport") }

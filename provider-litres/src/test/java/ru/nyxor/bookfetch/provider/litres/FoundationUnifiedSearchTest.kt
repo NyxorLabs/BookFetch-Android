@@ -71,6 +71,23 @@ class FoundationUnifiedSearchTest {
         }
     }
 
+    @Test fun separateBooksAndComicsUseVerifiedCombinedTextTransport() {
+        val caps=FoundationSearchProtocol.capabilities
+        for(category in listOf(SearchType.TEXT,SearchType.COMIC)) {
+            val request=SearchRequest("fixture",category, setOf(SearchFilter.LANGUAGE_RU))
+            assertFalse(caps.supports(request))
+            assertTrue(caps.supportsUnifiedSearch(request))
+            val mapped=requireNotNull(caps.requestForUnifiedSearch(request))
+            assertEquals(SearchType.TEXT_AND_COMICS,mapped.category)
+            assertEquals(request.filters,mapped.filters)
+            assertEquals(listOf("types" to "text_book","languages" to "ru"),
+                FoundationSearchProtocol.parameters(mapped))
+        }
+        assertFalse(caps.supportsUnifiedSearch(SearchRequest("fixture",SearchType.AUTHOR)))
+        assertFalse(caps.supportsUnifiedSearch(SearchRequest("fixture",SearchType.COMIC,
+            setOf(SearchFilter.PURCHASED))))
+    }
+
     @Test fun filtersUseOnlyConfirmedValuesAndServerFacetState() {
         val request = SearchRequest("fixture",filters=setOf(SearchFilter.FORMAT_AUDIO,
             SearchFilter.LANGUAGE_RU,SearchFilter.HIGH_RATED))
