@@ -100,13 +100,8 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
             detailState.scroll,"",{},jobs,modifier,sources=listOf(source),onOpenDownloads=onDownloads)
         return
     }
-    val shownUnsorted=state.books.filter {
-        (view!=null || kind==null || it.kind==kind) && matchesCatalogFilter(it,filter)
-    }
-    val shown=if(view==null && alphabetical) {
-        val collator=java.text.Collator.getInstance(java.util.Locale.forLanguageTag(language))
-        shownUnsorted.sortedWith(Comparator { a,b -> collator.compare(a.title,b.title).let { if(it==0) a.id.compareTo(b.id) else it } })
-    } else shownUnsorted
+    val shown=filterAccountLibraryBooks(state.books,if(view==null) kind else null,filter,
+        view==null && alphabetical,language)
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
         item("paged-library-header") {
@@ -155,29 +150,10 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
                 }
                 if(state.loaded) {
                     if(view==null) {
-                        val kinds=listOf(null to R.string.search_category_all,BookKind.TEXT to R.string.search_category_short_books,
-                            BookKind.AUDIO to R.string.search_category_audio,BookKind.COMIC to R.string.search_category_comic)
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            kinds.forEach { (value,label) ->
-                                val count=state.books.count { value==null || it.kind==value }
-                                FilterChip(selected=kind==value,enabled=!state.busy,onClick={kind=value},
-                                    label={Text(stringResource(R.string.search_category_count,stringResource(label),count))},
-                                    modifier=Modifier.testTag("library-kind-"+(value ?: "ALL")))
-                            }
-                        }
-                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                            Text(stringResource(R.string.account_library_shown,shown.size,state.books.size),
-                                style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
-                            TextButton(enabled=!state.busy,onClick={alphabetical=!alphabetical}) {
-                                Text(stringResource(if(alphabetical) R.string.account_library_sort_alphabet
-                                    else R.string.account_library_sort_source))
-                            }
-                        }
+                        AccountLibraryFilterControls(state.books,kind,alphabetical,filter,shown.size,!state.busy,
+                            onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
                         if(state.limited) Text(stringResource(R.string.account_library_unified_limited),
                             style=MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(value=filter,onValueChange={filter=it},singleLine=true,
-                            enabled=!state.busy,label={Text(stringResource(R.string.account_library_search))},
-                            modifier=Modifier.fillMaxWidth().testTag("library-search"))
                     } else {
                         Text(stringResource(R.string.search_multi_loaded,state.books.size),
                             style=MaterialTheme.typography.bodySmall)

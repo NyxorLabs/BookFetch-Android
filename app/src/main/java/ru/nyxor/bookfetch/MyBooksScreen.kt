@@ -48,8 +48,6 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
     }
 }
 
-private enum class AccountLibrarySection { ALL, COLLECTION, IN_PROGRESS }
-
 /** No account catalog is persisted. Re-entering the source loads the current
  * session, not a previous user's cached personal collection. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -61,7 +59,8 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
     var error by remember(source) { mutableStateOf<String?>(null) }
     var busy by remember(source) { mutableStateOf(false) }
     var refresh by remember(source) { mutableIntStateOf(0) }
-    var section by remember { mutableStateOf(AccountLibrarySection.ALL) }
+    var kind by remember(source) { mutableStateOf<String?>(null) }
+    var alphabetical by remember(source) { mutableStateOf(false) }
     var filter by remember { mutableStateOf("") }
     val scroll=rememberLazyListState()
     val detailState=remember { ProviderSearchState() }
@@ -88,17 +87,12 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
         return
     }
     val snapshot=data
-    val books=when(section) {
-        AccountLibrarySection.ALL -> snapshot?.books.orEmpty()
-        AccountLibrarySection.COLLECTION -> snapshot?.collection.orEmpty()
-        AccountLibrarySection.IN_PROGRESS -> snapshot?.inProgress.orEmpty()
-    }.distinctBy { it.id }
-    val shown=books.filter { matchesCatalogFilter(it,filter) }
+    val books=snapshot?.books.orEmpty()
+    val shown=filterAccountLibraryBooks(books,kind,filter,alphabetical,language)
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
         item("library-source-header") {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.library),style=MaterialTheme.typography.headlineSmall)
                 if(!source.supportsAccountLibrary) {
                     Text(stringResource(R.string.account_library_unsupported))
                     TextButton(onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
@@ -121,18 +115,11 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
                         }),color=MaterialTheme.colorScheme.error)
                     }
                     if(snapshot!=null) {
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                            listOf(AccountLibrarySection.ALL to R.string.search_category_all,
-                                AccountLibrarySection.COLLECTION to R.string.account_library_collection,
-                                AccountLibrarySection.IN_PROGRESS to R.string.account_library_progress).forEach { (value,label) ->
-                                FilterChip(selected=section==value,onClick={section=value},
-                                    label={Text(stringResource(label))})
-                            }
-                        }
-                        Text(stringResource(R.string.search_multi_loaded,books.size),style=MaterialTheme.typography.bodySmall)
+                        AccountLibraryFilterControls(books,kind,alphabetical,filter,shown.size,!busy,
+                            comicLabel=R.string.search_category_comic_pdf,
+                            onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
                         if(!snapshot.complete) Text(stringResource(R.string.account_library_partial),
                             style=MaterialTheme.typography.bodySmall)
-                        if(books.isNotEmpty()) CatalogFilterField(filter,true){filter=it}
                         if(books.isEmpty()) Text(stringResource(R.string.account_library_empty))
                         else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
                     }
