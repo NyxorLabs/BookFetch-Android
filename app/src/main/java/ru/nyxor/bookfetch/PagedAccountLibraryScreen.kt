@@ -107,7 +107,8 @@ private fun PagedAccountLibraryView(source: BookProvider,view: AccountLibraryVie
     val views=source.accountLibraryViews
     val unified=source.supportsUnifiedAccountLibrary
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
-    var alphabetical by rememberSaveable { mutableStateOf(false) }
+    var sortName by key("library-sort-v2") { rememberSaveable { mutableStateOf(AccountLibrarySort.SOURCE.name) } }
+    val sort=AccountLibrarySort.fromStored(sortName)
     val state=remember(source,view) { AccountLibraryPageState() }
     val scroll=rememberLazyListState()
     val loadingScroll=remember { LazyListState() }
@@ -118,14 +119,14 @@ private fun PagedAccountLibraryView(source: BookProvider,view: AccountLibraryVie
     val queued=remember(jobs) { jobs.map { it.providerId to it.bookId }.toSet() }
     LaunchedEffect(source,view,state) { if(!state.loaded && state.error==null) state.load(source,view) }
     val shown=filterAccountLibraryBooks(state.books,if(view==null) kind else null,filter,
-        view==null && alphabetical,language)
+        if(view==null) sort else AccountLibrarySort.SOURCE,language)
     ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
         detailState.scroll,"",{},jobs,modifier,sources=listOf(source),
         libraryContent={ actions ->
-            LazyColumn(modifier=modifier,state=if(state.loaded) scroll else loadingScroll,contentPadding=PaddingValues(12.dp),
-                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            LazyColumn(modifier=modifier,state=if(state.loaded) scroll else loadingScroll,contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
+                verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 item("paged-library-header") {
-                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         if(!unified) Text(stringResource(R.string.account_library_qa_notice),
                             style=MaterialTheme.typography.bodySmall)
                         Row {
@@ -170,15 +171,13 @@ private fun PagedAccountLibraryView(source: BookProvider,view: AccountLibraryVie
                         }
                         if(state.loaded) {
                             if(view==null) {
-                                AccountLibraryFilterControls(state.books,kind,alphabetical,filter,shown.size,!state.busy,
-                                    onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
-                                if(state.limited) Text(stringResource(R.string.account_library_unified_limited),
-                                    style=MaterialTheme.typography.bodySmall)
+                                AccountLibraryFilterControls(state.books,kind,sort,filter,shown.size,!state.busy,
+                                    onKind={kind=it},onSort={sortName=it.name},onFilter={filter=it})
+                                if(state.limited) AccountLibraryLimitedNotice(R.string.account_library_unified_limited)
                             } else {
                                 Text(stringResource(R.string.search_multi_loaded,state.books.size),
                                     style=MaterialTheme.typography.bodySmall)
-                                if(state.limited) Text(stringResource(R.string.account_library_partial),
-                                    style=MaterialTheme.typography.bodySmall)
+                                if(state.limited) AccountLibraryLimitedNotice(R.string.account_library_partial)
                                 if(state.books.isNotEmpty()) CatalogFilterField(filter,!state.busy){filter=it}
                             }
                             if(state.books.isEmpty()) Text(stringResource(if(state.limited && view==null)

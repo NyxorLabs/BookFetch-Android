@@ -557,7 +557,7 @@
     <string name="account_library_denied">Источник отклонил запрос библиотеки или требует подтверждения.</string>
     <string name="account_library_collection">Мои книги</string>
     <string name="account_library_progress">В процессе</string>
-    <string name="account_library_partial">Показана первая страница. Полный состав не подтверждён.</string>
+    <string name="account_library_partial">Первая страница; полный список не подтверждён.</string>
     <string name="account_library_empty">В этом разделе нет книг.</string>
     <string name="account_library_opened">Открытые</string>
     <string name="account_library_added_text">Добавленные книги</string>
@@ -574,6 +574,9 @@
     <string name="account_library_shown">Показано: %1$d из %2$d</string>
     <string name="account_library_sort_alphabet">А–Я</string>
     <string name="account_library_sort_source">Порядок источника</string>
+    <string name="account_library_sort">Сортировка</string>
+    <string name="account_library_sort_descending">Я–А</string>
+    <string name="account_library_sort_author">По автору</string>
     <string name="account_library_search">Поиск по библиотеке</string>
     <string name="account_library_unified_limited">Список может быть неполным.</string>
     <string name="series_batch_variants">Уже добавленные произведения можно выбрать повторно, если доступен другой вариант экспорта. Одинаковые варианты будут пропущены.</string>

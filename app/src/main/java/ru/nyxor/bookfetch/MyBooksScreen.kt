@@ -63,7 +63,8 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
     var busy by remember(source) { mutableStateOf(false) }
     var refresh by remember(source) { mutableIntStateOf(0) }
     var kind by rememberSaveable(source.id) { mutableStateOf<String?>(null) }
-    var alphabetical by rememberSaveable(source.id) { mutableStateOf(false) }
+    var sortName by key("library-sort-v2") { rememberSaveable(source.id) { mutableStateOf(AccountLibrarySort.SOURCE.name) } }
+    val sort=AccountLibrarySort.fromStored(sortName)
     var filter by rememberSaveable(source.id) { mutableStateOf("") }
     val scroll=rememberLazyListState()
     // Never measure a restored list position against the temporary header-only list.
@@ -88,14 +89,14 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
     }
     val snapshot=data
     val books=snapshot?.books.orEmpty()
-    val shown=filterAccountLibraryBooks(books,kind,filter,alphabetical,language)
+    val shown=filterAccountLibraryBooks(books,kind,filter,sort,language)
     ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
         detailState.scroll,"",{},jobs,modifier,sources=listOf(source),
         libraryContent={ actions ->
-            LazyColumn(modifier=modifier,state=if(snapshot!=null) scroll else loadingScroll,contentPadding=PaddingValues(12.dp),
-                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            LazyColumn(modifier=modifier,state=if(snapshot!=null) scroll else loadingScroll,contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
+                verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 item("library-source-header") {
-                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         if(!source.supportsAccountLibrary) {
                             Text(stringResource(R.string.account_library_unsupported))
                             TextButton(onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
@@ -118,11 +119,10 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
                                 }),color=MaterialTheme.colorScheme.error)
                             }
                             if(snapshot!=null) {
-                                AccountLibraryFilterControls(books,kind,alphabetical,filter,shown.size,!busy,
+                                AccountLibraryFilterControls(books,kind,sort,filter,shown.size,!busy,
                                     comicLabel=R.string.search_category_comic_pdf,
-                                    onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
-                                if(!snapshot.complete) Text(stringResource(R.string.account_library_partial),
-                                    style=MaterialTheme.typography.bodySmall)
+                                    onKind={kind=it},onSort={sortName=it.name},onFilter={filter=it})
+                                if(!snapshot.complete) AccountLibraryLimitedNotice(R.string.account_library_partial)
                                 if(books.isEmpty()) Text(stringResource(R.string.account_library_empty))
                                 else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
                             }

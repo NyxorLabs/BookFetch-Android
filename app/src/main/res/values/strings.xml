@@ -557,7 +557,7 @@
     <string name="account_library_denied">The source refused the library request or requires verification.</string>
     <string name="account_library_collection">My collection</string>
     <string name="account_library_progress">In progress</string>
-    <string name="account_library_partial">First page only; the full collection is not confirmed.</string>
+    <string name="account_library_partial">First page; full collection not confirmed.</string>
     <string name="account_library_empty">No books in this section.</string>
     <string name="account_library_opened">Opened</string>
     <string name="account_library_added_text">Added ebooks</string>
@@ -574,6 +574,9 @@
     <string name="account_library_shown">Shown: %1$d of %2$d</string>
     <string name="account_library_sort_alphabet">A–Z</string>
     <string name="account_library_sort_source">Source order</string>
+    <string name="account_library_sort">Sort</string>
+    <string name="account_library_sort_descending">Z–A</string>
+    <string name="account_library_sort_author">By author</string>
     <string name="account_library_search">Search library</string>
     <string name="account_library_unified_limited">Counts reflect the works returned by the source. Completeness is not guaranteed.</string>
     <string name="series_batch_variants">Already queued editions can be selected when another export variant is supported. Identical variants are skipped.</string>

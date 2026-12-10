@@ -76,6 +76,8 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
     "sourceSwitchRestoresIndependentFilterSortQueryAndScrollAfterReload",
     "leavingLibraryRestoresSelectedSourceAndScroll",
     "followedSeriesViewAndScrollSurviveSourceSwitch",
+    "libraryFiltersUseTwoAlignedRowsOnNormalPhone",
+    "libraryFiltersStackAtLargeFontAndRemainSelectable",
 )}
 EBOOK_TESTS |= LIBRARY_ACTION_TESTS
 EXPECTED |= LIBRARY_ACTION_TESTS

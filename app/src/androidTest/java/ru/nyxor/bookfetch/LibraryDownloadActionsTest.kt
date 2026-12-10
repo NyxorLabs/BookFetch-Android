@@ -12,6 +12,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -217,16 +219,16 @@ class LibraryDownloadActionsTest {
             compose.onAllNodesWithTag("library-search").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("library-kind-"+kind).performScrollTo().performClick()
-        compose.onNodeWithText(app.getString(R.string.account_library_sort_source))
-            .performScrollTo().performClick()
+        compose.onNodeWithTag("library-sort").performScrollTo().performClick()
+        compose.onNodeWithTag("library-sort-TITLE_ASC").performClick()
         compose.onNodeWithTag("library-search").performScrollTo().performTextReplacement(query)
     }
 
     private fun assertFilters(header: String,kind: String,query: String) {
         compose.onNodeWithTag("qa-library").performScrollToKey(header)
         compose.onNodeWithTag("library-kind-"+kind).performScrollTo().assertIsSelected()
-        compose.onNodeWithText(app.getString(R.string.account_library_sort_alphabet))
-            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("library-sort").performScrollTo()
+            .assertTextContains(app.getString(R.string.account_library_sort_alphabet))
         compose.onNodeWithTag("library-search").performScrollTo().assertTextContains(query)
     }
 
@@ -289,5 +291,59 @@ class LibraryDownloadActionsTest {
         awaitVisibleBook(target)
         compose.onNodeWithTag("qa-library").performScrollToKey("paged-library-header")
         compose.onNodeWithTag("library-view-SERIES").performScrollTo().assertIsSelected()
+    }
+
+    private fun showFilterControls(width: Int,fontScale: Float,comicLabel: Int) {
+        val source=Fixture(false,BookKind.TEXT,true)
+        val rows=listOf(source.row(0,BookKind.TEXT),source.row(1,BookKind.AUDIO),
+            source.row(2,BookKind.COMIC))
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,fontScale)) {
+                    var kind by remember { mutableStateOf<String?>(null) }
+                    var sort by remember { mutableStateOf(AccountLibrarySort.SOURCE) }
+                    Box(Modifier.width(width.dp)) {
+                        AccountLibraryFilterControls(rows,kind,sort,"",rows.size,true,
+                            comicLabel=comicLabel,onKind={kind=it},onSort={sort=it},onFilter={})
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun libraryFiltersUseTwoAlignedRowsOnNormalPhone() {
+        showFilterControls(320,1f,R.string.search_category_comic_pdf)
+        val tags=listOf("ALL",BookKind.TEXT,BookKind.AUDIO,BookKind.COMIC)
+        val bounds=tags.map {
+            compose.onNodeWithTag("library-kind-"+it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(bounds[0].top,bounds[1].top,2f)
+        assertEquals(bounds[2].top,bounds[3].top,2f)
+        assertTrue(bounds[2].top>=bounds[0].bottom-2f)
+        assertTrue(bounds[1].left>=bounds[0].right-2f)
+        assertTrue(bounds[3].left>=bounds[2].right-2f)
+        compose.onNodeWithTag("library-sort").performClick()
+        compose.onNodeWithTag("library-sort-TITLE_DESC").performClick()
+        compose.onNodeWithTag("library-sort")
+            .assertTextContains(app.getString(R.string.account_library_sort_descending))
+        compose.onNodeWithTag("library-sort").performClick()
+        compose.onNodeWithTag("library-sort-AUTHOR").performClick()
+        compose.onNodeWithTag("library-sort")
+            .assertTextContains(app.getString(R.string.account_library_sort_author))
+    }
+
+    @Test fun libraryFiltersStackAtLargeFontAndRemainSelectable() {
+        showFilterControls(280,1.5f,R.string.search_category_comic_pdf)
+        val tags=listOf("ALL",BookKind.TEXT,BookKind.AUDIO,BookKind.COMIC)
+        val bounds=tags.map {
+            compose.onNodeWithTag("library-kind-"+it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        for(i in 1 until bounds.size) {
+            assertEquals(bounds[0].left,bounds[i].left,2f)
+            assertTrue(bounds[i].top>=bounds[i-1].bottom-2f)
+        }
+        compose.onNodeWithTag("library-kind-"+BookKind.COMIC).performClick().assertIsSelected()
+        compose.onNodeWithTag("library-kind-ALL").assertIsNotSelected()
     }
 }

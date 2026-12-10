@@ -32,7 +32,7 @@ jobs:
         run: gradle --no-daemon -PbookfetchProviders=yandex :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest'
       - name: Verify combined host tests
         if: matrix.providers == 'all'
-        run: gradle --no-daemon -PbookfetchProviders=all :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest' --tests 'ru.nyxor.bookfetch.MultiSearchEngineTest' --tests 'ru.nyxor.bookfetch.UnifiedSearchStateTest' --tests 'ru.nyxor.bookfetch.SeriesBrowseTest'
+        run: gradle --no-daemon -PbookfetchProviders=all :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest' --tests 'ru.nyxor.bookfetch.MultiSearchEngineTest' --tests 'ru.nyxor.bookfetch.UnifiedSearchStateTest' --tests 'ru.nyxor.bookfetch.SeriesBrowseTest' --tests 'ru.nyxor.bookfetch.AccountLibraryFiltersTest'
       - name: Verify LitRes unit tests
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :provider-litres:testDebugUnitTest
