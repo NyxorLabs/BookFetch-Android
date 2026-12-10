@@ -23,49 +23,22 @@ internal object FoundationEbookExport {
     fun purchasedRelease(art: JSONObject, bookId: String): String {
         if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 0)
             throw CatalogFailure("unavailable")
-        if (art.opt("is_drm") != false || FoundationExportPermission.denied(art))
-            throw CatalogFailure("unavailable")
-        if (!FoundationExportPermission.owned(art) ||
-            art.opt("is_files_pending_for_download") != false)
-            throw CatalogFailure("unavailable")
+        FoundationExportPermission.requirePurchasedText(art)
         return numericId(art.opt("release_file_id"))
     }
 
-    /** Preserve the previously verified purchased path. For a subscription,
-     * require positive current access fields before asking the same official
-     * export API. The grouped formats and fresh link must still be issued by it.
-     * No reader URL synthesis or alternative request after a refusal.
-     */
+    /** The normal export endpoint still supplies the actual file grant. */
     fun exportCandidateRelease(art: JSONObject, bookId: String): String {
-        if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 0 ||
-            art.opt("is_drm") != false || art.opt("is_files_pending_for_download") != false ||
-            FoundationExportPermission.denied(art)) throw CatalogFailure("unavailable")
-        if (FoundationExportPermission.freeExport(art))
-            return numericId(art.opt("release_file_id"))
-        if (!art.has("purchased_at") || !art.isNull("purchased_at"))
-            return purchasedRelease(art,bookId)
-        if (numericId(art.opt("id")) != requireId(bookId) ||
-            art.opt("art_type") != 0 || art.opt("is_drm") != false ||
-            art.opt("is_files_pending_for_download") != false ||
-            art.opt("is_available_with_subscription") != true ||
-            art.opt("is_available_with_litres_subscription") != true ||
-            art.opt("art_subscription_status_for_user") != "active_subscription" ||
-            art.opt("is_art_online_readable") != true)
+        if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 0)
             throw CatalogFailure("unavailable")
+        FoundationExportPermission.requireText(art)
         return numericId(art.opt("release_file_id"))
     }
 
-    // COMIC-004: an acquired free PDF and an active subscription PDF can both
-    // have is_subscription_art=false. Keep positive access evidence and DRM checks.
     fun pdfCandidateRelease(art: JSONObject, bookId: String): String {
-        if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 4 ||
-            art.opt("is_drm") != false || art.opt("is_files_pending_for_download") != false ||
-            FoundationExportPermission.denied(art)) throw CatalogFailure("unavailable")
-        val subscription = art.opt("is_subscription_art") is Boolean &&
-            FoundationExportPermission.activeSubscription(art)
-        if (!FoundationExportPermission.owned(art) &&
-            !FoundationExportPermission.freeExport(art) && !subscription)
+        if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 4)
             throw CatalogFailure("unavailable")
+        FoundationExportPermission.requirePdf(art)
         return numericId(art.opt("release_file_id"))
     }
 

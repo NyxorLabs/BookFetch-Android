@@ -263,7 +263,7 @@ internal class LitresFoundationAuth(
                     listOf(EbookFormat.PDF),url,selected,bytes,release)
             }
             val formats = FoundationEbookExport.formats(grouped,
-                release,art.opt("is_epub_pending_for_download") != false)
+                release,FoundationExportPermission.epubPending(art))
             val transferFormat = selected?.let { FoundationEbookExport.transferFormat(formats,it) }
             val link = transferFormat?.let {
                 phase = "link"
