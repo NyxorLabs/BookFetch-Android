@@ -54,8 +54,6 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val language = LocalConfiguration.current.locales[0].language
-    var notificationGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationGranted = it }
     var error by remember { mutableStateOf(false) }
     val busy = remember { mutableStateMapOf<String, Boolean>() }
     val removing by queue.removing.collectAsStateWithLifecycle()
@@ -196,12 +194,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
                 DownloadBatterySettings()
-                if (Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
-                    Text(stringResource(R.string.download_notifications_note), style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.download_notifications_enable))
-                    }
-                }
+                DownloadNotificationSettings()
                 if (queuedCount > 0) {
                     Button(onClick = { DownloadForegroundService.requestStart(context, queue) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.queue_start))
@@ -790,7 +783,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
 
 /** A user-controlled shortcut only; never requests an exemption automatically. */
 @Composable
-private fun DownloadBatterySettings() {
+internal fun DownloadBatterySettings() {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
@@ -822,5 +815,30 @@ private fun DownloadBatterySettings() {
             }
         }) { Text(stringResource(R.string.download_battery_settings)) }
         if (settingsError) Text(stringResource(R.string.download_battery_open_failed), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+
+/** Shared notification permission prompt. Never launch it automatically. */
+@Composable
+internal fun DownloadNotificationSettings() {
+    val context=LocalContext.current
+    val owner=LocalLifecycleOwner.current
+    fun granted()=Build.VERSION.SDK_INT<33 ||
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
+    var notificationGranted by remember { mutableStateOf(granted()) }
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationGranted=it }
+    DisposableEffect(owner,context) {
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_RESUME) notificationGranted=granted()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    if(Build.VERSION.SDK_INT>=33 && !notificationGranted) {
+        Text(stringResource(R.string.download_notifications_note),style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick={permission.launch(Manifest.permission.POST_NOTIFICATIONS)},modifier=Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.download_notifications_enable))
+        }
     }
 }

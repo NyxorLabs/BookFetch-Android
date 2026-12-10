@@ -139,8 +139,15 @@
     <string name="settings_expanded">Развёрнуто</string>
     <string name="settings_collapsed">Свёрнуто</string>
     <string name="settings_appearance_group">Интерфейс</string>
-    <string name="settings_download_group">Загрузки и хранилище</string>
-    <string name="settings_audio_group">Аудио</string>
+    <string name="settings_download_group">Загрузки</string>
+    <string name="settings_storage_group">Сохранение</string>
+    <string name="settings_audio_group">Профили обработки</string>
+    <string name="settings_parallel_summary">Одновременных загрузок: %1$d</string>
+    <string name="settings_storage_attention">%1$s · Проверьте доступ</string>
+    <string name="settings_sources_group">Источники и поиск</string>
+    <string name="settings_sources_summary">Аккаунты и источники поиска</string>
+    <string name="settings_open_accounts">Источники и аккаунты</string>
+    <string name="settings_open_search">Перейти к поиску</string>
     <string name="settings_about_group">О BookFetch</string>
     <string name="parallel_decrease">Уменьшить число одновременных загрузок</string>
     <string name="parallel_increase">Увеличить число одновременных загрузок</string>

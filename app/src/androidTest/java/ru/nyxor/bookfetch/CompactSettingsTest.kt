@@ -1,10 +1,18 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import org.junit.Assert.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -70,4 +78,69 @@ class CompactSettingsTest {
         compose.onNodeWithTag("qa-folder").performClick()
         compose.onNodeWithText("QA folder actions").assertDoesNotExist()
     }
+
+    @Test fun groupedSettingsExposeExistingControlsAndSourceShortcuts() {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
+        val actions=mutableListOf<String>()
+        compose.setContent {
+            MaterialTheme {
+                Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                    SettingsScreen(app.settings,app.downloadStorage,AppSettings(),
+                        onOpenAccounts={actions.add("accounts")},onOpenSearch={actions.add("search")})
+                }
+            }
+        }
+        val sections=listOf("appearance","downloads","storage","audio","sources","about")
+        for(section in sections) compose.onNodeWithTag("settings-section-"+section).assertExists()
+        compose.onNodeWithTag("settings-theme").assertDoesNotExist()
+        compose.onNodeWithTag("settings-folder").assertDoesNotExist()
+        compose.onNodeWithTag("settings-default-profile").assertDoesNotExist()
+        compose.onNodeWithTag("settings-section-appearance").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-theme").assertIsDisplayed()
+        compose.onNodeWithTag("settings-language").assertIsDisplayed()
+        compose.onNodeWithTag("settings-section-appearance").performClick()
+        compose.onNodeWithTag("settings-theme").assertDoesNotExist()
+        compose.onNodeWithTag("settings-section-downloads").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-parallel").assertExists()
+        compose.onNodeWithTag("settings-section-downloads").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-section-storage").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-folder").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("settings-folder").performClick()
+        compose.onNodeWithText(app.getString(R.string.choose_folder)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.storage_probe)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("settings-section-storage").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-section-audio").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-default-profile").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("settings-manage-profiles").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("settings-section-audio").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-section-sources").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-open-accounts").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-open-search").performScrollTo().performClick()
+        assertEquals(listOf("accounts","search"),actions)
+        compose.onNodeWithTag("settings-section-sources").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-section-about").performScrollTo().performClick()
+        compose.onNodeWithTag("settings-version").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun settingsSectionExpandsAndFitsLargeFont() {
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,1.5f)) {
+                    Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
+                        SettingsSection("fixture","A long localized settings category","A long summary of its current setting",
+                            Icons.Default.Settings) {
+                            Text("QA section content")
+                        }
+                    }
+                }
+            }
+        }
+        val header=compose.onNodeWithTag("settings-section-fixture")
+        header.assertIsDisplayed().performClick()
+        compose.onNodeWithText("QA section content").assertIsDisplayed()
+        header.performScrollTo().performClick()
+        compose.onNodeWithText("QA section content").assertDoesNotExist()
+    }
+
 }

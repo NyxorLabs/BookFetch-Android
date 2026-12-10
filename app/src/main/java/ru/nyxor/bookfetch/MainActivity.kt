@@ -192,10 +192,12 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                 }
                                 Page.CATALOGS,Page.SETTINGS -> {
                                     val scroll=if(page==Page.SETTINGS) settingsScroll else if(openedProvider!=null) accountScroll else catalogsScroll
-                                    Column(modifier.verticalScroll(scroll).padding(horizontal=20.dp,vertical=if(page==Page.SETTINGS) 12.dp else 20.dp),
+                                    Column(modifier.verticalScroll(scroll).padding(horizontal=if(page==Page.SETTINGS) 12.dp else 20.dp,vertical=if(page==Page.SETTINGS) 8.dp else 20.dp),
                                         verticalArrangement=Arrangement.spacedBy(if(page==Page.SETTINGS) 8.dp else 16.dp)) {
                                         Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
-                                        if(page==Page.SETTINGS) SettingsScreen(app.settings,app.downloadStorage,settings)
+                                        if(page==Page.SETTINGS) SettingsScreen(app.settings,app.downloadStorage,settings,
+                                            onOpenAccounts={catalogOpened=null;selected=Page.CATALOGS.name},
+                                            onOpenSearch={selected=Page.SEARCH.name})
                                         else CatalogsScreen(app.providers,app.accountUis,catalogCount,openedProvider?.id,{catalogOpened=it},onSourceLogin)
                                     }
                                 }
@@ -237,7 +239,8 @@ internal fun CompactLandscapeNavigation(selected: String,onSelect: (String)->Uni
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStorage, settings: AppSettings) {
+internal fun SettingsScreen(repository: SettingsRepository, storage: DownloadStorage, settings: AppSettings,
+    onOpenAccounts:()->Unit={},onOpenSearch:()->Unit={}) {
     val scope = rememberCoroutineScope()
     var error by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -255,38 +258,9 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) save { repository.selectFolder(uri) }
     }
-    SettingsGroupHeading(R.string.settings_appearance_group)
     val themes=listOf(AppTheme.SYSTEM to R.string.system_default,AppTheme.LIGHT to R.string.light,AppTheme.DARK to R.string.dark)
-    CompactSettingChoice(stringResource(R.string.appearance),settings.theme,themes,!busy,
-        modifier=Modifier.testTag("settings-theme")) { theme -> save { repository.setTheme(theme) } }
     val current=AppCompatDelegate.getApplicationLocales().toLanguageTags()
     val languages=listOf("" to R.string.system_default,"ru" to R.string.russian,"en" to R.string.english)
-    CompactSettingChoice(stringResource(R.string.language),current,languages,!busy,
-        modifier=Modifier.testTag("settings-language")) { tag ->
-        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
-    }
-    HorizontalDivider()
-    SettingsGroupHeading(R.string.settings_download_group)
-    val decrease=stringResource(R.string.parallel_decrease)
-    val increase=stringResource(R.string.parallel_increase)
-    val currentLimit=stringResource(R.string.parallel_current,settings.parallelDownloads,MAX_PARALLEL_DOWNLOADS)
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.parallel_downloads),modifier=Modifier.weight(1f),
-            style=MaterialTheme.typography.bodyMedium)
-        IconButton(modifier=Modifier.size(48.dp).semantics { contentDescription=decrease },enabled=!busy && settings.parallelDownloads>1,
-            onClick={save { repository.setParallelDownloads(settings.parallelDownloads-1) }}) {
-            Text("−",style=MaterialTheme.typography.titleLarge)
-        }
-        Text(settings.parallelDownloads.toString(),style=MaterialTheme.typography.titleMedium,
-            modifier=Modifier.semantics { contentDescription=currentLimit })
-        IconButton(modifier=Modifier.size(48.dp).semantics { contentDescription=increase },enabled=!busy && settings.parallelDownloads<MAX_PARALLEL_DOWNLOADS,
-            onClick={save { repository.setParallelDownloads(settings.parallelDownloads+1) }}) {
-            Text("+",style=MaterialTheme.typography.titleLarge)
-        }
-    }
-    Text(stringResource(R.string.parallel_downloads_note),style=MaterialTheme.typography.bodySmall,
-        color=MaterialTheme.colorScheme.onSurfaceVariant)
     val folder = settings.folderUri
     var folderLabel by remember(folder) { mutableStateOf(folder.orEmpty()) }
     var probeStatus by remember(folder) { mutableStateOf<Int?>(null) }
@@ -300,53 +274,106 @@ private fun SettingsScreen(repository: SettingsRepository, storage: DownloadStor
         if (folder != null) folderLabel = storage.folderLabel(folder)
     }
     var folderExpanded by rememberSaveable { mutableStateOf(false) }
-    CompactSettingDisclosure(stringResource(R.string.download_folder),
-        if(folder==null) stringResource(R.string.storage_default) else folderLabel,
-        expanded=folderExpanded,onToggle={folderExpanded=!folderExpanded},modifier=Modifier.testTag("settings-folder"))
-    if (folderExpanded && folder == null) Text(stringResource(R.string.storage_default_note), style = MaterialTheme.typography.bodySmall)
-    if (folder != null && !repository.hasFolderAccess(folder)) {
-        Text(stringResource(R.string.folder_lost), color = MaterialTheme.colorScheme.error)
-    }
-    if (legacyPermission) {
-        Text(stringResource(R.string.storage_permission_missing), color = MaterialTheme.colorScheme.error)
-        Button(enabled = !busy, onClick = {
-            permission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        }) { Text(stringResource(R.string.storage_permission_grant)) }
-    }
-    if(folderExpanded) {
-    Button(onClick = {
-        try { picker.launch(folder?.let { android.net.Uri.parse(it) }) }
-        catch (_: Exception) { error = true }
-    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.choose_folder)) }
-    if (folder != null) OutlinedButton(onClick = { save { repository.clearFolder() } }, enabled = !busy,
-        modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.storage_reset))
-    }
-    OutlinedButton(enabled = !busy && !legacyPermission, modifier = Modifier.fillMaxWidth(), onClick = {
-        probeStatus = null
-        save {
-            try {
-                storage.probe(folder)
-                probeStatus = R.string.storage_probe_ok
-            } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { probeStatus = R.string.storage_probe_failed }
+    val themeSummary=stringResource(themes.first { it.first==settings.theme }.second)
+    val localeSummary=stringResource(languages.firstOrNull { it.first==current }?.second ?: R.string.system_default)
+    val folderValue=if(folder==null) stringResource(R.string.storage_default) else folderLabel
+    val folderWarning=folder!=null && !repository.hasFolderAccess(folder) || legacyPermission
+    val storageSummary=if(folderWarning) stringResource(R.string.settings_storage_attention,folderValue) else folderValue
+    val defaultProfile=AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
+    SettingsSection("appearance",stringResource(R.string.settings_appearance_group),
+        "$themeSummary · $localeSummary",Icons.Default.Settings) {
+        CompactSettingChoice(stringResource(R.string.appearance),settings.theme,themes,!busy,
+            modifier=Modifier.testTag("settings-theme")) { theme -> save { repository.setTheme(theme) } }
+        CompactSettingChoice(stringResource(R.string.language),current,languages,!busy,
+            modifier=Modifier.testTag("settings-language")) { tag ->
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
         }
-    }) { Text(stringResource(R.string.storage_probe)) }
     }
-    probeStatus?.let { Text(stringResource(it), color = if (it == R.string.storage_probe_ok)
-        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
-    HorizontalDivider()
-    SettingsGroupHeading(R.string.settings_audio_group)
-    AudioProfilesSection(settings, enabled = !busy,
-        onSave = { profile -> save { repository.upsertAudioProfile(profile) } },
-        onDelete = { id -> save { repository.deleteAudioProfile(id) } },
-        onDefault = { id -> save { repository.setDefaultAudioProfile(id) } })
+    SettingsSection("downloads",stringResource(R.string.settings_download_group),
+        stringResource(R.string.settings_parallel_summary,settings.parallelDownloads),Icons.Default.KeyboardArrowDown) {
+        val decrease=stringResource(R.string.parallel_decrease)
+        val increase=stringResource(R.string.parallel_increase)
+        val currentLimit=stringResource(R.string.parallel_current,settings.parallelDownloads,MAX_PARALLEL_DOWNLOADS)
+        Row(Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("settings-parallel"),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.parallel_downloads),modifier=Modifier.weight(1f),
+                style=MaterialTheme.typography.bodyMedium)
+            IconButton(modifier=Modifier.size(48.dp).semantics { contentDescription=decrease },enabled=!busy && settings.parallelDownloads>1,
+                onClick={save { repository.setParallelDownloads(settings.parallelDownloads-1) }}) {
+                Text("−",style=MaterialTheme.typography.titleLarge)
+            }
+            Text(settings.parallelDownloads.toString(),style=MaterialTheme.typography.titleMedium,
+                modifier=Modifier.semantics { contentDescription=currentLimit })
+            IconButton(modifier=Modifier.size(48.dp).semantics { contentDescription=increase },enabled=!busy && settings.parallelDownloads<MAX_PARALLEL_DOWNLOADS,
+                onClick={save { repository.setParallelDownloads(settings.parallelDownloads+1) }}) {
+                Text("+",style=MaterialTheme.typography.titleLarge)
+            }
+        }
+        Text(stringResource(R.string.parallel_downloads_note),style=MaterialTheme.typography.bodySmall,
+            color=MaterialTheme.colorScheme.onSurfaceVariant)
+        DownloadBatterySettings()
+        DownloadNotificationSettings()
+    }
+    SettingsSection("storage",stringResource(R.string.settings_storage_group),storageSummary,Icons.Default.List) {
+        CompactSettingDisclosure(stringResource(R.string.download_folder),
+            if(folder==null) stringResource(R.string.storage_default) else folderLabel,
+            expanded=folderExpanded,onToggle={folderExpanded=!folderExpanded},modifier=Modifier.testTag("settings-folder"))
+        if (folderExpanded && folder == null) Text(stringResource(R.string.storage_default_note), style = MaterialTheme.typography.bodySmall)
+        if (folder != null && !repository.hasFolderAccess(folder)) {
+            Text(stringResource(R.string.folder_lost), color = MaterialTheme.colorScheme.error)
+        }
+        if (legacyPermission) {
+            Text(stringResource(R.string.storage_permission_missing), color = MaterialTheme.colorScheme.error)
+            Button(enabled = !busy, onClick = {
+                permission.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }) { Text(stringResource(R.string.storage_permission_grant)) }
+        }
+        if(folderExpanded) {
+        Button(onClick = {
+            try { picker.launch(folder?.let { android.net.Uri.parse(it) }) }
+            catch (_: Exception) { error = true }
+        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.choose_folder)) }
+        if (folder != null) OutlinedButton(onClick = { save { repository.clearFolder() } }, enabled = !busy,
+            modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.storage_reset))
+        }
+        OutlinedButton(enabled = !busy && !legacyPermission, modifier = Modifier.fillMaxWidth(), onClick = {
+            probeStatus = null
+            save {
+                try {
+                    storage.probe(folder)
+                    probeStatus = R.string.storage_probe_ok
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { probeStatus = R.string.storage_probe_failed }
+            }
+        }) { Text(stringResource(R.string.storage_probe)) }
+        }
+        probeStatus?.let { Text(stringResource(it), color = if (it == R.string.storage_probe_ok)
+            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+    }
+    SettingsSection("audio",stringResource(R.string.settings_audio_group),
+        profileLabel(defaultProfile.id,settings.audioProfiles),Icons.Default.PlayArrow) {
+        AudioProfilesSection(settings, enabled = !busy,
+            onSave = { profile -> save { repository.upsertAudioProfile(profile) } },
+            onDelete = { id -> save { repository.deleteAudioProfile(id) } },
+            onDefault = { id -> save { repository.setDefaultAudioProfile(id) } })
+    }
+    SettingsSection("sources",stringResource(R.string.settings_sources_group),
+        stringResource(R.string.settings_sources_summary),Icons.Default.Search) {
+        OutlinedButton(onClick=onOpenAccounts,modifier=Modifier.fillMaxWidth().testTag("settings-open-accounts")) {
+            Text(stringResource(R.string.settings_open_accounts))
+        }
+        OutlinedButton(onClick=onOpenSearch,modifier=Modifier.fillMaxWidth().testTag("settings-open-search")) {
+            Text(stringResource(R.string.settings_open_search))
+        }
+    }
+    SettingsSection("about",stringResource(R.string.settings_about_group),
+        BuildConfig.VERSION_NAME,Icons.Default.Info) {
+        Text(stringResource(R.string.version, BuildConfig.VERSION_NAME),style=MaterialTheme.typography.bodyMedium,modifier=Modifier.testTag("settings-version"))
+        ProjectLicenseSection()
+        if (BuildConfig.MP3_NATIVE) LameNoticeSection()
+    }
     if (error) Text(stringResource(R.string.settings_error), color = MaterialTheme.colorScheme.error)
-    HorizontalDivider()
-    SettingsGroupHeading(R.string.settings_about_group)
-    Text(stringResource(R.string.version, BuildConfig.VERSION_NAME),style=MaterialTheme.typography.bodyMedium)
-    ProjectLicenseSection()
-    if (BuildConfig.MP3_NATIVE) LameNoticeSection()
 }
 
 /** One accessible radio target for the entire row, including its label and empty space. */
@@ -379,8 +406,3 @@ internal fun SettingsRadioRow(
     }
 }
 
-@Composable
-private fun SettingsGroupHeading(label: Int) {
-    Text(stringResource(label),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary,
-        modifier=Modifier.padding(top=6.dp,bottom=2.dp))
-}

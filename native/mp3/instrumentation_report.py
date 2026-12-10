@@ -99,6 +99,14 @@ PRESENCE_TESTS = {("ru.nyxor.bookfetch.SavedOutputPresenceTest", name) for name 
 )}
 EBOOK_TESTS |= PRESENCE_TESTS
 EXPECTED |= PRESENCE_TESTS
+SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
+    "shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection",
+    "choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable",
+    "groupedSettingsExposeExistingControlsAndSourceShortcuts",
+    "settingsSectionExpandsAndFitsLargeFont",
+)}
+EBOOK_TESTS |= SETTINGS_TESTS
+EXPECTED |= SETTINGS_TESTS
 
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST

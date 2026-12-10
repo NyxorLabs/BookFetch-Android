@@ -2,6 +2,9 @@ package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -81,5 +84,37 @@ private fun CompactSettingRow(title: String,value: String?,enabled: Boolean,expa
         }
         Icon(Icons.Default.ArrowDropDown,contentDescription=null,
             modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },tint=secondary)
+    }
+}
+
+
+/** Settings groups are independent, saveable disclosures. No setting is
+ * changed by opening or closing a group. */
+@Composable
+internal fun SettingsSection(id: String,title: String,summary: String,icon: ImageVector,
+    content: @Composable ColumnScope.()->Unit) {
+    var expanded by rememberSaveable(id) { mutableStateOf(false) }
+    val state=stringResource(if(expanded) R.string.settings_expanded else R.string.settings_collapsed)
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min=64.dp)
+                .testTag("settings-section-"+id).semantics { stateDescription=state }
+                .clickable(role=Role.Button,onClick={expanded=!expanded})
+                .padding(horizontal=12.dp,vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Icon(icon,contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(24.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text(title,style=MaterialTheme.typography.titleMedium)
+                    Text(summary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.ArrowDropDown,contentDescription=null,
+                    modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },
+                    tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if(expanded) {
+                HorizontalDivider()
+                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
+            }
+        }
     }
 }
