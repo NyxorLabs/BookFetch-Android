@@ -225,6 +225,7 @@ internal class LitresFoundationAuth(
         if (!validAppId() || session.appId != appId || session.accountId <= 0 ||
             !headerValue(session.sid) || !headerValue(session.supersid))
             throw CatalogFailure("auth")
+        var phase = "profile"
         return try {
             val state = State()
             state.sid = session.sid
@@ -233,16 +234,28 @@ internal class LitresFoundationAuth(
                 it.domain in allowedDomains && it.expiresAt > System.currentTimeMillis()
             })
             if (profile(state) != session.accountId) invalid()
+            phase = "metadata"
             val art = data(request(state, Endpoint.EBOOK_ART, segments = listOf(bookId)))
             val pdf = art.opt("art_type") == 4
             if (selected == EbookFormat.PDF && !pdf) throw CatalogFailure("unavailable")
             if (pdf && selected != null && selected != EbookFormat.PDF) throw CatalogFailure("unavailable")
-            val release = if (pdf) FoundationEbookExport.pdfCandidateRelease(art,bookId)
+            val release = try {
+                if (pdf) FoundationEbookExport.pdfCandidateRelease(art,bookId)
                 else FoundationEbookExport.exportCandidateRelease(art,bookId)
+            } catch (e: CatalogFailure) {
+                if (e.code == "unavailable") throw CatalogFailure("ebook_local_access")
+                throw e
+            }
+            phase = "formats"
             val grouped = apiPayload(request(state,Endpoint.EBOOK_GROUPED,segments=listOf(bookId,"files","grouped")))
             if (pdf) {
-                val bytes = FoundationEbookExport.pdfBytes(grouped,release)
+                val bytes = try { FoundationEbookExport.pdfBytes(grouped,release) }
+                catch (e: CatalogFailure) {
+                    if (e.code == "unavailable") throw CatalogFailure("ebook_local_format")
+                    throw e
+                }
                 val url = selected?.let {
+                    phase = "link"
                     FoundationEbookExport.pdfLink(data(request(state,Endpoint.EBOOK_LINK,
                         segments=listOf(release,"link"))),bookId,release)
                 }
@@ -253,6 +266,7 @@ internal class LitresFoundationAuth(
                 release,art.opt("is_epub_pending_for_download") != false)
             val transferFormat = selected?.let { FoundationEbookExport.transferFormat(formats,it) }
             val link = transferFormat?.let {
+                phase = "link"
                 FoundationEbookExport.link(data(request(state,Endpoint.EBOOK_LINK,
                     query=listOf("extension" to it.id),segments=listOf(release,"link"))))
             }
@@ -261,7 +275,9 @@ internal class LitresFoundationAuth(
         } catch (e: ProtocolError) {
             throw CatalogFailure(when(val reason=e.result) {
                 is FoundationAuthResult.Rejected -> when(reason.status) {
-                    401,403 -> "auth"
+                    401 -> "auth"
+                    403 -> if (phase == "formats" || phase == "link") "ebook_source_denied" else "auth"
+                    404 -> if (phase == "formats" || phase == "link") "ebook_source_unavailable" else "unavailable"
                     429 -> "rate"
                     in 500..599 -> "network"
                     else -> "unavailable"

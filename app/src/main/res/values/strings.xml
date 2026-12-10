@@ -502,4 +502,8 @@
     <string name="search_category_short_books">Books</string>
     <string name="search_category_short_serial">Serials</string>
     <string name="search_category_text_serial">Books and serials</string>
+    <string name="ebook_local_access">Export access could not be established by the app (E01).</string>
+    <string name="ebook_local_format">The returned file list does not contain a validated original PDF (E02).</string>
+    <string name="ebook_source_denied">The export API returned HTTP 403 (E03).</string>
+    <string name="ebook_source_unavailable">The export API returned HTTP 404 (E04).</string>
 </resources>

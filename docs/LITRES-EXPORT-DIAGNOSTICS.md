@@ -1,0 +1,2 @@
+# alpha.51 — export diagnostics
+The ebook discovery dialog distinguishes local access rejection (E01), invalid/unavailable original PDF manifest (E02), export endpoint HTTP 403 (E03) and HTTP 404 (E04). Authentication, DRM, access predicates, explicit denials and file/link validation are unchanged. No raw session data, URLs or response bodies are exposed. A fixture test checks local vs remote failures and absence of additional requests after refusal. Audio retains its existing A-series diagnostic codes. Live QA remains pending.

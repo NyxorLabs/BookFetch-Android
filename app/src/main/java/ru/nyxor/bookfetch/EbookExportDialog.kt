@@ -64,6 +64,10 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
                         "network" -> R.string.search_network
                         "rate" -> R.string.search_rate
                         "unavailable" -> R.string.ebook_formats_unavailable
+                        "ebook_local_access" -> R.string.ebook_local_access
+                        "ebook_local_format" -> R.string.ebook_local_format
+                        "ebook_source_denied" -> R.string.ebook_source_denied
+                        "ebook_source_unavailable" -> R.string.ebook_source_unavailable
                         else -> R.string.search_failed
                     }),color=MaterialTheme.colorScheme.error)
                 } else if (options?.preferred == null) {

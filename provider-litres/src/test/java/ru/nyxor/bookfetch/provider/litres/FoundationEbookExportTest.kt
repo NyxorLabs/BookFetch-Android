@@ -86,6 +86,30 @@ class FoundationEbookExportTest {
         assertEquals(listOf(EbookFormat.FB2_ZIP),FoundationEbookExport.formats(data,"20",false))
     }
 
+    @Test fun diagnosticsDistinguishLocalRejectionFromOfficialExportRefusal() {
+        val local=Fixture().apply { purchased=false }
+        val localError=assertThrows(CatalogFailure::class.java) {
+            local.client.ebookExport(local.session,"10",null)
+        }
+        assertEquals("ebook_local_access",localError.code)
+        assertEquals(2,local.requests.size)
+        val remote=Fixture().apply { groupedStatus=403 }
+        val remoteError=assertThrows(CatalogFailure::class.java) {
+            remote.client.ebookExport(remote.session,"10",null)
+        }
+        assertEquals("ebook_source_denied",remoteError.code)
+        assertEquals(3,remote.requests.size)
+        val unavailable=Fixture().apply { groupedStatus=404 }
+        assertEquals("ebook_source_unavailable",assertThrows(CatalogFailure::class.java) {
+            unavailable.client.ebookExport(unavailable.session,"10",null)
+        }.code)
+        val link=Fixture().apply { refuse=true }
+        assertEquals("ebook_source_denied",assertThrows(CatalogFailure::class.java) {
+            link.client.ebookExport(link.session,"10",EbookFormat.EPUB)
+        }.code)
+        assertEquals(4,link.requests.size)
+    }
+
     @Test fun onlyOriginalSupportedReleaseFormatsAreOffered() {
         assertEquals("20",FoundationEbookExport.purchasedRelease(art(),"10"))
         assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2_ZIP),

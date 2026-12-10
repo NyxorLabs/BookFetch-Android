@@ -502,4 +502,8 @@
     <string name="search_category_short_books">Книги</string>
     <string name="search_category_short_serial">Сериалы</string>
     <string name="search_category_text_serial">Книги и сериалы</string>
+    <string name="ebook_local_access">Приложение не смогло подтвердить право экспорта (E01).</string>
+    <string name="ebook_local_format">В полученном списке не найден подходящий оригинальный PDF (E02).</string>
+    <string name="ebook_source_denied">API экспорта вернул HTTP 403 (E03).</string>
+    <string name="ebook_source_unavailable">API экспорта вернул HTTP 404 (E04).</string>
 </resources>
