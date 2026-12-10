@@ -62,36 +62,38 @@ internal fun AccountLibraryFilterControls(books: List<BookReference>,kind: Strin
     val kinds=listOf(null to R.string.search_category_all,BookKind.TEXT to R.string.search_category_short_books,
         BookKind.AUDIO to R.string.search_category_audio,BookKind.COMIC to comicLabel)
     val fontScale=LocalDensity.current.fontScale
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns=if(maxWidth.value/fontScale>=280f) 2 else 1
-        Column {
-            kinds.chunked(columns).forEach { group ->
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    group.forEach { (value,label) ->
-                        val count=books.count { value==null || it.kind==value }
-                        FilterChip(selected=kind==value,enabled=enabled,onClick={onKind(value)},
-                            label={Text(stringResource(R.string.search_category_count,stringResource(label),count))},
-                            modifier=Modifier.weight(1f).testTag("library-kind-"+(value ?: "ALL")))
+    Column(Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns=if(maxWidth.value/fontScale>=280f) 2 else 1
+            Column {
+                kinds.chunked(columns).forEach { group ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        group.forEach { (value,label) ->
+                            val count=books.count { value==null || it.kind==value }
+                            FilterChip(selected=kind==value,enabled=enabled,onClick={onKind(value)},
+                                label={Text(stringResource(R.string.search_category_count,stringResource(label),count))},
+                                modifier=Modifier.weight(1f).testTag("library-kind-"+(value ?: "ALL")))
+                        }
                     }
                 }
             }
         }
-    }
-    CompactSettingMenu(stringResource(R.string.account_library_sort),stringResource(sort.label),enabled,
-        modifier=Modifier.testTag("library-sort")) { close ->
-        AccountLibrarySort.entries.forEach { option ->
-            DropdownMenuItem(text={Text(stringResource(option.label))},
-                trailingIcon={if(option==sort) Icon(Icons.Default.Check,
-                    contentDescription=stringResource(R.string.audio_profile_selected))},
-                modifier=Modifier.testTag("library-sort-"+option.name),
-                onClick={close();onSort(option)})
+        CompactSettingMenu(stringResource(R.string.account_library_sort),stringResource(sort.label),enabled,
+            modifier=Modifier.testTag("library-sort")) { close ->
+            AccountLibrarySort.entries.forEach { option ->
+                DropdownMenuItem(text={Text(stringResource(option.label))},
+                    trailingIcon={if(option==sort) Icon(Icons.Default.Check,
+                        contentDescription=stringResource(R.string.audio_profile_selected))},
+                    modifier=Modifier.testTag("library-sort-"+option.name),
+                    onClick={close();onSort(option)})
+            }
         }
+        OutlinedTextField(value=filter,onValueChange=onFilter,singleLine=true,enabled=enabled,
+            label={Text(stringResource(R.string.account_library_search))},
+            modifier=Modifier.fillMaxWidth().testTag("library-search"))
+        Text(stringResource(R.string.account_library_shown,shown,books.size),
+            style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("library-count"))
     }
-    OutlinedTextField(value=filter,onValueChange=onFilter,singleLine=true,enabled=enabled,
-        label={Text(stringResource(R.string.account_library_search))},
-        modifier=Modifier.fillMaxWidth().testTag("library-search"))
-    Text(stringResource(R.string.account_library_shown,shown,books.size),
-        style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("library-count"))
 }
 
 /** Keep the incompleteness warning visible even when the list is compact. */

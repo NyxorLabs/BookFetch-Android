@@ -323,6 +323,12 @@ class LibraryDownloadActionsTest {
         assertTrue(bounds[2].top>=bounds[0].bottom-2f)
         assertTrue(bounds[1].left>=bounds[0].right-2f)
         assertTrue(bounds[3].left>=bounds[2].right-2f)
+        val sortBounds=compose.onNodeWithTag("library-sort").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val searchBounds=compose.onNodeWithTag("library-search").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val countBounds=compose.onNodeWithTag("library-count").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(sortBounds.top>=maxOf(bounds[2].bottom,bounds[3].bottom)-2f)
+        assertTrue(searchBounds.top>=sortBounds.bottom-2f)
+        assertTrue(countBounds.top>=searchBounds.bottom-2f)
         compose.onNodeWithTag("library-sort").performClick()
         compose.onNodeWithTag("library-sort-TITLE_DESC").performClick()
         compose.onNodeWithTag("library-sort")
