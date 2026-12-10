@@ -1,8 +1,6 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -10,7 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,11 +26,11 @@ import ru.nyxor.bookfetch.provider.*
 
 internal fun unifiedCategoryLabel(type: SearchType): Int = when(type) {
     SearchType.ALL -> R.string.search_category_all
-    SearchType.TEXT_ALL -> R.string.search_category_text_all
-    SearchType.TEXT -> R.string.search_kind_text
+    SearchType.TEXT_ALL -> R.string.search_category_text_serial
+    SearchType.TEXT -> R.string.search_category_short_books
     SearchType.AUDIO -> R.string.search_category_audio
     SearchType.COMIC -> R.string.search_category_comic
-    SearchType.SERIAL -> R.string.search_category_serial
+    SearchType.SERIAL -> R.string.search_category_short_serial
     SearchType.SERIES -> R.string.search_category_series
     SearchType.AUTHOR -> R.string.search_category_author
     SearchType.TEXT_AND_COMICS -> R.string.search_category_text_comics
@@ -43,13 +41,35 @@ private fun filterLabel(filter: SearchFilter): Int = when(filter) {
     SearchFilter.FORMAT_TEXT -> R.string.search_filter_text
     SearchFilter.FORMAT_AUDIO -> R.string.search_filter_audio
     SearchFilter.LANGUAGE_RU -> R.string.russian
-    SearchFilter.LANGUAGE_EN -> R.string.english
+    SearchFilter.LANGUAGE_EN -> R.string.search_language_en
     SearchFilter.HIGH_RATED -> R.string.search_filter_rating
     SearchFilter.EXCLUSIVE -> R.string.search_filter_exclusive
     SearchFilter.FREE -> R.string.search_filter_free
     SearchFilter.SUBSCRIPTION -> R.string.search_filter_subscription
     SearchFilter.PURCHASED -> R.string.search_filter_purchased
     SearchFilter.ABONEMENT -> R.string.search_filter_abonement
+}
+
+/** Every category remains visible; long labels and large fonts wrap naturally. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SearchCategoryChips(categories: Set<SearchType>, selected: SearchType,
+    counts: Map<SearchType,Int>, enabled: Boolean, onSelect: (SearchType)->Unit) {
+    val order=listOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,
+        SearchType.SERIAL,SearchType.SERIES,SearchType.PERSON,SearchType.AUTHOR,
+        SearchType.TEXT_ALL,SearchType.TEXT_AND_COMICS)
+    FlowRow(modifier=Modifier.fillMaxWidth().testTag("search-category"),
+        horizontalArrangement=Arrangement.spacedBy(6.dp),
+        verticalArrangement=Arrangement.spacedBy(0.dp)) {
+        order.filter { it in categories }.forEach { type ->
+            key(type) {
+                val label=stringResource(unifiedCategoryLabel(type))
+                FilterChip(selected=selected==type,enabled=enabled,onClick={onSelect(type)},
+                    label={Text(counts[type]?.let { stringResource(R.string.search_category_count,label,it) } ?: label)},
+                    modifier=Modifier.testTag("multi-category-"+type.name))
+            }
+        }
+    }
 }
 
 @Composable
@@ -163,8 +183,10 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
 
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
         TextButton(onClick={draftSources=selectedIds.toSet();choosingSources=true},
-            enabled=!disabled,modifier=Modifier.fillMaxWidth().testTag("multi-sources")) {
+            enabled=!disabled,modifier=Modifier.testTag("multi-sources"),
+            contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)) {
             Text(stringResource(R.string.search_sources_title)+": "+selected.joinToString(", ") { it.displayName(language) })
+            Icon(Icons.Default.KeyboardArrowDown,contentDescription=null)
         }
         OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
             label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth().testTag("search-query"),
@@ -175,14 +197,8 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                 }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
             })
         Text(stringResource(R.string.search_choose_category),style=MaterialTheme.typography.labelMedium)
-        LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth().testTag("search-category")) {
-            items(SearchType.entries.filter { it in categories },key={it.name}) { type ->
-                FilterChip(selected=session.category==type,enabled=!disabled,
-                    onClick={session.category=type},
-                    label={Text(stringResource(unifiedCategoryLabel(type)))},
-                    modifier=Modifier.testTag("multi-category-"+type.name))
-            }
-        }
+        SearchCategoryChips(categories,session.category,
+            unifiedCategoryCounts(snapshot,query,selectedIds),!disabled) { session.category=it }
         if(localSources.isNotEmpty()) Text(stringResource(R.string.search_local_sources,
             localSources.joinToString(", ") { it.displayName(language) }),style=MaterialTheme.typography.bodySmall)
         if (supported.size != selected.size) {

@@ -10,14 +10,15 @@ import ru.nyxor.bookfetch.provider.*
 class UnifiedSearchStateTest {
     private class Fixture(override val id: String,
         override val searchCapabilities: SearchCapabilities=SearchCapabilities(),
-        val kind: String=BookKind.TEXT): BookProvider {
+        val kind: String=BookKind.TEXT,
+        val counts: Map<SearchType,Int>?=null): BookProvider {
         val requests=java.util.Collections.synchronizedList(mutableListOf<SearchRequest>())
         override suspend fun search(query: String,cursor: String?): SearchPage=error("Unexpected legacy search")
         override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
         override suspend fun search(request: SearchRequest): SearchResponse {
             requests.add(request)
             return SearchResponse(listOf(BookReference(id,if(request.cursor==null) "same" else "next","Book",kind=kind)),
-                if(request.cursor==null) "next-"+id else null,totalCount=2)
+                if(request.cursor==null) "next-"+id else null,totalCount=2,categoryCounts=counts)
         }
     }
 
@@ -108,6 +109,25 @@ class UnifiedSearchStateTest {
             while(session.busy) yield()
             assertEquals(SearchRequest("second"),a.requests.last())
             assertTrue(session.filters.isEmpty())
+        }
+        Unit
+    }
+
+    @Test fun categoryCountsAreScopedToOneUnfilteredServerQuery()=runBlocking {
+        withTimeout(5000) {
+            val counts=mapOf(SearchType.ALL to 200,SearchType.AUDIO to 68)
+            val a=Fixture("a",SearchCapabilities(filters=setOf(SearchFilter.HIGH_RATED)),counts=counts)
+            val b=Fixture("b")
+            val registry=ProviderRegistry(listOf(a,b))
+            val session=UnifiedSearchSession()
+            session.start(registry,setOf("a"),"fixture",this)
+            while(session.busy) yield()
+            assertEquals(counts,unifiedCategoryCounts(session.snapshot,"fixture",setOf("a")))
+            assertTrue(unifiedCategoryCounts(session.snapshot,"other",setOf("a")).isEmpty())
+            assertTrue(unifiedCategoryCounts(session.snapshot,"fixture",setOf("a","b")).isEmpty())
+            assertTrue(session.refine(registry,setOf(SearchFilter.HIGH_RATED),this))
+            while(session.busy) yield()
+            assertTrue(unifiedCategoryCounts(session.snapshot,"fixture",setOf("a")).isEmpty())
         }
         Unit
     }

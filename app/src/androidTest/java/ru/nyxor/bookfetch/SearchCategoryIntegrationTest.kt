@@ -92,6 +92,28 @@ class SearchCategoryIntegrationTest {
         compose.waitUntil(10000) { state.results.status==SearchStatus.SUCCESS && state.results.books.size==count }
     }
 
+    @Test fun unifiedCategoriesWrapInNarrowViewport() {
+        val categories=setOf(SearchType.ALL,SearchType.AUDIO,SearchType.SERIES,
+            SearchType.TEXT_AND_COMICS,SearchType.PERSON)
+        var selected by mutableStateOf(SearchType.ALL)
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,1.3f)) {
+                    Box(Modifier.width(300.dp).height(420.dp)) {
+                        SearchCategoryChips(categories,selected,mapOf(SearchType.ALL to 200),true) { selected=it }
+                    }
+                }
+            }
+        }
+        categories.forEach { compose.onNodeWithTag("multi-category-"+it.name).assertIsDisplayed() }
+        val rows=categories.map {
+            compose.onNodeWithTag("multi-category-"+it.name).fetchSemanticsNode().boundsInRoot.top
+        }.distinct()
+        assertTrue(rows.size>1)
+        compose.onNodeWithTag("multi-category-PERSON").performClick().assertIsSelected()
+    }
+
     @Test fun filterAndPaginationPreserveIndependentProviderSessions() {
         val a=FixtureProvider("a",allKinds)
         val b=FixtureProvider("b",setOf(BookKind.TEXT))

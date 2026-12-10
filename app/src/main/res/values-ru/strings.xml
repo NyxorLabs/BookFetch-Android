@@ -453,7 +453,7 @@
     <string name="search_kind_person">Персона</string>
     <string name="search_kind_author">Автор</string>
     <string name="search_category_author">Авторы</string>
-    <string name="search_category_text_comics">Текстовые издания и комиксы</string>
+    <string name="search_category_text_comics">Книги и комиксы</string>
     <string name="search_category_person">Персоны</string>
     <string name="search_filters_title">Фильтры</string>
     <string name="search_filters_none">Нет</string>
@@ -496,6 +496,10 @@
     <string name="search_multi_shown">Показано: %1$d</string>
     <string name="search_choose_category">Искать по категории</string>
     <string name="search_result_filters">Фильтры результатов</string>
-    <string name="search_refine_note">Фильтры уточняют выполненный поиск. Поддерживаемые источники выполнят запрос заново; остальные будут отмечены отдельно.</string>
+    <string name="search_refine_note">Фильтры уточняют всю выдачу.</string>
     <string name="search_compact_count">%1$d из %2$d</string>
+    <string name="search_language_en">Английский</string>
+    <string name="search_category_short_books">Книги</string>
+    <string name="search_category_short_serial">Сериалы</string>
+    <string name="search_category_text_serial">Книги и сериалы</string>
 </resources>

@@ -128,7 +128,8 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
         Scaffold(
             // The route already has a heading. On short landscape windows,
             // reclaim the redundant app bar and let Scaffold apply safe insets.
-            topBar={if(!shortWide) TopAppBar(title={Text(stringResource(R.string.app_name))})},
+            topBar={if(!shortWide) TopAppBar(title={Text(stringResource(R.string.app_name))},
+                expandedHeight=if(page==Page.SEARCH && useUnifiedSearch) 48.dp else 64.dp)},
             bottomBar={
                 if(!wide) NavigationBar {
                     Page.entries.forEach { item ->

@@ -1,6 +1,12 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,11 +29,11 @@ internal fun searchBookKindLabel(book: BookReference): Int=when(book.kind) {
     else -> R.string.kind_unknown
 }
 
-/** One accessible click target. Full metadata and actions are in the detail view. */
+/** Compact details target plus a separate quick action, which uses the existing confirmation. */
 @Composable
 internal fun CompactSearchBookCard(provider: BookProvider,book: BookReference,imageLoader: ImageLoader,
     language: String,duplicateEdition: Boolean,queued: Boolean,adding: Boolean,message: Int?,
-    modifier: Modifier=Modifier,onOpen: ()->Unit) {
+    modifier: Modifier=Modifier,quickEnabled: Boolean=true,onQuickAction: ()->Unit={},onOpen: ()->Unit) {
     val cover=remember(provider,book.coverUrl) { book.coverUrl?.let(provider::publicCoverUrl) }
     Card(onClick=onOpen,modifier=modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),
@@ -48,6 +54,29 @@ internal fun CompactSearchBookCard(provider: BookProvider,book: BookReference,im
                 if(queued) Text(stringResource(R.string.queue_open),style=MaterialTheme.typography.labelSmall)
                 else if(message!=null) Text(stringResource(message),style=MaterialTheme.typography.bodySmall,
                     color=if(message==R.string.queue_error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if(queued || (provider.offersDownload(book) && !adding)) {
+                val label=stringResource(if(queued) R.string.queue_open else R.string.queue_add)
+                IconButton(onClick=onQuickAction,enabled=quickEnabled || queued,
+                    modifier=Modifier.testTag("book-quick-"+unifiedBookKey(book)).semantics {
+                        contentDescription=label
+                    }) {
+                    val tint=if(quickEnabled || queued) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha=0.38f)
+                    Canvas(Modifier.size(24.dp)) {
+                        val stroke=2.dp.toPx()
+                        val w=size.width; val h=size.height
+                        if(queued) {
+                            drawLine(tint,Offset(w*0.25f,h*0.5f),Offset(w*0.43f,h*0.68f),stroke,StrokeCap.Round)
+                            drawLine(tint,Offset(w*0.43f,h*0.68f),Offset(w*0.78f,h*0.30f),stroke,StrokeCap.Round)
+                        } else {
+                            drawLine(tint,Offset(w*0.5f,h*0.15f),Offset(w*0.5f,h*0.65f),stroke,StrokeCap.Round)
+                            drawLine(tint,Offset(w*0.26f,h*0.42f),Offset(w*0.5f,h*0.66f),stroke,StrokeCap.Round)
+                            drawLine(tint,Offset(w*0.74f,h*0.42f),Offset(w*0.5f,h*0.66f),stroke,StrokeCap.Round)
+                            drawLine(tint,Offset(w*0.18f,h*0.85f),Offset(w*0.82f,h*0.85f),stroke,StrokeCap.Round)
+                        }
+                    }
+                }
             }
         }
     }

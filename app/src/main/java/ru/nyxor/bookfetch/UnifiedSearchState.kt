@@ -16,6 +16,21 @@ internal fun effectiveSearchSources(saved: Set<String>?, sources: List<BookProvi
     return installed.filterTo(linkedSetOf()) { it in saved.orEmpty() }.ifEmpty { installed }
 }
 
+/** Only unfiltered, server-reported counts for the same query and one source.
+ * Never sum incompatible or unknown counts from multiple providers. */
+internal fun unifiedCategoryCounts(snapshot: MultiSearchState?,query: String,ids: Set<String>): Map<SearchType,Int> {
+    val active=snapshot ?: return emptyMap()
+    if(ids.size!=1 || active.selectedIds!=ids || active.request.query!=query.trim() ||
+        active.request.filters.isNotEmpty()) return emptyMap()
+    val id=ids.single()
+    val results=active.sources[id]?.results ?: return emptyMap()
+    if(active.isLocalProjection(id) || results.status!=SearchStatus.SUCCESS || results.loadedPages==0)
+        return emptyMap()
+    return results.categoryCounts.orEmpty().filterKeys {
+        it!=SearchType.ALL || active.request.category==SearchType.ALL
+    }
+}
+
 internal fun unifiedBookKey(book: BookReference): String =
     "${book.providerId.length}:${book.providerId}${book.id}"
 

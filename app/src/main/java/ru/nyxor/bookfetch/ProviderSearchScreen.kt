@@ -566,6 +566,11 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     queued=byBook[book.providerId to book.id]!=null,
                     adding=enqueueBusy==bookKey(book),message=enqueueMessages[bookKey(book)],
                     modifier=Modifier.testTag("book-details-"+bookKey(book)),
+                    quickEnabled=enqueueBusy==null && !batchBusy && pending==null,
+                    onQuickAction={
+                        if(byBook[book.providerId to book.id]!=null) onOpenDownloads()
+                        else if(enqueueBusy==null && !batchBusy && pending==null) prepareDownload(book)
+                    },
                     onOpen={openCatalogBook(book)})
             } else Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

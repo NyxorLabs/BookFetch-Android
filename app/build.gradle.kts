@@ -17,6 +17,9 @@ val providerSet = when {
 }
 val litresAuthQa = providers.gradleProperty("bookfetchLitresAuthQa").orNull == "true"
 require(!litresAuthQa || providerSet == "litres") { "LitRes auth QA requires the isolated litres provider configuration" }
+val combinedSearchQa = providers.gradleProperty("bookfetchCombinedSearchQa").orNull == "true"
+require(!combinedSearchQa || providerSet == "all") { "Combined search QA requires both providers" }
+require(!combinedSearchQa || !litresAuthQa) { "Search QA and authenticated LitRes QA are separate builds" }
 // Shared host strings must not name Yandex when multiple sources are present.
 val providerResources = if (providerSet == "yandex") "yandex" else "empty"
 val mp3NativeDir = providers.gradleProperty("bookfetchMp3NativeDir").orNull
@@ -57,8 +60,12 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (litresAuthQa) 1710 else 1190
-        versionName = if (litresAuthQa) "1.2.0-alpha.48-qa" else "1.1.1"
+        versionCode = if (litresAuthQa) 1720 else 1190
+        versionName = if (litresAuthQa) "1.2.0-alpha.49-qa" else "1.1.1"
+        if (combinedSearchQa) {
+            versionCode = 1720
+            versionName = "1.2.0-alpha.49-search-qa"
+        }
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
@@ -68,6 +75,12 @@ android {
         applicationIdSuffix = ".litresqa"
         resValue("string", "litres_qa_app_label", "BookFetch LitRes QA")
         manifestPlaceholders["bookfetchAppLabel"] = "@string/litres_qa_app_label"
+    }
+    // Search-only QA has its own package and ordinary debug signing.
+    if (combinedSearchQa) buildTypes.getByName("debug") {
+        applicationIdSuffix = ".searchqa"
+        resValue("string","search_qa_app_label","BookFetch Search QA")
+        manifestPlaceholders["bookfetchAppLabel"] = "@string/search_qa_app_label"
     }
     // Dedicated persistent QA identity. Never fall back to a runner-generated debug key.
     if (litresAuthQa) {

@@ -27,6 +27,26 @@ jobs:
         run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build provider configuration
         run: gradle --no-daemon -PbookfetchProviders=${{ matrix.providers }} :app:assembleDebug
+      - name: Build isolated combined public search QA
+        if: matrix.providers == 'all'
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -PbookfetchProviders=all -PbookfetchCombinedSearchQa=true :app:assembleDebug
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.searchqa'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          mkdir -p "$RUNNER_TEMP/combined-search-qa"
+          cp "$APK" "$RUNNER_TEMP/combined-search-qa/BookFetch-Search-QA.apk"
+          cd "$RUNNER_TEMP/combined-search-qa"
+          sha256sum *.apk > SHA256SUMS.txt
+      - name: Upload combined public search QA
+        if: matrix.providers == 'all'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BookFetch-Combined-Search-QA
+          path: ${{ runner.temp }}/combined-search-qa/
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify Yandex search adapter
         if: matrix.providers == 'yandex'
         run: gradle --no-daemon -PbookfetchProviders=yandex :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest'

@@ -453,7 +453,7 @@
     <string name="search_kind_person">Person</string>
     <string name="search_kind_author">Author</string>
     <string name="search_category_author">Authors</string>
-    <string name="search_category_text_comics">Text editions and comics</string>
+    <string name="search_category_text_comics">Books and comics</string>
     <string name="search_category_person">People</string>
     <string name="search_filters_title">Filters</string>
     <string name="search_filters_none">None</string>
@@ -496,6 +496,10 @@
     <string name="search_multi_shown">Shown: %1$d</string>
     <string name="search_choose_category">Search category</string>
     <string name="search_result_filters">Filter results</string>
-    <string name="search_refine_note">Apply filters to the submitted search. Supporting sources will search again; unsupported sources will be marked separately.</string>
+    <string name="search_refine_note">Filters refine the full search.</string>
     <string name="search_compact_count">%1$d of %2$d</string>
+    <string name="search_language_en">English</string>
+    <string name="search_category_short_books">Books</string>
+    <string name="search_category_short_serial">Serials</string>
+    <string name="search_category_text_serial">Books and serials</string>
 </resources>
