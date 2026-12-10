@@ -50,6 +50,9 @@ jobs:
       - name: Verify Yandex search adapter
         if: matrix.providers == 'yandex'
         run: gradle --no-daemon -PbookfetchProviders=yandex :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest'
+      - name: Verify combined host tests
+        if: matrix.providers == 'all'
+        run: gradle --no-daemon -PbookfetchProviders=all :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest' --tests 'ru.nyxor.bookfetch.MultiSearchEngineTest' --tests 'ru.nyxor.bookfetch.UnifiedSearchStateTest' --tests 'ru.nyxor.bookfetch.SeriesBrowseTest'
       - name: Verify LitRes unit tests
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :provider-litres:testDebugUnitTest
@@ -60,11 +63,11 @@ jobs:
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.EbookFormatTest' --tests 'ru.nyxor.bookfetch.EbookValidationTest' --tests 'ru.nyxor.bookfetch.SingleFileNamesTest' --tests 'ru.nyxor.bookfetch.ProviderDownloadRequestTest' --tests 'ru.nyxor.bookfetch.EbookFileTransferTest' --tests 'ru.nyxor.bookfetch.QueueStatesTest' --tests 'ru.nyxor.bookfetch.SavedBooksTest' --tests 'ru.nyxor.bookfetch.ResumeProtocolTest' --tests 'ru.nyxor.bookfetch.AudioProfilesTest'
       - name: Check FFmpeg package cache key
-        if: matrix.providers == 'litres'
+        if: matrix.providers == 'all'
         id: ffmpeg-cache
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
       - name: Restore FFmpeg package cache
-        if: matrix.providers == 'litres'
+        if: matrix.providers == 'all'
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/bookfetch-ffmpeg-debs
@@ -72,15 +75,15 @@ jobs:
           restore-keys: |
             ffmpeg-debs-ubuntu24-${{ runner.arch }}-${{ hashFiles('native/mp3/install-ffmpeg-ci.sh') }}-
       - name: Install host FFmpeg
-        if: matrix.providers == 'litres'
+        if: matrix.providers == 'all'
         timeout-minutes: 8
         run: bash native/mp3/install-ffmpeg-ci.sh "$RUNNER_TEMP/bookfetch-ffmpeg-debs"
       - name: Install native Android NDK
-        if: matrix.providers == 'litres'
+        if: matrix.providers == 'all'
         timeout-minutes: 6
         run: sdkmanager --install 'ndk;28.2.13676358'
       - name: Resolve isolated QA version from Gradle
-        if: matrix.providers == 'litres'
+        if: matrix.providers == 'all'
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -96,13 +99,13 @@ jobs:
           print(f"Expected LitRes QA version: {name[0]} ({code[0]})")
           PY
       - name: Verify and stage native MP3 encoder for isolated QA
-        if: matrix.providers == 'litres'
+        if: matrix.providers == 'all'
         run: |
           set -euo pipefail
           bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
           bash native/mp3/stage.sh "$RUNNER_TEMP/bookfetch-mp3" "$LITRES_QA_VERSION_NAME"
-      - name: Assemble isolated sign-in QA APK
-        if: matrix.providers == 'litres'
+      - name: Assemble signed all-provider QA APK
+        if: matrix.providers == 'all'
         env:
           LITRES_QA_KEYSTORE_B64: ${{ secrets.LITRES_QA_KEYSTORE_B64 }}
           BOOKFETCH_LITRES_QA_PASSWORD: ${{ secrets.LITRES_QA_KEYSTORE_PASSWORD }}
@@ -121,7 +124,7 @@ jobs:
           actual="$(keytool -exportcert -alias bookfetch-litres-qa -keystore "$BOOKFETCH_LITRES_QA_KEYSTORE" -storetype PKCS12 -storepass:env BOOKFETCH_LITRES_QA_PASSWORD | sha256sum | cut -d' ' -f1)"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           root="$RUNNER_TEMP/bookfetch-mp3"
-          gradle --no-daemon -PbookfetchProviders=litres -PbookfetchLitresAuthQa=true \
+          gradle --no-daemon -PbookfetchProviders=all -PbookfetchLitresAuthQa=true \
             -PbookfetchMp3NativeDir="$root/jniLibs" -PbookfetchMp3NoticeDir="$root/assets" :app:assembleDebug
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
@@ -141,21 +144,21 @@ jobs:
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/litres-qa-cert.txt")" -eq 1
           mkdir -p "$RUNNER_TEMP/litres-qa"
-          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-LitRes-${LITRES_QA_VERSION_NAME}.apk"
+          cp "$APK" "$RUNNER_TEMP/litres-qa/BookFetch-All-${LITRES_QA_VERSION_NAME}.apk"
           printf '%s\n' "$actual" > "$RUNNER_TEMP/litres-qa/SIGNER-SHA256.txt"
           cd "$RUNNER_TEMP/litres-qa"
           sha256sum *.apk > SHA256SUMS.txt
-      - name: Upload isolated sign-in QA artifact
-        if: matrix.providers == 'litres'
+      - name: Upload signed all-provider QA artifact
+        if: matrix.providers == 'all'
         uses: actions/upload-artifact@v4
         with:
-          name: BookFetch-LitRes-${{ env.LITRES_QA_VERSION_NAME }}
+          name: BookFetch-All-${{ env.LITRES_QA_VERSION_NAME }}
           path: ${{ runner.temp }}/litres-qa/
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload corresponding LAME source for isolated QA
-        if: matrix.providers == 'litres'
+        if: matrix.providers == 'all'
         uses: actions/upload-artifact@v4
         with:
           name: LAME-3.100-corresponding-source

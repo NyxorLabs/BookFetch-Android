@@ -16,7 +16,7 @@ val providerSet = when {
     else -> "empty"
 }
 val litresAuthQa = providers.gradleProperty("bookfetchLitresAuthQa").orNull == "true"
-require(!litresAuthQa || providerSet == "litres") { "LitRes auth QA requires the isolated litres provider configuration" }
+require(!litresAuthQa || withLitres) { "Authenticated QA requires the LitRes module (litres or all)" }
 val combinedSearchQa = providers.gradleProperty("bookfetchCombinedSearchQa").orNull == "true"
 require(!combinedSearchQa || providerSet == "all") { "Combined search QA requires both providers" }
 require(!combinedSearchQa || !litresAuthQa) { "Search QA and authenticated LitRes QA are separate builds" }
@@ -60,11 +60,11 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (litresAuthQa) 1760 else 1190
-        versionName = if (litresAuthQa) "1.2.0-alpha.53-qa" else "1.1.1"
+        versionCode = if (litresAuthQa) 1770 else 1190
+        versionName = if (litresAuthQa) "1.2.0-alpha.54-qa" else "1.1.1"
         if (combinedSearchQa) {
-            versionCode = 1760
-            versionName = "1.2.0-alpha.53-search-qa"
+            versionCode = 1770
+            versionName = "1.2.0-alpha.54-search-qa"
         }
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -73,7 +73,8 @@ android {
     }
     if (litresAuthQa) buildTypes.getByName("debug") {
         applicationIdSuffix = ".litresqa"
-        resValue("string", "litres_qa_app_label", "BookFetch LitRes QA")
+        // Retain the package and persistent signer to update earlier LitRes QA installations.
+        resValue("string", "litres_qa_app_label", if (withYandex) "BookFetch QA" else "BookFetch LitRes QA")
         manifestPlaceholders["bookfetchAppLabel"] = "@string/litres_qa_app_label"
     }
     // Search-only QA has its own package and ordinary debug signing.

@@ -18,7 +18,8 @@ import okhttp3.Request
 
 object LitresModule : ProviderModuleFactory {
     override fun create(services: ProviderServices): ProviderModule {
-        // Foundation and public search are enabled only in the isolated QA build.
+        // Foundation account and authorized exports remain limited to the
+        // explicitly enabled isolated QA build, including the all-provider composition.
         val qa = BuildConfig.DEBUG && BuildConfig.LITRES_AUTH_QA
         if (qa) {
             val account = FoundationAccount(FoundationSessionStore(services.context.applicationContext))

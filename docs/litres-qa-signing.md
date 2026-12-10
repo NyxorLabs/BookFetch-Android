@@ -18,4 +18,14 @@ The previous ephemeral-debug-key QA APK may require a final uninstall.
 After migrating, keep the same package and key and increase versionCode
 for updates. Never uninstall the stable application.
 
+## Alpha.54 — both providers
+
+The primary signed QA artifact is now `BookFetch-All-1.2.0-alpha.54-qa`.
+It includes Yandex and LitRes, using the existing authenticated LitRes
+implementation and existing Yandex module. The package and dedicated QA
+certificate are deliberately unchanged so the previous LitRes QA app can
+be updated in place. The normal stable app remains separate. CI continues
+to compile all four provider configurations; the public search-only QA
+artifact remains a separate diagnostic build.
+
 No production release or main-branch change is required.
