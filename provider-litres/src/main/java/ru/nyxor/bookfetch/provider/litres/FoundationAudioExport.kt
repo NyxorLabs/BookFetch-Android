@@ -27,13 +27,11 @@ internal object FoundationAudioExport {
             art.opt("art_type") != 1) throw CatalogFailure("audio_access_identity")
         if (art.opt("is_drm") != false) throw CatalogFailure("audio_access_drm")
         if (art.opt("is_files_pending_for_download") != false) throw CatalogFailure("audio_access_pending")
-        if (art.opt("can_be_downloaded") == false || art.opt("allowed") == false)
+        if (FoundationExportPermission.denied(art))
             throw CatalogFailure("audio_access_denied")
+        if (FoundationExportPermission.freeExport(art)) return
         val purchasedAt = art.opt("purchased_at")
-        val purchased = (purchasedAt is String && purchasedAt.isNotBlank() &&
-            purchasedAt.none { it.isISOControl() }) || (purchasedAt is Number && purchasedAt.toLong() > 0)
-        val owned = purchased && art.opt("my_art_status") == 1 &&
-            art.opt("is_subscription_art") == false
+        val owned = FoundationExportPermission.owned(art)
         // AUDIO-003: both verified subscription audiobooks report online_readable=false.
         // This is a candidate for the official export request, not permission to
         // download. A fresh server-issued export link remains mandatory.
@@ -157,8 +155,7 @@ internal object FoundationAudioExport {
         return (0 until files.length()).map { index ->
             val file = files.optJSONObject(index) ?: throw CatalogFailure("invalid")
             if (file.opt("is_additional") != false ||
-                file.opt("drm") == true || file.opt("encrypted") == true ||
-                file.opt("allowed") == false || file.opt("can_be_downloaded") == false ||
+                FoundationExportPermission.denied(file) ||
                 file.optString("mime") != mime)
                 throw CatalogFailure("unavailable")
             val id = FoundationEbookExport.requireId(positiveLong(file.opt("id")).toString())

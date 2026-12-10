@@ -23,14 +23,9 @@ internal object FoundationEbookExport {
     fun purchasedRelease(art: JSONObject, bookId: String): String {
         if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 0)
             throw CatalogFailure("unavailable")
-        if (art.opt("is_drm") != false) throw CatalogFailure("unavailable")
-        // Restrict initial implementation to the exact observed purchase case.
-        // Unknown/changed access state requires further verification, never fallback.
-        val purchasedAt = art.opt("purchased_at")
-        val purchased = (purchasedAt is String && purchasedAt.isNotBlank() &&
-            purchasedAt.none { it.isISOControl() }) || (purchasedAt is Number && purchasedAt.toLong() > 0)
-        if (!purchased || art.opt("my_art_status") != 1 ||
-            art.opt("is_subscription_art") != false ||
+        if (art.opt("is_drm") != false || FoundationExportPermission.denied(art))
+            throw CatalogFailure("unavailable")
+        if (!FoundationExportPermission.owned(art) ||
             art.opt("is_files_pending_for_download") != false)
             throw CatalogFailure("unavailable")
         return numericId(art.opt("release_file_id"))
@@ -42,6 +37,11 @@ internal object FoundationEbookExport {
      * No reader URL synthesis or alternative request after a refusal.
      */
     fun exportCandidateRelease(art: JSONObject, bookId: String): String {
+        if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 0 ||
+            art.opt("is_drm") != false || art.opt("is_files_pending_for_download") != false ||
+            FoundationExportPermission.denied(art)) throw CatalogFailure("unavailable")
+        if (FoundationExportPermission.freeExport(art))
+            return numericId(art.opt("release_file_id"))
         if (!art.has("purchased_at") || !art.isNull("purchased_at"))
             return purchasedRelease(art,bookId)
         if (numericId(art.opt("id")) != requireId(bookId) ||
@@ -55,19 +55,16 @@ internal object FoundationEbookExport {
         return numericId(art.opt("release_file_id"))
     }
 
-    private fun denied(row: JSONObject): Boolean =
-        row.opt("allowed") == false || row.opt("can_be_downloaded") == false ||
-            row.opt("drm") == true || row.opt("encrypted") == true || row.opt("is_drm") == true
-
-    // Only the verified subscription PDF case. No reader fallback.
+    // COMIC-004: an acquired free PDF and an active subscription PDF can both
+    // have is_subscription_art=false. Keep positive access evidence and DRM checks.
     fun pdfCandidateRelease(art: JSONObject, bookId: String): String {
         if (numericId(art.opt("id")) != requireId(bookId) || art.opt("art_type") != 4 ||
             art.opt("is_drm") != false || art.opt("is_files_pending_for_download") != false ||
-            denied(art) || !art.has("purchased_at") || !art.isNull("purchased_at") ||
-            art.opt("is_subscription_art") != true ||
-            art.opt("is_available_with_subscription") != true ||
-            art.opt("is_available_with_litres_subscription") != true ||
-            art.opt("art_subscription_status_for_user") != "active_subscription")
+            FoundationExportPermission.denied(art)) throw CatalogFailure("unavailable")
+        val subscription = art.opt("is_subscription_art") is Boolean &&
+            FoundationExportPermission.activeSubscription(art)
+        if (!FoundationExportPermission.owned(art) &&
+            !FoundationExportPermission.freeExport(art) && !subscription)
             throw CatalogFailure("unavailable")
         return numericId(art.opt("release_file_id"))
     }
@@ -89,7 +86,7 @@ internal object FoundationEbookExport {
         val row = matches.singleOrNull() ?: throw CatalogFailure("unavailable")
         val size = row.opt("size")
         if (row.opt("mime") != "application/pdf" || row.opt("is_additional") != false ||
-            denied(row) || (size !is Int && size !is Long) || (size as Number).toLong() <= 0)
+            FoundationExportPermission.denied(row) || (size !is Int && size !is Long) || (size as Number).toLong() <= 0)
             throw CatalogFailure("unavailable")
         return (size as Number).toLong()
     }
@@ -115,7 +112,7 @@ internal object FoundationEbookExport {
             val files = groups.getJSONObject(i).getJSONArray("files")
             for (j in 0 until files.length()) {
                 val row = files.getJSONObject(j)
-                if (row.opt("is_additional") != false) continue
+                if (row.opt("is_additional") != false || FoundationExportPermission.denied(row)) continue
                 val raw = row.opt("id")
                 if ((raw !is Int && raw !is Long) || raw.toString() != releaseId) continue
                 val format = (row.opt("extension") as? String)?.let { EbookFormat.fromId(it) } ?: continue

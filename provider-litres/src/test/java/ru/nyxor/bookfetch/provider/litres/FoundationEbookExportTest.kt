@@ -44,6 +44,48 @@ class FoundationEbookExportTest {
         assertThrows(CatalogFailure::class.java) { FoundationEbookExport.pdfCandidateRelease(art,"10") }
     }
 
+    @Test fun comic004RecognizesOwnedFreeAndActiveSubscriptionPdf() {
+        val free = art().put("art_type",4).put("is_free",true)
+            .put("is_available_with_subscription",false)
+            .put("is_available_with_litres_subscription",false)
+            .put("art_subscription_status_for_user","no_subscription")
+        assertEquals("20",FoundationEbookExport.pdfCandidateRelease(free,"10"))
+        val subscription = art().put("art_type",4).put("purchased_at",JSONObject.NULL)
+            .put("my_art_status",0).put("is_subscription_art",false)
+            .put("is_available_with_subscription",true)
+            .put("is_available_with_litres_subscription",true)
+            .put("art_subscription_status_for_user","active_subscription")
+        assertEquals("20",FoundationEbookExport.pdfCandidateRelease(subscription,"10"))
+        val groups=JSONObject("""{"data":[{"file_type":"pdf_book","files":[
+            {"id":20,"mime":"application/pdf","size":14600358,"is_additional":false},
+            {"id":21,"mime":"application/pdf","size":14600358,"is_additional":false}]}]}""")
+        assertEquals(14600358L,FoundationEbookExport.pdfBytes(groups,"20"))
+        for (pair in listOf("is_drm" to true,"is_drm" to JSONObject.NULL,
+            "allowed" to false,"can_be_downloaded" to false,
+            "art_subscription_status_for_user" to "expired")) {
+            assertThrows(CatalogFailure::class.java) {
+                FoundationEbookExport.pdfCandidateRelease(JSONObject(subscription.toString()).put(pair.first,pair.second),"10")
+            }
+        }
+        val catalogOnly=art().put("art_type",4).put("is_free",true)
+            .put("purchased_at",JSONObject.NULL).put("my_art_status",0)
+        assertThrows(CatalogFailure::class.java) {
+            FoundationEbookExport.pdfCandidateRelease(catalogOnly,"10")
+        }
+    }
+
+    @Test fun explicitFreeTextExportRequiresSourcePermissionAndRejectsDenials() {
+        val free=art().put("is_free",true).put("purchased_at",JSONObject.NULL)
+            .put("my_art_status",0).put("can_be_downloaded",true)
+        assertEquals("20",FoundationEbookExport.exportCandidateRelease(free,"10"))
+        assertThrows(CatalogFailure::class.java) {
+            FoundationEbookExport.exportCandidateRelease(free.put("can_be_downloaded",false),"10")
+        }
+        val data=grouped()
+        data.getJSONArray("data").getJSONObject(0).getJSONArray("files").getJSONObject(1).put("allowed",false)
+        assertEquals(listOf(EbookFormat.FB2_ZIP),FoundationEbookExport.formats(data,"20",false))
+    }
+
     @Test fun onlyOriginalSupportedReleaseFormatsAreOffered() {
         assertEquals("20",FoundationEbookExport.purchasedRelease(art(),"10"))
         assertEquals(listOf(EbookFormat.EPUB,EbookFormat.FB2_ZIP),

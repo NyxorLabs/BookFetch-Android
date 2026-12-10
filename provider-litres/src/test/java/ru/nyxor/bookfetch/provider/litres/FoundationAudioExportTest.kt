@@ -26,6 +26,17 @@ class FoundationAudioExportTest {
         }
     }
 
+    @Test fun freeAudioRequiresPositiveExportEvidenceAndNoProtection() {
+        val free=JSONObject("""{"id":10,"art_type":1,"is_drm":false,
+            "is_files_pending_for_download":false,"is_free":true,
+            "can_be_downloaded":true}""")
+        FoundationAudioExport.requireCandidate(free,"10")
+        rejected { FoundationAudioExport.requireCandidate(JSONObject(free.toString()).put("is_drm",true),"10") }
+        rejected { FoundationAudioExport.requireCandidate(JSONObject(free.toString()).put("can_be_downloaded",false),"10") }
+        free.remove("can_be_downloaded")
+        rejected { FoundationAudioExport.requireCandidate(free,"10") }
+    }
+
     @Test fun preservesOrderAndIgnoresAlternateGroups() {
         val result = FoundationAudioExport.chapters(payload(
             group("introductory_fragment_mp3", file(99)),
@@ -151,6 +162,7 @@ class FoundationAudioExportTest {
             file(1).put("allowed", false),
             file(1).put("can_be_downloaded", false),
             file(1).put("drm", true),
+            file(1).put("is_drm", true),
             file(1).put("encrypted", true),
             file(1).put("is_additional", true),
             file(1).put("mime", "text/html"),
