@@ -10,7 +10,7 @@ BookFetch остаётся загрузчиком, не читалкой/ауд�
 | QA-ALPHA-69.1-001 | alpha.69.1 | 58 PASS / 6 FAIL / 2 BLOCKED / 5 NOT TESTED; D-01…D-05 |
 | UI-QUICK-001 | alpha.70 | CI #112 PASS; QA GO: 58 PASS / 0 FAIL / 1 BLOCKED / 1 NOT TESTED; D-01/D-05 закрыты в рамках проверок |
 | UI-STATE-001 | alpha.70.1 | CI #113 PASS, D-02/D-03 реализованы; телефонный QA не выполнен |
-| UI-001 | alpha.70.2 | Изменения внесены: адаптивная сетка 2×2/1×4, меню 4 сортировок, предупреждения; CI #115: 22/23 instrumentation; #116 instrumentation PASS, signed APK FAIL (invalid base 2021); alpha.70.2.1 — base 2030 и единые подписи действий; новый CI и физический QA ожидаются |
+| UI-001 | alpha.70.2 | Изменения внесены: адаптивная сетка 2×2/1×4, меню 4 сортировок, предупреждения; CI #115: 22/23 instrumentation; #116 instrumentation PASS, signed APK FAIL (invalid base 2021); alpha.70.2.1 — base 2030 и единые подписи действий; CI #117 instrumentation PASS, QA version parser FAIL; исправлен parser, локально 4 теста PASS, повторный CI и физический QA ожидаются |
 | UI-002 | alpha.70.3 | Карточки загрузок для всех состояний |
 | UI-003 | alpha.70.4 | Организация и визуальный стиль настроек |
 | STORAGE-002 | alpha.70.5 | Раздельное сохранение по типам, шаблоны, миграция, безопасная публикация |
