@@ -61,6 +61,35 @@ class SeriesBrowseTest {
         override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
     }
 
+    @Test fun personBatchSelectsOnlyVisibleEligibleAndUnqueuedEditions() {
+        fun fixture(exact: Boolean)=object: BookProvider {
+            override val id="a"
+            override val downloadKinds=setOf(BookKind.TEXT,BookKind.AUDIO)
+            override val supportsEbookFormats=exact
+            override suspend fun search(query: String,cursor: String?): SearchPage=error("Unexpected search")
+            override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
+        }
+        val visible=listOf(first,first,book("2",BookKind.AUDIO,1),book("3",BookKind.TEXT,1,"b"),
+            book("4",BookKind.TEXT,1),book("5",BookKind.PERSON,null))
+        val queued=setOf("a" to "4","b" to "1")
+        assertEquals(listOf("1","2"),SeriesBatchExport.eligiblePersonWorks(fixture(false),visible,queued).map { it.id })
+        assertEquals(listOf("1"),SeriesBatchExport.eligiblePersonWorks(fixture(true),visible,queued).map { it.id })
+    }
+
+    @Test fun personBatchSelectionIsIndependentForEachRole() {
+        val person=BookReference("a","p","Person",kind=BookKind.PERSON)
+        val catalog=PersonCatalogState(person,setOf(PersonWorksMode.AUTHOR_TEXT,PersonWorksMode.NARRATOR_SEARCH),
+            PersonWorksMode.AUTHOR_TEXT)
+        catalog.current.selection=setOf("1")
+        catalog.current.selectionMode=true
+        catalog.select(PersonWorksMode.NARRATOR_SEARCH)
+        assertTrue(catalog.current.selection.isEmpty())
+        assertFalse(catalog.current.selectionMode)
+        catalog.select(PersonWorksMode.AUTHOR_TEXT)
+        assertEquals(setOf("1"),catalog.current.selection)
+        assertTrue(catalog.current.selectionMode)
+    }
+
     @Test fun batchResolvesOnlyExactOfferedFormatAndVariant()=runBlocking {
         var calls=0
         val provider=object: BookProvider {

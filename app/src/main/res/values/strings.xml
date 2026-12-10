@@ -543,4 +543,5 @@
     <string name="person_mode_books">Books</string>
     <string name="person_mode_works">Works</string>
     <string name="person_mode_narrated">Narrated</string>
+    <string name="catalog_batch_partial">Only selected loaded editions are included; the catalog may be incomplete.</string>
 </resources>

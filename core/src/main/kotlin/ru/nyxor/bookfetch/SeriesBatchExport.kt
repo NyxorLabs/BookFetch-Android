@@ -6,6 +6,18 @@ data class SeriesExportChoice(val ebookFormat: EbookFormat?,val audioVariant: St
 data class SeriesBatchResult(val added: Int,val skipped: Int,val failures: List<Pair<String,String>>)
 
 object SeriesBatchExport {
+    /** Use exact source-format discovery whenever the provider exposes it. */
+    fun usesExactFormats(provider: BookProvider): Boolean =
+        provider.supportsEbookFormats || provider.supportsOriginalComicFormats || provider.supportsAudioSourceVariants
+
+    fun eligiblePersonWorks(provider: BookProvider,visible: List<BookReference>,
+        queued: Set<Pair<String,String>>): List<BookReference> =
+        visible.filter { book ->
+            book.providerId==provider.id && BookKind.downloadable(book.kind) &&
+                (book.providerId to book.id) !in queued &&
+                (if(usesExactFormats(provider)) supported(provider,book) else provider.offersDownload(book))
+        }.distinctBy { it.id }
+
     fun supported(provider: BookProvider,book: BookReference): Boolean =
         book.providerId==provider.id && provider.offersDownload(book) && when(book.kind) {
             BookKind.TEXT -> provider.supportsEbookFormats

@@ -17,7 +17,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
-internal class PersonWorksState(val person: BookReference,val mode: PersonWorksMode) {
+internal class PersonWorksState(val person: BookReference,val mode: PersonWorksMode): CatalogBatchState {
+    override val batchTitle get()=person.title
+    override val batchLimited get()=limited || !loaded || nextCursor!=null
+    override var selection by mutableStateOf(emptySet<String>())
+    override var batchOpen by mutableStateOf(false)
+    override var batchBusy by mutableStateOf(false)
+    override var batchResult by mutableStateOf<SeriesBatchResult?>(null)
+    var selectionMode by mutableStateOf(false)
     private val seenCursors=mutableSetOf<String>()
     var books by mutableStateOf(emptyList<BookReference>())
         private set
@@ -36,7 +43,7 @@ internal class PersonWorksState(val person: BookReference,val mode: PersonWorksM
     var filterCategory by mutableStateOf(SearchType.ALL)
 
     suspend fun load(provider: BookProvider) {
-        if(busy || (loaded && nextCursor==null)) return
+        if(busy || batchOpen || batchBusy || (loaded && nextCursor==null)) return
         val cursor=nextCursor
         busy=true
         error=null
@@ -85,8 +92,10 @@ internal class PersonCatalogState(val person: BookReference,val modes: Set<Perso
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PersonWorksPage(provider: BookProvider,catalog: PersonCatalogState,imageLoader: ImageLoader,
-    queued: Set<Pair<String,String>>,modifier: Modifier,onOpen:(BookReference)->Unit,onClose:()->Unit,
-    onQuick:(BookReference)->Unit,actionsEnabled: Boolean) {
+    queued: Set<Pair<String,String>>,settings: AppSettings,modifier: Modifier,onOpen:(BookReference)->Unit,onClose:()->Unit,
+    onQuick:(BookReference)->Unit,actionsEnabled: Boolean,
+    onBatch: suspend (List<BookReference>,EbookFormat,String,AudioSelection)->SeriesBatchResult,
+    onNativeBatch: suspend (List<BookReference>,AudioSelection,AudioQuality,ComicFormat)->SeriesBatchResult) {
     val state=catalog.current
     val scope=rememberCoroutineScope()
     val language=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language
@@ -95,9 +104,17 @@ internal fun PersonWorksPage(provider: BookProvider,catalog: PersonCatalogState,
     }
     val categories=listOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,SearchType.SERIAL)
     val shown=state.books.filter { state.filterCategory.matches(it) && matchesCatalogFilter(it,state.filterQuery) }
+    val exact=SeriesBatchExport.usesExactFormats(provider)
+    val eligible=SeriesBatchExport.eligiblePersonWorks(provider,shown,queued)
+    val selected=eligible.filter { it.id in state.selection }
+    val enabled=actionsEnabled && !state.busy && !state.batchOpen && !state.batchBusy
+    if(state.batchOpen) {
+        if(exact) SeriesBatchOptionsDialog(state,provider,selected,settings,onBatch)
+        else NativeSeriesBatchDialog(state,provider,selected,settings,onNativeBatch)
+    }
     Column(modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         CatalogPageHeader(catalog.person.title,provider.displayName(language)+" · "+
-            stringResource(searchBookKindLabel(catalog.person)),onClose,
+            stringResource(searchBookKindLabel(catalog.person)),onClose,enabled=!state.batchOpen && !state.batchBusy,
             cover=catalog.person.coverUrl?.let(provider::publicCoverUrl),imageLoader=imageLoader)
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("person-works-list"),
             state=state.scroll,verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -105,7 +122,7 @@ internal fun PersonWorksPage(provider: BookProvider,catalog: PersonCatalogState,
                 Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(catalog.modes.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         catalog.modes.forEach { mode ->
-                            FilterChip(selected=catalog.mode==mode,enabled=!state.busy,
+                            FilterChip(selected=catalog.mode==mode,enabled=enabled,
                                 onClick={catalog.select(mode)},label={Text(stringResource(when(mode) {
                                     PersonWorksMode.AUTHOR_TEXT -> R.string.person_mode_books
                                     PersonWorksMode.AUTHOR_SEARCH -> R.string.person_mode_works
@@ -123,30 +140,58 @@ internal fun PersonWorksPage(provider: BookProvider,catalog: PersonCatalogState,
                     val types=categories.filter { type -> type!=SearchType.ALL && state.books.any(type::matches) }
                     if(types.size>1) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                         (listOf(SearchType.ALL)+types).forEach { type ->
-                            FilterChip(selected=state.filterCategory==type,onClick={state.filterCategory=type},
+                            FilterChip(selected=state.filterCategory==type,enabled=enabled,
+                                onClick={state.filterCategory=type;state.selection=emptySet()},
                                 label={Text(stringResource(unifiedCategoryLabel(type)))})
                         }
                     }
-                    CatalogFilterField(state.filterQuery,true) { state.filterQuery=it }
+                    CatalogFilterField(state.filterQuery,enabled) { state.filterQuery=it;state.selection=emptySet() }
+                    if(eligible.isNotEmpty() || state.selectionMode) FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        TextButton(enabled=enabled,onClick={
+                            state.selectionMode=!state.selectionMode;state.selection=emptySet()
+                        },modifier=Modifier.testTag("person-select-mode")) {
+                            Text(stringResource(if(state.selectionMode) R.string.catalog_finish_selection else R.string.catalog_select))
+                        }
+                        if(state.selectionMode) {
+                            TextButton(enabled=enabled && eligible.isNotEmpty(),
+                                onClick={state.selection=eligible.map { it.id }.toSet()},
+                                modifier=Modifier.testTag("person-select-all")) { Text(stringResource(R.string.series_select_visible)) }
+                            TextButton(enabled=enabled,onClick={state.selection=emptySet()}) { Text(stringResource(R.string.series_clear)) }
+                        }
+                    }
                     if(state.loaded && state.books.isEmpty()) Text(stringResource(
                         if(state.nextCursor!=null) R.string.person_search_empty_page else R.string.search_no_results))
                 }
             }
             items(shown,key={unifiedBookKey(it)}) { book ->
-                CompactSearchBookCard(provider,book,imageLoader,language,false,
-                    (book.providerId to book.id) in queued,false,null,
-                    quickEnabled=actionsEnabled,onQuickAction={if(actionsEnabled) onQuick(book)},
-                    onOpen={onOpen(book)})
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    if(state.selectionMode) Checkbox(
+                        checked=book in selected,enabled=enabled && book in eligible,
+                        onCheckedChange={ checked -> state.selection=if(checked) state.selection+book.id else state.selection-book.id },
+                        modifier=Modifier.testTag("person-select-"+unifiedBookKey(book)))
+                    CompactSearchBookCard(provider,book,imageLoader,language,false,
+                        (book.providerId to book.id) in queued,false,null,
+                        modifier=Modifier.weight(1f),quickEnabled=enabled && !state.selectionMode,
+                        showQuickAction=!state.selectionMode,onQuickAction={if(enabled) onQuick(book)},
+                        onOpen={if(enabled && !state.selectionMode) onOpen(book)
+                            else if(enabled && book in eligible) state.selection=if(book.id in state.selection)
+                                state.selection-book.id else state.selection+book.id})
+                }
             }
             if(shown.isEmpty() && state.books.isNotEmpty()) item("person-filter-empty") {
                 Text(stringResource(R.string.catalog_filter_empty))
             }
             if(!state.loaded || state.nextCursor!=null) item("person-more") {
-                OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.load(provider) }},
+                OutlinedButton(enabled=enabled,onClick={scope.launch { state.load(provider) }},
                     modifier=Modifier.fillMaxWidth().testTag("person-load-more")) {
                     Text(stringResource(R.string.series_load_more))
                 }
             }
+        }
+        if(state.selectionMode) Button(enabled=enabled && selected.isNotEmpty(),
+            onClick={state.batchResult=null;state.batchOpen=true},
+            modifier=Modifier.fillMaxWidth().testTag("person-batch-open")) {
+            Text(stringResource(R.string.series_download_selected,selected.size))
         }
     }
 }

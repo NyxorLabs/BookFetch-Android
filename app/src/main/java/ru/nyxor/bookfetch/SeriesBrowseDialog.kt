@@ -31,9 +31,21 @@ internal sealed interface CatalogDetailRoute {
     data class Person(val catalog: PersonCatalogState): CatalogDetailRoute
 }
 
+/** Shared confirmation state for series and person catalogs. */
+internal interface CatalogBatchState {
+    val batchTitle: String
+    val batchLimited: Boolean
+    var selection: Set<String>
+    var batchOpen: Boolean
+    var batchBusy: Boolean
+    var batchResult: SeriesBatchResult?
+}
+
 /** State survives opening a member card, and belongs only to this navigation entry. */
 internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: List<BookReference>,
-    val nativeSeries: BookReference?=null) {
+    val nativeSeries: BookReference?=null): CatalogBatchState {
+    override val batchTitle get()=target.membership.title
+    override val batchLimited get()=contents.limited || contents.nextCursor!=null
     var contents by mutableStateOf(SeriesBrowse.project(target,candidates))
         private set
     var busy by mutableStateOf(false)
@@ -42,11 +54,11 @@ internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: Li
         private set
     var loaded by mutableStateOf(false)
         private set
-    var selection by mutableStateOf(emptySet<String>())
+    override var selection by mutableStateOf(emptySet<String>())
     var selectedGroup by mutableIntStateOf(-1)
-    var batchOpen by mutableStateOf(false)
-    var batchBusy by mutableStateOf(false)
-    var batchResult by mutableStateOf<SeriesBatchResult?>(null)
+    override var batchOpen by mutableStateOf(false)
+    override var batchBusy by mutableStateOf(false)
+    override var batchResult by mutableStateOf<SeriesBatchResult?>(null)
     val scroll=androidx.compose.foundation.lazy.LazyListState()
     var filterQuery by mutableStateOf("")
     var selectionMode by mutableStateOf(false)
@@ -235,7 +247,7 @@ internal fun SeriesBrowsePage(provider: BookProvider,state: SeriesBrowseUiState,
 }
 
 @Composable
-private fun NativeSeriesBatchDialog(state: SeriesBrowseUiState,provider: BookProvider,
+internal fun NativeSeriesBatchDialog(state: CatalogBatchState,provider: BookProvider,
     selected: List<BookReference>,settings: AppSettings,
     onBatch: suspend (List<BookReference>,AudioSelection,AudioQuality,ComicFormat)->SeriesBatchResult) {
     val scope=rememberCoroutineScope()
@@ -245,7 +257,7 @@ private fun NativeSeriesBatchDialog(state: SeriesBrowseUiState,provider: BookPro
         settings.audioProfiles,BuildConfig.MP3_NATIVE)) }
     val close={if(!state.batchBusy) {state.batchOpen=false;state.batchResult=null}}
     val result=state.batchResult
-    AlertDialog(onDismissRequest=close,title={Text(state.target.membership.title)},text={
+    AlertDialog(onDismissRequest=close,title={Text(state.batchTitle)},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             if(result!=null) {
                 Text(stringResource(R.string.series_batch_summary,result.added,result.skipped,result.failures.size))
@@ -264,7 +276,7 @@ private fun NativeSeriesBatchDialog(state: SeriesBrowseUiState,provider: BookPro
                     Text(stringResource(R.string.search_comic_export_notice))
                 }
                 Text(stringResource(R.string.series_consent))
-                if(state.contents.limited) Text(stringResource(R.string.series_browse_partial))
+                if(state.batchLimited) Text(stringResource(R.string.catalog_batch_partial))
                 if(state.batchBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
@@ -285,7 +297,7 @@ private fun NativeSeriesBatchDialog(state: SeriesBrowseUiState,provider: BookPro
 
 /** One explicit choice for each format, no substitutions on unavailable editions. */
 @Composable
-private fun SeriesBatchOptionsDialog(state: SeriesBrowseUiState,provider: BookProvider,
+internal fun SeriesBatchOptionsDialog(state: CatalogBatchState,provider: BookProvider,
     selected: List<BookReference>,settings: AppSettings,
     onBatch: suspend (List<BookReference>,EbookFormat,String,AudioSelection)->SeriesBatchResult) {
     val scope=rememberCoroutineScope()
@@ -307,7 +319,7 @@ private fun SeriesBatchOptionsDialog(state: SeriesBrowseUiState,provider: BookPr
     val result=state.batchResult
     val hasAudio=selected.any { it.kind==BookKind.AUDIO }
     val close={ if(!state.batchBusy) { state.batchOpen=false; state.batchResult=null } }
-    AlertDialog(onDismissRequest=close,title={Text(state.target.membership.title)},
+    AlertDialog(onDismissRequest=close,title={Text(state.batchTitle)},
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(result!=null) {
@@ -347,7 +359,7 @@ private fun SeriesBatchOptionsDialog(state: SeriesBrowseUiState,provider: BookPr
                     }
                     Text(stringResource(R.string.series_batch_exact),style=MaterialTheme.typography.bodySmall)
                     Text(stringResource(R.string.series_consent))
-                    if(state.contents.limited) Text(stringResource(R.string.series_browse_partial))
+                    if(state.batchLimited) Text(stringResource(R.string.catalog_batch_partial))
                     if(state.batchBusy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(stringResource(R.string.series_batch_checking))

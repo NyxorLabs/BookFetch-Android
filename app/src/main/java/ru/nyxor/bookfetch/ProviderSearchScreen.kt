@@ -394,7 +394,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val catalogPage=activeCatalogPage(detailRoutes)
     BackHandler(enabled=detailRoutes.isNotEmpty() &&
         pending==null && serialBook==null && seriesBook==null && !batchBusy &&
-        (catalogPage as? CatalogDetailRoute.Series)?.state?.batchOpen!=true) { closeCatalogDetails() }
+        (catalogPage as? CatalogDetailRoute.Series)?.state?.batchOpen!=true &&
+        (catalogPage as? CatalogDetailRoute.Person)?.catalog?.current?.batchOpen!=true) { closeCatalogDetails() }
 
     pending?.let { book ->
         val provider=providerFor(book) ?: return@let
@@ -471,13 +472,76 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         }
         else -> Unit
     }
+    suspend fun enqueueExactCatalogBatch(source: BookProvider,items: List<BookReference>,format: EbookFormat,
+        variant: String,profile: AudioSelection): SeriesBatchResult {
+        if(batchBusy || enqueueBusy!=null) return SeriesBatchResult(0,items.size,emptyList())
+        var added=0
+        var skipped=0
+        val failures=mutableListOf<Pair<String,String>>()
+        batchBusy=true
+        try {
+            for(book in items) {
+                try {
+                    val choice=SeriesBatchExport.resolve(source,book,format,variant)
+                    val audio=book.kind==BookKind.AUDIO
+                    val selected=if(audio) profile else AudioSelection()
+                    if(queue.enqueue(book,exportAuthorized=true,quality=AudioQuality.MAX,
+                        mergeAudio=audio && selected.mode.merge,
+                        audioContainer=selected.mode.container.takeIf { audio },
+                        audioEncoding=selected.encoding.stored.takeIf { audio && selected.mode.transcodes },
+                        comicFormat="pdf".takeIf { choice.ebookFormat==EbookFormat.PDF },
+                        ebookFormat=choice.ebookFormat?.id,audioSourceVariant=choice.audioVariant)) added++
+                    else skipped++
+                } catch(e: CancellationException) { throw e }
+                catch(e: CatalogFailure) {
+                    failures.add(book.title to e.code)
+                    if(e.code in setOf("auth","rate","network")) {
+                        skipped+=items.size-added-skipped-failures.size
+                        break
+                    }
+                } catch(_: Exception) { failures.add(book.title to "invalid") }
+            }
+            return SeriesBatchResult(added,skipped,failures)
+        } finally {
+            if(added>0) DownloadForegroundService.requestStart(context,queue)
+            batchBusy=false
+        }
+    }
+    suspend fun enqueueNativeCatalogBatch(source: BookProvider,items: List<BookReference>,profile: AudioSelection,
+        quality: AudioQuality,comic: ComicFormat): SeriesBatchResult {
+        if(batchBusy || enqueueBusy!=null) return SeriesBatchResult(0,items.size,emptyList())
+        var added=0
+        var skipped=0
+        val failures=mutableListOf<Pair<String,String>>()
+        batchBusy=true
+        try {
+            for(book in items) {
+                try {
+                    val audio=book.kind==BookKind.AUDIO
+                    if(queue.enqueue(book,exportAuthorized=true,quality=quality,
+                        mergeAudio=audio && profile.mode.merge,
+                        audioContainer=profile.mode.container.takeIf { audio },
+                        audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes },
+                        comicFormat=comic.stored.takeIf { book.kind==BookKind.COMIC })) added++
+                    else skipped++
+                } catch(e: CancellationException) { throw e }
+                catch(_: Exception) { failures.add(book.title to "invalid") }
+            }
+            return SeriesBatchResult(added,skipped,failures)
+        } finally {
+            if(added>0) DownloadForegroundService.requestStart(context,queue)
+            batchBusy=false
+        }
+    }
     when(val route=catalogPage) {
         is CatalogDetailRoute.Person -> {
             val source=registry.get(route.catalog.person.providerId)
             if(source!=null) key(route) {
-                PersonWorksPage(source,route.catalog,imageLoader,byBook.keys,modifier,
+                PersonWorksPage(source,route.catalog,imageLoader,byBook.keys,settings,modifier,
                     onOpen={openCatalogBook(it)},onClose={closeCatalogDetails()},
-                    onQuick={quickCatalogBook(it)},actionsEnabled=enqueueBusy==null && !batchBusy && pending==null)
+                    onQuick={quickCatalogBook(it)},actionsEnabled=enqueueBusy==null && !batchBusy && pending==null,
+                    onBatch={ items,format,variant,profile -> enqueueExactCatalogBatch(source,items,format,variant,profile) },
+                    onNativeBatch={ items,profile,quality,comic -> enqueueNativeCatalogBatch(source,items,profile,quality,comic) })
             }
             return
         }
@@ -487,63 +551,9 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 SeriesBrowsePage(source,route.state,imageLoader,byBook.keys,settings,modifier,
                     onOpenMember={openCatalogBook(it)},onClose={closeCatalogDetails()},
                     onQuick={quickCatalogBook(it)},actionsEnabled=enqueueBusy==null && !batchBusy && pending==null,
-                    onBatch={ items,format,variant,profile ->
-                        var added=0
-                        var skipped=0
-                        val failures=mutableListOf<Pair<String,String>>()
-                        batchBusy=true
-                        try {
-                            for(book in items) {
-                                try {
-                                    val choice=SeriesBatchExport.resolve(source,book,format,variant)
-                                    val audio=book.kind==BookKind.AUDIO
-                                    val selected=if(audio) profile else AudioSelection()
-                                    if(queue.enqueue(book,exportAuthorized=true,quality=AudioQuality.MAX,
-                                        mergeAudio=audio && selected.mode.merge,
-                                        audioContainer=selected.mode.container.takeIf { audio },
-                                        audioEncoding=selected.encoding.stored.takeIf { audio && selected.mode.transcodes },
-                                        comicFormat="pdf".takeIf { choice.ebookFormat==EbookFormat.PDF },
-                                        ebookFormat=choice.ebookFormat?.id,audioSourceVariant=choice.audioVariant)) added++
-                                    else skipped++
-                                } catch(e: CancellationException) { throw e }
-                                catch(e: CatalogFailure) {
-                                    failures.add(book.title to e.code)
-                                    if(e.code in setOf("auth","rate","network")) {
-                                        skipped+=items.size-added-skipped-failures.size
-                                        break
-                                    }
-                                } catch(_: Exception) { failures.add(book.title to "invalid") }
-                            }
-                            SeriesBatchResult(added,skipped,failures)
-                        } finally {
-                            if(added>0) DownloadForegroundService.requestStart(context,queue)
-                            batchBusy=false
-                        }
-                    },
-                    onNativeBatch={ items,profile,quality,comic ->
-                        var added=0
-                        var skipped=0
-                        val failures=mutableListOf<Pair<String,String>>()
-                        batchBusy=true
-                        try {
-                            for(book in items) {
-                                try {
-                                    val audio=book.kind==BookKind.AUDIO
-                                    if(queue.enqueue(book,exportAuthorized=true,quality=quality,
-                                        mergeAudio=audio && profile.mode.merge,
-                                        audioContainer=profile.mode.container.takeIf { audio },
-                                        audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes },
-                                        comicFormat=comic.stored.takeIf { book.kind==BookKind.COMIC })) added++
-                                    else skipped++
-                                } catch(e: CancellationException) { throw e }
-                                catch(_: Exception) { failures.add(book.title to "invalid") }
-                            }
-                            SeriesBatchResult(added,skipped,failures)
-                        } finally {
-                            if(added>0) DownloadForegroundService.requestStart(context,queue)
-                            batchBusy=false
-                        }
-                    })
+                    onBatch={ items,format,variant,profile -> enqueueExactCatalogBatch(source,items,format,variant,profile) },
+                    onNativeBatch={ items,profile,quality,comic -> enqueueNativeCatalogBatch(source,items,profile,quality,comic) }
+                    )
             }
             return
         }
