@@ -92,6 +92,29 @@ class SearchCategoryIntegrationTest {
         compose.waitUntil(10000) { state.results.status==SearchStatus.SUCCESS && state.results.books.size==count }
     }
 
+    @Test fun unifiedSearchKeepsCategoriesWithoutResultFilterDialog() {
+        val provider=FixtureProvider("a",allKinds)
+        val session=UnifiedSearchSession()
+        val registry=ProviderRegistry(listOf(provider))
+        compose.setContent {
+            MaterialTheme {
+                val scope=rememberCoroutineScope()
+                androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                    UnifiedSearchHeader(session,registry,listOf(provider),setOf("a"),
+                        "fixture",{},scope,{},false,onReset={},onPage={})
+                }
+            }
+        }
+        compose.onNodeWithTag("multi-category-ALL").assertIsSelected()
+        compose.onNodeWithTag("search-submit").performClick()
+        compose.waitUntil(10000) { session.snapshot?.books?.isNotEmpty()==true && !session.busy }
+        compose.onNodeWithTag("multi-filters").assertDoesNotExist()
+        compose.onNodeWithTag("multi-category-ALL").assertIsSelected()
+        compose.runOnIdle {
+            assertTrue(session.snapshot!!.request.filters.isEmpty())
+        }
+    }
+
     @Test fun unifiedCategoriesWrapInNarrowViewport() {
         val categories=setOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,
             SearchType.SERIES,SearchType.PERSON)

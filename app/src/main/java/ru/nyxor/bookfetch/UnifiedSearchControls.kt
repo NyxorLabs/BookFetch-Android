@@ -38,19 +38,6 @@ internal fun unifiedCategoryLabel(type: SearchType): Int = when(type) {
     SearchType.PERSON -> R.string.search_category_person
 }
 
-private fun filterLabel(filter: SearchFilter): Int = when(filter) {
-    SearchFilter.FORMAT_TEXT -> R.string.search_filter_text
-    SearchFilter.FORMAT_AUDIO -> R.string.search_filter_audio
-    SearchFilter.LANGUAGE_RU -> R.string.russian
-    SearchFilter.LANGUAGE_EN -> R.string.search_language_en
-    SearchFilter.HIGH_RATED -> R.string.search_filter_rating
-    SearchFilter.EXCLUSIVE -> R.string.search_filter_exclusive
-    SearchFilter.FREE -> R.string.search_filter_free
-    SearchFilter.SUBSCRIPTION -> R.string.search_filter_subscription
-    SearchFilter.PURCHASED -> R.string.search_filter_purchased
-    SearchFilter.ABONEMENT -> R.string.search_filter_abonement
-}
-
 /** Every category remains visible; long labels and large fonts wrap naturally. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -107,16 +94,8 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
     // TEXT_AND_COMICS is a transport category, not a user-facing choice.
     val categories=(caps.flatMap { it.serverCategories+it.localCategories } + session.category + SearchType.ALL)
         .toSet()-SearchType.TEXT_AND_COMICS
-    val activeProviders=registry.all().filter { it.id in snapshot?.selectedIds.orEmpty() }
-    val activeCaps=activeProviders.map { it.searchCapabilities }
-    val activeRequest=snapshot?.request
-    // Filter controls are scoped to the submitted search, not its editable draft.
-    val filters=(activeCaps.flatMap { it.filters } + session.filters).toSet()
-    val canOpenFilters=!disabled && snapshot?.sources?.values?.any { it.results.loadedPages>0 }==true
     var choosingSources by remember { mutableStateOf(false) }
     var draftSources by remember { mutableStateOf(emptySet<String>()) }
-    var choosingFilters by remember { mutableStateOf(false) }
-    var draftFilters by remember { mutableStateOf(emptySet<SearchFilter>()) }
 
     fun submit() {
         if (disabled || query.isBlank() || supported.isEmpty()) return
@@ -150,39 +129,6 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
             }
         },modifier=Modifier.testTag("multi-sources-apply")) { Text(stringResource(R.string.search_apply)) }},
         dismissButton={TextButton(onClick={choosingSources=false}) { Text(stringResource(R.string.search_cancel_action)) }})
-
-    if (choosingFilters && activeRequest!=null) AlertDialog(
-        onDismissRequest={choosingFilters=false},
-        title={Text(stringResource(R.string.search_result_filters))},
-        text={Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(stringResource(R.string.search_results_for,activeRequest.query),style=MaterialTheme.typography.bodyMedium)
-            Text(stringResource(R.string.search_refine_note),style=MaterialTheme.typography.bodySmall)
-            SearchFilter.entries.filter { it in filters }.forEach { option ->
-                val details=snapshot?.sources?.mapNotNull { (id,state) ->
-                    val facet=state.results.filterFacets?.get(option) ?: return@mapNotNull null
-                    val name=registry.get(id)?.displayName(language) ?: id
-                    val selectedLabel=stringResource(if(facet.selected) R.string.search_server_selected else R.string.search_server_not_selected)
-                    listOfNotNull(name,selectedLabel,facet.documentsCount?.toString()).joinToString(" · ")
-                }?.joinToString("\n")?.takeIf { it.isNotBlank() }
-                SearchCheckRow(stringResource(filterLabel(option)),option in draftFilters,
-                    modifier=Modifier.testTag("multi-filter-"+option.name),details=details) {
-                    draftFilters=toggleUnifiedFilter(draftFilters,option,activeCaps)
-                }
-            }
-            TextButton(onClick={draftFilters=emptySet()}) { Text(stringResource(R.string.search_filters_reset)) }
-            val unsupported=activeProviders.filterNot {
-                it.searchCapabilities.supportsUnifiedSearch(activeRequest.copy(filters=draftFilters))
-            }
-            if(unsupported.isNotEmpty()) Text(stringResource(R.string.search_unsupported_sources,
-                unsupported.joinToString(", ") { it.displayName(language) }),
-                color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-        }},
-        confirmButton={TextButton(enabled=session.canRefine(registry,draftFilters),
-            onClick={
-                choosingFilters=false
-                if(session.refine(registry,draftFilters,scope,onPage)) onReset()
-            },modifier=Modifier.testTag("multi-filters-apply")) { Text(stringResource(R.string.search_apply)) }},
-        dismissButton={TextButton(onClick={choosingFilters=false}) { Text(stringResource(R.string.search_cancel_action)) }})
 
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
         TextButton(onClick={draftSources=selectedIds.toSet();choosingSources=true},
@@ -222,20 +168,10 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
         if (sourceOpenError || session.failure!=null) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
         snapshot?.let { active ->
             HorizontalDivider()
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text(stringResource(R.string.search_results_for,active.request.query),
-                    modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
-                if(filters.isNotEmpty()) TextButton(enabled=canOpenFilters,onClick={
-                    draftFilters=active.request.filters.toSet()
-                    choosingFilters=true
-                },modifier=Modifier.testTag("multi-filters")) {
-                    Text(stringResource(R.string.search_filters_title)+
-                        if(active.request.filters.isEmpty()) "" else " ("+active.request.filters.size+")")
-                }
-            }
-            val filterText=active.request.filters.sortedBy { it.ordinal }.map { stringResource(filterLabel(it)) }.joinToString(", ")
-            Text(listOf(stringResource(unifiedCategoryLabel(active.request.category)),filterText)
-                .filter { it.isNotBlank() }.joinToString(" · "),style=MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.search_results_for,active.request.query),
+                style=MaterialTheme.typography.titleSmall)
+            Text(stringResource(unifiedCategoryLabel(active.request.category)),
+                style=MaterialTheme.typography.bodySmall)
             if (changed) Text(stringResource(R.string.search_options_changed),style=MaterialTheme.typography.bodySmall)
             if (active.books.isEmpty() && active.sources.values.all {
                 it.results.status==SearchStatus.SUCCESS && it.results.cursor==null
