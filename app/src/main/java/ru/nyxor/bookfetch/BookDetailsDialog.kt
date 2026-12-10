@@ -25,7 +25,8 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
     message: Int?=null,actionsEnabled: Boolean=true,onDownload: ()->Unit={},
     onOpenDownloads: ()->Unit={},onOpenSerial: (()->Unit)?=null,
     onOpenCollection: (()->Unit)?=null,onSourceError: ()->Unit={},
-    onOpenPersonWorks: ((PersonWorksMode)->Unit)?=null) {
+    onOpenPersonWorks: ((PersonWorksMode)->Unit)?=null,
+    onOpenPerson: ((BookReference)->Unit)?=null) {
     val context=LocalContext.current
     var sourceError by remember(provider,book) { mutableStateOf(false) }
     val language=LocalConfiguration.current.locales[0].language
@@ -57,6 +58,14 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                     }
                 }
                 BookEditionDetails(book)
+                val details=book.metadata
+                details.ratingAverage?.let { rating ->
+                    Text(stringResource(R.string.book_details_rating,rating,details.ratingCount ?: 0))
+                }
+                details.writtenYear?.let { Text(stringResource(R.string.book_details_written_year,it)) }
+                details.paperPages?.let { Text(stringResource(R.string.book_details_paper_pages,it)) }
+                details.readersCount?.let { Text(stringResource(R.string.book_details_readers,it)) }
+                details.listenersCount?.let { Text(stringResource(R.string.book_details_listeners,it)) }
                 book.metadata.languageCode?.let { code ->
                     val name=when(code) {
                         "ru" -> stringResource(R.string.russian)
@@ -84,6 +93,35 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                         else Text(membership.title)
                         membership.position?.let { Text(stringResource(R.string.book_details_position,it),
                             style=MaterialTheme.typography.bodySmall) }
+                    }
+                }
+                val people=book.linkedPeople().filter { provider.personWorksModes(it).isNotEmpty() }
+                if(onOpenPerson!=null && people.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(stringResource(R.string.book_details_people),style=MaterialTheme.typography.titleSmall)
+                    people.forEach { person ->
+                        TextButton(onClick={onOpenPerson(person)},
+                            modifier=Modifier.fillMaxWidth().testTag("book-person-"+person.id)) {
+                            Text(person.title+" · "+stringResource(searchBookKindLabel(person)))
+                        }
+                    }
+                }
+                if(details.topics.isNotEmpty()) {
+                    Text(stringResource(R.string.book_details_topics),style=MaterialTheme.typography.titleSmall)
+                    Text(details.topics.joinToString(", "))
+                }
+                if(details.tags.isNotEmpty()) {
+                    Text(stringResource(R.string.book_details_tags),style=MaterialTheme.typography.titleSmall)
+                    Text(details.tags.joinToString(", "))
+                }
+                details.annotation?.let { annotation ->
+                    HorizontalDivider()
+                    Text(stringResource(R.string.book_details_annotation),style=MaterialTheme.typography.titleSmall)
+                    var expanded by remember(book.id) { mutableStateOf(false) }
+                    Text(annotation,maxLines=if(expanded) Int.MAX_VALUE else 5,
+                        overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if(annotation.length>180 || annotation.count { it=='\n' }>4) TextButton(onClick={expanded=!expanded}) {
+                        Text(stringResource(if(expanded) R.string.book_details_annotation_less else R.string.book_details_annotation_more))
                     }
                 }
                 Text(stringResource(R.string.book_details_snapshot),style=MaterialTheme.typography.bodySmall)

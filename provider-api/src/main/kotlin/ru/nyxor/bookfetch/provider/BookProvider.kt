@@ -14,7 +14,7 @@ object BookKind {
 }
 
 enum class PersonRole { AUTHOR, NARRATOR }
-data class PersonCredit(val id: String,val role: PersonRole)
+data class PersonCredit(val id: String,val role: PersonRole,val name: String?=null)
 enum class PersonWorksMode { AUTHOR_TEXT, AUTHOR_SEARCH, NARRATOR_SEARCH }
 
 data class SeriesReference(val id: String, val title: String, val position: Int? = null)
@@ -24,7 +24,16 @@ data class BookMetadata(
     val subtitle: String? = null,
     val languageCode: String? = null,
     val publicationDate: String? = null,
-    val minimumAge: Int? = null
+    val minimumAge: Int? = null,
+    val annotation: String? = null,
+    val topics: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val ratingAverage: Double? = null,
+    val ratingCount: Int? = null,
+    val writtenYear: Int? = null,
+    val paperPages: Int? = null,
+    val readersCount: Int? = null,
+    val listenersCount: Int? = null
 )
 
 data class BookReference(
@@ -48,6 +57,14 @@ data class BookReference(
     val personRoles: Set<PersonRole> = emptySet(),
     val personCredits: Set<PersonCredit> = emptySet()
 )
+
+/** Only source-reported identities can become navigation targets. */
+fun BookReference.linkedPeople(): List<BookReference> =
+    personCredits.filter { it.id.isNotBlank() && !it.name.isNullOrBlank() }
+        .groupBy { it.id }.map { (id,credits) ->
+            BookReference(providerId,id,requireNotNull(credits.first().name),
+                kind=BookKind.PERSON,personRoles=credits.map { it.role }.toSet())
+        }
 
 data class PersonWorksPage(val books: List<BookReference>,val nextCursor: String?=null,
     val limited: Boolean=false)
@@ -106,7 +123,7 @@ interface BookProvider {
         val checked=validateBooks(result.items)
         val books=checked.filter { BookKind.downloadable(it.kind) &&
             (role!=PersonRole.NARRATOR || it.kind==BookKind.AUDIO) &&
-            PersonCredit(person.id,role) in it.personCredits }
+            it.personCredits.any { credit -> credit.id==person.id && credit.role==role } }
         return PersonWorksPage(books,result.nextCursor,limited=true)
     }
     /** Categories returned by search, including non-downloadable collections. */

@@ -525,4 +525,15 @@
     <string name="person_open_narrator_search">Найти аудиокниги диктора</string>
     <string name="person_search_works_note">Результаты поиска с подтверждённым ID и ролью персоны. Это не полный каталог произведений.</string>
     <string name="person_search_empty_page">На этой странице нет подходящих изданий. Можно продолжить поиск.</string>
+    <string name="book_details_rating">Рейтинг: %1$.2f/5 · оценок: %2$d</string>
+    <string name="book_details_written_year">Год написания: %1$d</string>
+    <string name="book_details_paper_pages">Страниц в печатном издании: %1$d</string>
+    <string name="book_details_readers">Читателей: %1$d</string>
+    <string name="book_details_listeners">Слушателей: %1$d</string>
+    <string name="book_details_people">Авторы и дикторы</string>
+    <string name="book_details_topics">Темы</string>
+    <string name="book_details_tags">Теги</string>
+    <string name="book_details_annotation">Аннотация</string>
+    <string name="book_details_annotation_more">Развернуть аннотацию</string>
+    <string name="book_details_annotation_less">Свернуть</string>
 </resources>

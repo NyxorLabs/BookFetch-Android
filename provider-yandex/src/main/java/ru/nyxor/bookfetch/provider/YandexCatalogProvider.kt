@@ -244,9 +244,46 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             }.distinct()
         private fun credits(rows: org.json.JSONArray?,role: PersonRole): Set<PersonCredit> =
             (0 until (rows?.length() ?: 0)).mapNotNull { i ->
-                val uid=rows?.optJSONObject(i)?.opt("uuid") as? String ?: return@mapNotNull null
-                if(validId(uid)) PersonCredit("Person:"+uid,role) else null
+                val row=rows?.optJSONObject(i) ?: return@mapNotNull null
+                val uid=row.opt("uuid") as? String ?: return@mapNotNull null
+                val name=(row.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
+                if(validId(uid)) PersonCredit("Person:"+uid,role,name) else null
             }.toSet()
+        private fun displayAnnotation(value: Any?): String? = (value as? String)
+            ?.map { if(it.isISOControl() && it!='\n') ' ' else it }?.joinToString("")
+            ?.trim()?.take(8000)?.takeIf { it.isNotBlank() }
+
+        private fun catalogLabels(rows: org.json.JSONArray?): List<String> =
+            (0 until minOf(rows?.length() ?: 0,40)).mapNotNull { i ->
+                val row=rows?.optJSONObject(i) ?: return@mapNotNull null
+                (row.opt("name") as? String)?.let(::clean)?.takeIf { it.isNotBlank() }
+            }.distinct()
+
+        private fun catalogDate(value: Any?): String? = (value as? String)?.takeIf {
+            it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) &&
+                runCatching { java.time.LocalDate.parse(it) }.isSuccess
+        }
+
+        /** Existing GraphQL catalog fields and observed REST metadata only. */
+        fun catalogMetadata(book: JSONObject,entry: JSONObject,kind: String): BookMetadata {
+            val year=when(val value=book.opt("original_year")) {
+                is Int -> value
+                is String -> value.takeIf { it.matches(Regex("[0-9]{4}")) }?.toIntOrNull()
+                else -> null
+            }?.takeIf { it in 1000..9999 }
+            val pages=(book.opt("paper_pages") as? Int)?.takeIf { it>0 && kind==BookKind.TEXT }
+            return BookMetadata(
+                languageCode=(book.opt("language") as? String)?.takeIf { it.matches(Regex("[a-z]{2,3}")) },
+                publicationDate=catalogDate(book.opt("publication_date")),
+                minimumAge=(book.opt("ageRestriction") as? Int)?.takeIf { it in 0..21 },
+                annotation=displayAnnotation(book.opt("annotation")),
+                topics=catalogLabels(book.optJSONArray("topics")),
+                tags=catalogLabels(book.optJSONArray("tags")),
+                writtenYear=year,paperPages=pages,
+                readersCount=(entry.opt("readersCount") as? Int)?.takeIf { it>=0 && kind!=BookKind.AUDIO },
+                listenersCount=(entry.opt("listenersCount") as? Int)?.takeIf { it>=0 && kind==BookKind.AUDIO })
+        }
+
         private fun publisherName(resource: JSONObject): String? =
             (resource.optJSONObject("publisher")?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
         private fun validId(s: String) = s.matches(Regex("[A-Za-z0-9_-]{1,160}"))
@@ -303,7 +340,10 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             return BookReference("yandex","$kind:$uid",title,names,cover,kind,
                 "https://books.yandex.ru/${paths.getValue(kind)}/$uid",position,
                 publisher=publisherName(resource),translators=personNames(resource.optJSONArray("translators")),
-                narrators=personNames(resource.optJSONArray("narrators") ?: row.optJSONArray("narrators")))
+                narrators=personNames(resource.optJSONArray("narrators") ?: row.optJSONArray("narrators")),
+                metadata=catalogMetadata(resource,row,kind),
+                personCredits=credits(authors,PersonRole.AUTHOR)+
+                    credits(resource.optJSONArray("narrators") ?: row.optJSONArray("narrators"),PersonRole.NARRATOR))
         }
 
         fun normalizeAuthorBooks(root: JSONObject,page: Int): PersonWorksPage {
@@ -370,6 +410,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                 books.putIfAbsent(id, BookReference("yandex",id,title,names,cover,kind,"https://books.yandex.ru/$path/$uid",
                     itemCount=itemCount,publisher=publisherName(book),translators=personNames(book.optJSONArray("translators")),
                     narrators=if(kind=="AudioBook") personNames(entry.optJSONArray("narrators")) else emptyList(),
+                    metadata=catalogMetadata(book,entry,kind),
                     personCredits=credits(authors,PersonRole.AUTHOR)+
                         if(kind=="AudioBook") credits(entry.optJSONArray("narrators"),PersonRole.NARRATOR) else emptySet()))
             }

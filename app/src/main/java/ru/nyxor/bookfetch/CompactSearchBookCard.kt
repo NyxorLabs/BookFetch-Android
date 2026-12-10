@@ -51,6 +51,13 @@ internal fun CompactSearchBookCard(provider: BookProvider,book: BookReference,im
                     style=MaterialTheme.typography.bodySmall,maxLines=1,overflow=TextOverflow.Ellipsis)
                 Text(provider.displayName(language)+" · "+stringResource(searchBookKindLabel(book)),
                     style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.primary)
+                if(book.kind==BookKind.PERSON || book.kind==BookKind.AUTHOR) book.itemCount?.let {
+                    Text(stringResource(R.string.person_works_count,it),style=MaterialTheme.typography.bodySmall)
+                }
+                book.metadata.ratingAverage?.let { rating ->
+                    Text(stringResource(R.string.book_details_rating,rating,book.metadata.ratingCount ?: 0),
+                        style=MaterialTheme.typography.bodySmall)
+                }
                 if(book.kind==BookKind.SERIES) book.itemCount?.let {
                     Text(stringResource(R.string.series_card_count,it),style=MaterialTheme.typography.bodySmall)
                 }

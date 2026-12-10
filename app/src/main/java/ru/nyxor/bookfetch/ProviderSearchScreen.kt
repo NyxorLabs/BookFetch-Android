@@ -399,7 +399,15 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     onSourceError={sourceOpenError=true},
                     onOpenPersonWorks=if(source.personWorksModes(book).isNotEmpty()) ({ mode ->
                         detailRoutes=detailRoutes+CatalogDetailRoute.Person(PersonWorksState(book,mode))
-                    }) else null)
+                    }) else null,
+                    onOpenPerson={ person ->
+                        if(person.providerId==book.providerId && source.personWorksModes(person).isNotEmpty()) {
+                            val existing=detailRoutes.indexOfLast { it is CatalogDetailRoute.Book &&
+                                it.book.providerId==person.providerId && it.book.id==person.id }
+                            detailRoutes=if(existing>=0) detailRoutes.take(existing+1)
+                                else detailRoutes+CatalogDetailRoute.Book(person)
+                        }
+                    })
             }
         }
         is CatalogDetailRoute.Person -> {

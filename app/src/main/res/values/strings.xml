@@ -525,4 +525,15 @@
     <string name="person_open_narrator_search">Find narrated audiobooks</string>
     <string name="person_search_works_note">Search results matched by person ID and role. This is not a complete bibliography.</string>
     <string name="person_search_empty_page">No matching editions on this page. More search results are available.</string>
+    <string name="book_details_rating">Rating: %1$.2f/5 · %2$d ratings</string>
+    <string name="book_details_written_year">Year written: %1$d</string>
+    <string name="book_details_paper_pages">Print pages: %1$d</string>
+    <string name="book_details_readers">Readers: %1$d</string>
+    <string name="book_details_listeners">Listeners: %1$d</string>
+    <string name="book_details_people">Authors and narrators</string>
+    <string name="book_details_topics">Topics</string>
+    <string name="book_details_tags">Tags</string>
+    <string name="book_details_annotation">Description</string>
+    <string name="book_details_annotation_more">Show full description</string>
+    <string name="book_details_annotation_less">Collapse</string>
 </resources>

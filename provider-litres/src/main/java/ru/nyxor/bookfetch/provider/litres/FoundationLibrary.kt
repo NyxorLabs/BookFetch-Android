@@ -94,7 +94,15 @@ internal object FoundationLibraryProtocol {
                 runCatching { LocalDate.parse(it) }.isSuccess
         }
         val age=(art.opt("min_age") as? Int)?.takeIf { it in 0..21 }
-        return BookMetadata(subtitle,language,date,age)
+        val rating=art.optJSONObject("rating")
+        val count=(rating?.opt("rated_total_count") as? Int)?.takeIf { it>=0 }
+        val average=(rating?.opt("rated_avg") as? Number)?.toDouble()
+            ?.takeIf { it.isFinite() && it in 1.0..5.0 && count!=null && count>0 }
+        val written=(art.opt("date_written_at") as? String)?.takeIf {
+            it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
+        }?.let { runCatching { LocalDate.parse(it).year }.getOrNull() }?.takeIf { it in 1000..9999 }
+        return BookMetadata(subtitle,language,date,age,ratingAverage=average,ratingCount=count,
+            writtenYear=written)
     }
 
     fun normalize(payload: JSONObject): FoundationLibraryPage {
@@ -138,7 +146,7 @@ internal object FoundationLibraryProtocol {
                         "reader" -> PersonRole.NARRATOR
                         else -> return@mapNotNull null
                     }
-                    PersonCredit("person:"+raw.toString(),role)
+                    PersonCredit("person:"+raw.toString(),role,clean(person.opt("full_name"))?.take(500))
                 }.toSet()))
         }
         val pagination = payload.optJSONObject("pagination")

@@ -146,6 +146,37 @@ class YandexCatalogTest {
         Unit
     }
 
+    @Test fun catalogDetailsKeepRealCountsAndNamedCreditIdentity() {
+        val page=YandexCatalogProvider.normalize(JSONObject("""{"data":{"search":{"page":[
+            {"__typename":"AudioBook","listenersCount":42,
+              "book":{"uuid":"a","name":"Fixture","annotation":"Description","ageRestriction":16,
+                "topics":[{"name":"Fantasy"}],"tags":[{"name":"Magic"}],
+                "authors":[{"uuid":"p","name":"Author"}]},
+              "narrators":[{"uuid":"p","name":"Author"},{"uuid":"q","name":"Reader"}]}
+        ]}}}"""))
+        val book=page.books.single()
+        assertEquals("Description",book.metadata.annotation)
+        assertEquals(listOf("Fantasy"),book.metadata.topics)
+        assertEquals(listOf("Magic"),book.metadata.tags)
+        assertEquals(42,book.metadata.listenersCount)
+        assertEquals(16,book.metadata.minimumAge)
+        assertNull(book.metadata.ratingAverage)
+        val people=book.linkedPeople()
+        assertEquals(listOf("Person:p","Person:q"),people.map { it.id })
+        assertEquals(setOf(PersonRole.AUTHOR,PersonRole.NARRATOR),people.first().personRoles)
+        assertEquals(setOf(PersonRole.NARRATOR),people.last().personRoles)
+        assertTrue(people.all { !BookKind.downloadable(it.kind) })
+        val invalid=YandexCatalogProvider.catalogMetadata(JSONObject("""{"annotation":42,
+            "original_year":"invalid","paper_pages":-1,"publication_date":"2022-02-31"}"""),
+            JSONObject("""{"readersCount":-1}"""),BookKind.TEXT)
+        assertEquals(BookMetadata(),invalid)
+        val rest=YandexCatalogProvider.catalogMetadata(JSONObject("""{"original_year":2007,
+            "paper_pages":320,"publication_date":"2020-01-01","language":"ru"}"""),JSONObject(),BookKind.TEXT)
+        assertEquals(2007,rest.writtenYear)
+        assertEquals(320,rest.paperPages)
+        assertEquals("2020-01-01",rest.publicationDate)
+    }
+
     @Test fun normalizesAndDeduplicates() {
         val book = """{"__typename":"TextBook","book":{"uuid":"abc","name":"Example","authors":[{"name":"Author"}]}}"""
         val result = YandexCatalogProvider.normalize(JSONObject("""{"data":{"search":{"page":[$book,$book],"cursor":"next"}}}"""))
