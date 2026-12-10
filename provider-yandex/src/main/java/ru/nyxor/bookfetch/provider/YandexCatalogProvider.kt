@@ -41,8 +41,10 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             url.addPathSegments("series/following").addQueryParameter("page","1")
                 .addQueryParameter("per_page","20").addQueryParameter("lang","ru")
             fetchJson(request(url.build().toString()).build(),true,::normalizeFollowedSeries)
-        } else if(view==AccountLibraryView.AUDIO || view==AccountLibraryView.COMIC) {
-            val resource=if(view==AccountLibraryView.AUDIO) "audio_cards" else "comic_cards"
+        } else if(view==AccountLibraryView.AUDIO) {
+            loadAudioLibrary(token) { request(it).build() }
+        } else if(view==AccountLibraryView.COMIC) {
+            val resource="comic_cards"
             val syncUrl=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
                 .addPathSegments("api/v5").addPathSegment(resource).addPathSegment("full_sync")
                 .addQueryParameter("changes_count","0").build()
@@ -63,6 +65,49 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         if(bookToken()!=token) throw CatalogFailure("auth")
         return result
     }
+    /** full_sync returns variable-sized batches. Only an empty batch ends the
+     * observed audio traversal. Keep all intermediate data in this request;
+     * never publish an incomplete traversal as a successful refresh. */
+    private suspend fun loadAudioLibrary(token: String, request: (String)->Request): AccountLibraryPage {
+        var counter=0L
+        val cards=mutableSetOf<String>()
+        val books=linkedMapOf<String,BookReference>()
+        repeat(128) {
+            if(bookToken()!=token) throw CatalogFailure("auth")
+            val url=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+                .addPathSegments("api/v5/audio_cards/full_sync")
+                .addQueryParameter("changes_count",counter.toString()).build()
+            val (page,ids,next)=fetchJson(request(url.toString()),true) { root ->
+                val normalized=normalizeSyncLibrary(root,AccountLibraryView.AUDIO)
+                val rows=root.getJSONArray("audio_cards")
+                val batchIds=mutableSetOf<String>()
+                var maximum=counter
+                for(i in 0 until rows.length()) {
+                    val row=rows.getJSONObject(i)
+                    val count=when(val value=row.opt("changes_count")) {
+                        is Int -> value.toLong()
+                        is Long -> value
+                        else -> throw CatalogFailure("invalid")
+                    }
+                    if(count<=counter) throw CatalogFailure("invalid")
+                    maximum=maxOf(maximum,count)
+                    if(!batchIds.add(row.getString("uuid"))) throw CatalogFailure("invalid")
+                }
+                Triple(normalized,batchIds,maximum)
+            }
+            if(bookToken()!=token) throw CatalogFailure("auth")
+            if(ids.isEmpty()) return AccountLibraryPage(books.values.toList(),limited=true)
+            if(next<=counter || ids.any { it in cards } || cards.size+ids.size>10000)
+                throw CatalogFailure("library_invalid_response")
+            cards.addAll(ids)
+            for(book in page.books) {
+                if(books.putIfAbsent(book.id,book)!=null) throw CatalogFailure("library_invalid_response")
+            }
+            counter=next
+        }
+        throw CatalogFailure("library_invalid_response")
+    }
+
     override val supportsSeries = true
     override val supportsSerial = true
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC, BookKind.SERIES)

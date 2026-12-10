@@ -89,7 +89,7 @@ class YandexCatalogTest {
         assertEquals(2,requests.size)
     }
 
-    @Test fun syncLibraryReadsOnlyObservedResourcesWithoutContinuation()=runBlocking {
+    @Test fun syncLibraryReadsOnlyObservedResourcesAndCompletesAudioTraversal()=runBlocking {
         val requested=mutableListOf<String>()
         val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
             val req=chain.request()
@@ -102,8 +102,11 @@ class YandexCatalogTest {
             val body=when(path) {
                 "/api/v5/profile" -> """{"user":{"login":"fixture"}}"""
                 "/api/v5/audio_cards/full_sync" -> {
-                    assertEquals("0",req.url.queryParameter("changes_count"))
-                    """{"audio_cards":[{"uuid":"card-a","hidden":false,"state":"listening","progress":42,"audiobook":{"uuid":"a","title":"Audio","authors":[{"uuid":"p","name":"Author"}],"narrators":[{"uuid":"n","name":"Narrator"}],"cover":{"small":"https://api.bookmate.yandex.net/assets/books/a.jpg"}}}]}"""
+                    when(req.url.queryParameter("changes_count")) {
+                        "0" -> """{"audio_cards":[{"uuid":"card-a","changes_count":100,"hidden":false,"state":"listening","progress":42,"audiobook":{"uuid":"a","title":"Audio","authors":[{"uuid":"p","name":"Author"}],"narrators":[{"uuid":"n","name":"Narrator"}],"cover":{"small":"https://api.bookmate.yandex.net/assets/books/a.jpg"}}}]}"""
+                        "100" -> """{"audio_cards":[]}"""
+                        else -> error("Unexpected counter")
+                    }
                 }
                 "/api/v5/comic_cards/full_sync" -> {
                     assertEquals("0",req.url.queryParameter("changes_count"))
@@ -132,7 +135,64 @@ class YandexCatalogTest {
         assertEquals(listOf("Narrator"),audio.books.single().narrators)
         assertEquals("https://api.bookmate.yandex.net/assets/books/a.jpg",audio.books.single().coverUrl)
         assertEquals("ComicBook:c",comic.books.single().id)
-        assertEquals(listOf("/api/v5/profile","/api/v5/audio_cards/full_sync","/api/v5/profile","/api/v5/comic_cards/full_sync"),requested)
+        assertEquals(listOf("/api/v5/profile","/api/v5/audio_cards/full_sync","/api/v5/audio_cards/full_sync","/api/v5/profile","/api/v5/comic_cards/full_sync"),requested)
+    }
+
+    @Test fun audioSyncContinuesShortBatchesUntilEmpty()=runBlocking {
+        val requested=mutableListOf<String>()
+        val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+            val req=chain.request()
+            val body=if(req.url.encodedPath=="/api/v5/profile") """{"user":{"login":"fixture"}}""" else {
+                assertEquals("/api/v5/audio_cards/full_sync",req.url.encodedPath)
+                val cursor=req.url.queryParameter("changes_count") ?: error("Missing counter")
+                requested.add(cursor)
+                val (first,size)=when(cursor) {
+                    "0" -> 1 to 15
+                    "15" -> 16 to 11
+                    "26" -> 27 to 20
+                    "46" -> 47 to 0
+                    else -> error("Unexpected counter")
+                }
+                val rows=org.json.JSONArray()
+                repeat(size) { offset ->
+                    val n=first+offset
+                    rows.put(JSONObject().put("uuid","card"+n).put("changes_count",n).put("hidden",false)
+                        .put("state","pending").put("audiobook",JSONObject().put("uuid","b"+n).put("title","Fixture "+n)))
+                }
+                JSONObject().put("audio_cards",rows).toString()
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("Fixture")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
+        val page=provider.accountLibraryPage(AccountLibraryView.AUDIO)
+        assertEquals(46,page.books.size)
+        assertEquals(46,page.books.map { it.id }.distinct().size)
+        assertEquals(listOf("0","15","26","46"),requested)
+        assertTrue(page.limited)
+        assertNull(page.nextCursor)
+    }
+
+    @Test fun audioSyncRejectsRepeatedCounterOrResourceAcrossBatches()=runBlocking {
+        for(repeatCounter in listOf(true,false)) {
+            var requests=0
+            val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+                val req=chain.request()
+                val body=if(req.url.encodedPath=="/api/v5/profile") """{"user":{"login":"fixture"}}""" else {
+                    requests++
+                    val count=if(requests==1 || repeatCounter) 10 else 20
+                    """{"audio_cards":[{"uuid":"card$requests","changes_count":$count,"hidden":false,"state":"pending","audiobook":{"uuid":"same","title":"Fixture"}}]}"""
+                }
+                Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("Fixture")
+                    .body(body.toResponseBody("application/json".toMediaType())).build()
+            }.build()
+            val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
+            try {
+                provider.accountLibraryPage(AccountLibraryView.AUDIO)
+                fail("Invalid batch must fail")
+            } catch(e: CatalogFailure) { assertEquals("library_invalid_response",e.code) }
+            assertEquals(2,requests)
+        }
     }
 
     @Test fun syncLibraryRejectsMalformedCardsAndExcludesHidden() {
