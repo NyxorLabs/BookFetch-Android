@@ -102,7 +102,7 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
         item("paged-library-header") {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(if(source.id=="yandex")
-                    R.string.account_library_yandex_text_and_series else R.string.account_library_qa_notice),
+                    R.string.account_library_yandex_sync_notice else R.string.account_library_qa_notice),
                     style=MaterialTheme.typography.bodySmall)
                 Row {
                     TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,true) }},
@@ -142,10 +142,14 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
                 if(state.loaded) {
                     Text(stringResource(R.string.search_multi_loaded,state.books.size),
                         style=MaterialTheme.typography.bodySmall)
-                    if(state.limited) Text(stringResource(R.string.account_library_partial),
+                    if(state.limited) Text(stringResource(if(source.id=="yandex" &&
+                        view in setOf(AccountLibraryView.AUDIO,AccountLibraryView.COMIC))
+                        R.string.account_library_sync_partial else R.string.account_library_partial),
                         style=MaterialTheme.typography.bodySmall)
                     if(state.books.isNotEmpty()) CatalogFilterField(filter,!state.busy){filter=it}
-                    if(state.books.isEmpty()) Text(stringResource(R.string.account_library_empty))
+                    if(state.books.isEmpty()) Text(stringResource(if(state.limited && source.id=="yandex" &&
+                        view in setOf(AccountLibraryView.AUDIO,AccountLibraryView.COMIC))
+                        R.string.account_library_sync_empty else R.string.account_library_empty))
                     else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
                 }
             }

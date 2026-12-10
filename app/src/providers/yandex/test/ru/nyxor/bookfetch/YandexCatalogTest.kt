@@ -68,7 +68,8 @@ class YandexCatalogTest {
         }.build()
         assertTrue(YandexCatalogProvider(client).accountLibraryViews.isEmpty())
         val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
-        val supported=setOf(AccountLibraryView.TEXT,AccountLibraryView.ADDED_TEXT,AccountLibraryView.FINISHED_TEXT,AccountLibraryView.SERIES)
+        val supported=setOf(AccountLibraryView.TEXT,AccountLibraryView.ADDED_TEXT,AccountLibraryView.FINISHED_TEXT,
+            AccountLibraryView.AUDIO,AccountLibraryView.COMIC,AccountLibraryView.SERIES)
         assertEquals(supported,provider.accountLibraryViews)
         for(view in AccountLibraryView.entries.filter { it !in supported }) {
             try {
@@ -86,6 +87,66 @@ class YandexCatalogTest {
         assertTrue(page.limited)
         assertNull(page.nextCursor)
         assertEquals(2,requests.size)
+    }
+
+    @Test fun syncLibraryReadsOnlyObservedResourcesWithoutContinuation()=runBlocking {
+        val requested=mutableListOf<String>()
+        val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+            val req=chain.request()
+            assertEquals("GET",req.method)
+            assertEquals("api.bookmate.yandex.net",req.url.host)
+            assertEquals("fixture-token",req.header("auth-token"))
+            assertNull(req.header("Cookie"))
+            val path=req.url.encodedPath
+            requested.add(path)
+            val body=when(path) {
+                "/api/v5/profile" -> """{"user":{"login":"fixture"}}"""
+                "/api/v5/audio_cards/full_sync" -> {
+                    assertEquals("0",req.url.queryParameter("changes_count"))
+                    """{"audio_cards":[{"uuid":"card-a","hidden":false,"state":"listening","progress":42,"audiobook":{"uuid":"a","title":"Audio","authors":[{"uuid":"p","name":"Author"}],"narrators":[{"uuid":"n","name":"Narrator"}],"cover":{"small":"https://api.bookmate.yandex.net/assets/books/a.jpg"}}}]}"""
+                }
+                "/api/v5/comic_cards/full_sync" -> {
+                    assertEquals("0",req.url.queryParameter("changes_count"))
+                    """{"comic_cards":[{"uuid":"card-c","hidden":false,"state":"reading","progress":8,"comicbook":{"uuid":"c","title":"Comic"}}]}"""
+                }
+                else -> error("Unexpected path")
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("Fixture")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
+        for(view in listOf(AccountLibraryView.AUDIO,AccountLibraryView.COMIC)) {
+            try {
+                provider.accountLibraryPage(view,"2")
+                fail("Unsupported continuation")
+            } catch(e: CatalogFailure) { assertEquals("unavailable",e.code) }
+        }
+        assertTrue(requested.isEmpty())
+        val audio=provider.accountLibraryPage(AccountLibraryView.AUDIO)
+        val comic=provider.accountLibraryPage(AccountLibraryView.COMIC)
+        assertTrue(audio.limited && comic.limited)
+        assertNull(audio.nextCursor)
+        assertNull(comic.nextCursor)
+        assertEquals("AudioBook:a",audio.books.single().id)
+        assertEquals(listOf("Author"),audio.books.single().authors)
+        assertEquals(listOf("Narrator"),audio.books.single().narrators)
+        assertEquals("https://api.bookmate.yandex.net/assets/books/a.jpg",audio.books.single().coverUrl)
+        assertEquals("ComicBook:c",comic.books.single().id)
+        assertEquals(listOf("/api/v5/profile","/api/v5/audio_cards/full_sync","/api/v5/profile","/api/v5/comic_cards/full_sync"),requested)
+    }
+
+    @Test fun syncLibraryRejectsMalformedCardsAndExcludesHidden() {
+        val row="""{"uuid":"card","hidden":false,"state":"finished","audiobook":{"uuid":"a","title":"Fixture"}}"""
+        val hidden="""{"uuid":"hidden","hidden":true}"""
+        val view=AccountLibraryView.AUDIO
+        fun parse(rows: String)=YandexCatalogProvider.normalizeSyncLibrary(JSONObject("""{"audio_cards":[$rows]}"""),view)
+        assertEquals("AudioBook:a",parse("$row,$hidden").books.single().id)
+        assertTrue(parse("").limited)
+        assertTrue(parse("").books.isEmpty())
+        for(bad in listOf("$row,$row", "$row,${row.replace("card","card2")}", row.replace("finished","reading"),
+            row.replace("false","null"), row.replace("audiobook","comicbook"), row.replace("Fixture",""))) {
+            assertThrows(CatalogFailure::class.java) { parse(bad) }
+        }
     }
 
     @Test fun restLibraryUsesCurrentProfileAndVerifiedSubsets()=runBlocking {

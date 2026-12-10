@@ -564,7 +564,9 @@
     <string name="account_library_finished_text">Finished ebooks</string>
     <string name="account_library_series">Followed series</string>
     <string name="account_library_qa_notice">Experimental account library. Only observed source filters are enabled.</string>
-    <string name="account_library_yandex_text_and_series">Ebooks and followed series are available. The audiobook and comic library is not supported yet.</string>
+    <string name="account_library_yandex_sync_notice">Ebooks, audiobooks, comics and followed series are available. The full library is not yet confirmed.</string>
+    <string name="account_library_sync_partial">Showing cards returned by the source sync API. The list may be incomplete.</string>
+    <string name="account_library_sync_empty">No cards were returned by the sync API. The full collection is not confirmed.</string>
     <string name="account_library_schema_error">The library query does not match the source schema.</string>
     <string name="account_library_invalid_response">The source returned an invalid library response.</string>
     <string name="account_library_diagnostic">Diagnostic code: %1$s</string>

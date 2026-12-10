@@ -564,7 +564,9 @@
     <string name="account_library_finished_text">Законченные книги</string>
     <string name="account_library_series">Отслеживаемые серии</string>
     <string name="account_library_qa_notice">Тестовая библиотека. Доступны подтверждённые фильтры источника.</string>
-    <string name="account_library_yandex_text_and_series">Доступны электронные книги и отслеживаемые серии. Библиотека аудиокниг и комиксов пока не поддерживается.</string>
+    <string name="account_library_yandex_sync_notice">Доступны книги, аудиокниги, комиксы и отслеживаемые серии. Полнота библиотеки пока не подтверждена.</string>
+    <string name="account_library_sync_partial">Показаны карточки, полученные через API синхронизации. Список может быть неполным.</string>
+    <string name="account_library_sync_empty">API синхронизации не вернул карточек. Полный состав библиотеки не подтверждён.</string>
     <string name="account_library_schema_error">Запрос библиотеки не соответствует схеме источника.</string>
     <string name="account_library_invalid_response">Источник вернул некорректный ответ библиотеки.</string>
     <string name="account_library_diagnostic">Код диагностики: %1$s</string>
