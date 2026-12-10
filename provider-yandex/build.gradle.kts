@@ -4,12 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val yandexClientId = rootProject.extra["bookfetchResolvedYandexClientId"] as String
+
 android {
     namespace = "ru.nyxor.bookfetch.provider.yandex"
     compileSdk = 36
     defaultConfig {
         minSdk = 26
-        buildConfigField("String", "YANDEX_CLIENT_ID", "\"93bce4cd1e4945d38dd7566b66bd3d3e\"")
+        buildConfigField("String", "YANDEX_CLIENT_ID", "\"$yandexClientId\"")
     }
     buildFeatures { buildConfig = true; compose = true }
     compileOptions {

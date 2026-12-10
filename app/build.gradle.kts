@@ -15,11 +15,8 @@ val providerSet = when {
     withLitres -> "litres"
     else -> "empty"
 }
-val litresAuthQa = providers.gradleProperty("bookfetchLitresAuthQa").orNull == "true"
-require(!litresAuthQa || withLitres) { "Authenticated QA requires the LitRes module (litres or all)" }
-val combinedSearchQa = providers.gradleProperty("bookfetchCombinedSearchQa").orNull == "true"
-require(!combinedSearchQa || providerSet == "all") { "Combined search QA requires both providers" }
-require(!combinedSearchQa || !litresAuthQa) { "Search QA and authenticated LitRes QA are separate builds" }
+val qaBuild = rootProject.extra["bookfetchQaBuild"] as Boolean
+val yandexClientId = rootProject.extra["bookfetchResolvedYandexClientId"] as String
 // Shared host strings must not name Yandex when multiple sources are present.
 val providerResources = if (providerSet == "yandex") "yandex" else "empty"
 val mp3NativeDir = providers.gradleProperty("bookfetchMp3NativeDir").orNull
@@ -27,7 +24,7 @@ val mp3NoticeDir = providers.gradleProperty("bookfetchMp3NoticeDir").orNull
 val testFixtureDir = providers.gradleProperty("bookfetchTestFixtureDir").orNull
 // Opt in only for distribution assembly; debug/instrumentation stays universal.
 val abiApks = providers.gradleProperty("bookfetchAbiApks").orNull == "true"
-require(providerSet == "yandex" || !abiApks) { "Prototype and empty provider builds are debug-only" }
+require((providerSet == "yandex" && !qaBuild) || !abiApks) { "QA, prototype and empty builds are debug-only" }
 require(!abiApks || mp3NativeDir != null) {
     "ABI APKs require the complete staged native libraries"
 }
@@ -60,31 +57,20 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (litresAuthQa) 1770 else 1190
-        versionName = if (litresAuthQa) "1.2.0-alpha.54-qa" else "1.1.1"
-        if (combinedSearchQa) {
-            versionCode = 1770
-            versionName = "1.2.0-alpha.54-search-qa"
-        }
+        versionCode = if (qaBuild) 1780 else 1190
+        versionName = if (qaBuild) "1.2.0-alpha.55-qa" else "1.1.1"
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())
-        if (withYandex) manifestPlaceholders["YANDEX_CLIENT_ID"] = "93bce4cd1e4945d38dd7566b66bd3d3e"
+        if (withYandex) manifestPlaceholders["YANDEX_CLIENT_ID"] = yandexClientId
     }
-    if (litresAuthQa) buildTypes.getByName("debug") {
-        applicationIdSuffix = ".litresqa"
-        // Retain the package and persistent signer to update earlier LitRes QA installations.
-        resValue("string", "litres_qa_app_label", if (withYandex) "BookFetch QA" else "BookFetch LitRes QA")
-        manifestPlaceholders["bookfetchAppLabel"] = "@string/litres_qa_app_label"
-    }
-    // Search-only QA has its own package and ordinary debug signing.
-    if (combinedSearchQa) buildTypes.getByName("debug") {
-        applicationIdSuffix = ".searchqa"
-        resValue("string","search_qa_app_label","BookFetch Search QA")
-        manifestPlaceholders["bookfetchAppLabel"] = "@string/search_qa_app_label"
+    if (qaBuild) buildTypes.getByName("debug") {
+        applicationIdSuffix = ".qa"
+        resValue("string", "bookfetch_qa_app_label", "BookFetch QA")
+        manifestPlaceholders["bookfetchAppLabel"] = "@string/bookfetch_qa_app_label"
     }
     // Dedicated persistent QA identity. Never fall back to a runner-generated debug key.
-    if (litresAuthQa) {
+    if (qaBuild) {
         val qaKey = requireNotNull(System.getenv("BOOKFETCH_LITRES_QA_KEYSTORE")) {
             "Persistent LitRes QA keystore is required"
         }
@@ -139,7 +125,7 @@ val abiVersionOffsets = mapOf(
 )
 androidComponents {
     // Empty and LitRes prototype APKs are internal debug fixtures.
-    if (providerSet != "yandex") beforeVariants(selector().withBuildType("release")) { it.enable = false }
+    if (providerSet != "yandex" || qaBuild) beforeVariants(selector().withBuildType("release")) { it.enable = false }
     onVariants { variant ->
         variant.outputs.forEach { output ->
             val base = output.versionCode.get()

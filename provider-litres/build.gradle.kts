@@ -4,8 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val authQa = providers.gradleProperty("bookfetchLitresAuthQa").orNull == "true"
-val combinedSearchQa = providers.gradleProperty("bookfetchCombinedSearchQa").orNull == "true"
+val authQa = rootProject.extra["bookfetchQaBuild"] as Boolean
 
 android {
     namespace = "ru.nyxor.bookfetch.provider.litres"
@@ -13,7 +12,6 @@ android {
     defaultConfig {
         minSdk = 26
         buildConfigField("boolean", "LITRES_AUTH_QA", authQa.toString())
-        buildConfigField("boolean", "LITRES_SEARCH_QA", combinedSearchQa.toString())
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

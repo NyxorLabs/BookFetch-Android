@@ -40,11 +40,8 @@ object LitresModule : ProviderModuleFactory {
                 FoundationAccountUi(account,services.coverLoader),LitresDownloads(downloader,
                     LitresAudioDownloader(account,services.storage,services.audioCache,services.mp3Native)))
         }
-        // Combined QA only exercises the existing public catalog. It does not
-        // enable the isolated authenticated account or transfer prototype.
-        val catalog = if (BuildConfig.DEBUG && BuildConfig.LITRES_SEARCH_QA)
-            FoundationSearchCatalog() else LitresCatalog()
-        return ProviderModule(catalog,LitresAccountUi(LitresAccount(null,
+        // Non-QA builds retain the existing unconnected catalog prototype.
+        return ProviderModule(LitresCatalog(),LitresAccountUi(LitresAccount(null,
             LitresSessionStore(services.context.applicationContext)::read,
             { false }, LitresSessionStore(services.context.applicationContext)::clear)))
     }

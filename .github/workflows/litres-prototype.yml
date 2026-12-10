@@ -27,26 +27,6 @@ jobs:
         run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
       - name: Build provider configuration
         run: gradle --no-daemon -PbookfetchProviders=${{ matrix.providers }} :app:assembleDebug
-      - name: Build isolated combined public search QA
-        if: matrix.providers == 'all'
-        run: |
-          set -euo pipefail
-          gradle --no-daemon -PbookfetchProviders=all -PbookfetchCombinedSearchQa=true :app:assembleDebug
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.searchqa'"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          mkdir -p "$RUNNER_TEMP/combined-search-qa"
-          cp "$APK" "$RUNNER_TEMP/combined-search-qa/BookFetch-Search-QA.apk"
-          cd "$RUNNER_TEMP/combined-search-qa"
-          sha256sum *.apk > SHA256SUMS.txt
-      - name: Upload combined public search QA
-        if: matrix.providers == 'all'
-        uses: actions/upload-artifact@v4
-        with:
-          name: BookFetch-Combined-Search-QA
-          path: ${{ runner.temp }}/combined-search-qa/
-          if-no-files-found: error
-          retention-days: 7
       - name: Verify Yandex search adapter
         if: matrix.providers == 'yandex'
         run: gradle --no-daemon -PbookfetchProviders=yandex :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.YandexCatalogTest'
@@ -62,6 +42,16 @@ jobs:
       - name: Verify original ebook formats and validation
         if: matrix.providers == 'litres'
         run: gradle --no-daemon -PbookfetchProviders=litres :app:testDebugUnitTest --tests 'ru.nyxor.bookfetch.EbookFormatTest' --tests 'ru.nyxor.bookfetch.EbookValidationTest' --tests 'ru.nyxor.bookfetch.SingleFileNamesTest' --tests 'ru.nyxor.bookfetch.ProviderDownloadRequestTest' --tests 'ru.nyxor.bookfetch.EbookFileTransferTest' --tests 'ru.nyxor.bookfetch.QueueStatesTest' --tests 'ru.nyxor.bookfetch.SavedBooksTest' --tests 'ru.nyxor.bookfetch.ResumeProtocolTest' --tests 'ru.nyxor.bookfetch.AudioProfilesTest'
+      - name: Require registered QA OAuth client
+        if: matrix.providers == 'all'
+        env:
+          YANDEX_QA_CLIENT_ID: ${{ vars.YANDEX_QA_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$YANDEX_QA_CLIENT_ID" =~ ^[A-Za-z0-9_-]{1,128}$ ]]; then
+            echo "::error::Set repository Actions variable YANDEX_QA_CLIENT_ID to the registered BookFetch QA OAuth Client ID."
+            exit 1
+          fi
       - name: Check FFmpeg package cache key
         if: matrix.providers == 'all'
         id: ffmpeg-cache
@@ -90,8 +80,8 @@ jobs:
           import os, re
           from pathlib import Path
           source = Path("app/build.gradle.kts").read_text(encoding="utf-8")
-          code = re.findall(r'^\s*versionCode\s*=\s*if\s*\(litresAuthQa\)\s*([1-9][0-9]*)\s+else\s+[0-9]+\s*$', source, re.M)
-          name = re.findall(r'^\s*versionName\s*=\s*if\s*\(litresAuthQa\)\s*"([0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+(?:\.[0-9]+)?-qa)"\s+else\s+"[^"]+"\s*$', source, re.M)
+          code = re.findall(r'^\s*versionCode\s*=\s*if\s*\(qaBuild\)\s*([1-9][0-9]*)\s+else\s+[0-9]+\s*$', source, re.M)
+          name = re.findall(r'^\s*versionName\s*=\s*if\s*\(qaBuild\)\s*"([0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+(?:\.[0-9]+)?-qa)"\s+else\s+"[^"]+"\s*$', source, re.M)
           if len(code) != 1 or len(name) != 1:
               raise SystemExit("Cannot resolve unique LitRes QA version from app/build.gradle.kts")
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
@@ -110,6 +100,7 @@ jobs:
           LITRES_QA_KEYSTORE_B64: ${{ secrets.LITRES_QA_KEYSTORE_B64 }}
           BOOKFETCH_LITRES_QA_PASSWORD: ${{ secrets.LITRES_QA_KEYSTORE_PASSWORD }}
           LITRES_QA_CERT_SHA256: ${{ vars.LITRES_QA_CERT_SHA256 }}
+          YANDEX_QA_CLIENT_ID: ${{ vars.YANDEX_QA_CLIENT_ID }}
         run: |
           set -euo pipefail
           umask 077
@@ -124,7 +115,7 @@ jobs:
           actual="$(keytool -exportcert -alias bookfetch-litres-qa -keystore "$BOOKFETCH_LITRES_QA_KEYSTORE" -storetype PKCS12 -storepass:env BOOKFETCH_LITRES_QA_PASSWORD | sha256sum | cut -d' ' -f1)"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
           root="$RUNNER_TEMP/bookfetch-mp3"
-          gradle --no-daemon -PbookfetchProviders=all -PbookfetchLitresAuthQa=true \
+          gradle --no-daemon -PbookfetchProviders=all -PbookfetchQa=true -PbookfetchYandexQaClientId="$YANDEX_QA_CLIENT_ID" \
             -PbookfetchMp3NativeDir="$root/jniLibs" -PbookfetchMp3NoticeDir="$root/assets" :app:assembleDebug
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
@@ -138,7 +129,8 @@ jobs:
               for name in ('COPYING','LICENSE','SOURCE.txt'):
                   assert 'assets/licenses/lame/' + name in files, name
           PY
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.litresqa' versionCode='$LITRES_QA_VERSION_CODE' versionName='$LITRES_QA_VERSION_NAME'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.nyxor.bookfetch.qa' versionCode='$LITRES_QA_VERSION_CODE' versionName='$LITRES_QA_VERSION_NAME'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml | grep -F "$YANDEX_QA_CLIENT_ID"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/litres-qa-cert.txt"
           actual="$(awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ {print tolower($2)}' "$RUNNER_TEMP/litres-qa-cert.txt")"
           test "$actual" = "$LITRES_QA_CERT_SHA256"
