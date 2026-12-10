@@ -82,6 +82,14 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
 )}
 EBOOK_TESTS |= LIBRARY_ACTION_TESTS
 EXPECTED |= LIBRARY_ACTION_TESTS
+DOWNLOAD_CARD_TESTS = {("ru.nyxor.bookfetch.DownloadCardTest", name) for name in (
+    "activeCardShowsMeasuredChapterAndOverallAndKeepsActions",
+    "completedCardKeepsOpenShareAndRemovalInMenu",
+    "unavailableSourceKeepsErrorAndAllowsOnlyRemoval",
+    "savingCardDoesNotPretendToHaveKnownProgressOrCancelableWork",
+)}
+EBOOK_TESTS |= DOWNLOAD_CARD_TESTS
+EXPECTED |= DOWNLOAD_CARD_TESTS
 
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST

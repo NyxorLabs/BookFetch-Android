@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.MoreVert
 import coil.ImageLoader
 import ru.nyxor.bookfetch.provider.ProviderRegistry
 import coil.compose.AsyncImage
@@ -177,10 +178,10 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
     val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
     val queuedCount = jobs.count { it.state == QueueStates.QUEUED && queue.hasHandler(it.providerId) }
     val sections=remember(jobs) { downloadSections(jobs) }
-    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
-        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
+        verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item(key="downloads-header",contentType="header") {
-            Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.downloads),style=MaterialTheme.typography.headlineSmall)
                 Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
@@ -206,58 +207,81 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 Text(stringResource(heading),style=MaterialTheme.typography.titleMedium)
             }
             items(rows,key={"job-"+it.id},contentType={"job"}) { job ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            DownloadCover(job, imageLoader, providers)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(job.title, style = MaterialTheme.typography.titleMedium)
-                                val sourceName = providers.get(job.providerId)?.displayName(language) ?: job.providerId
-                                Text(sourceName+" · "+stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        val sourceAvailable = queue.hasHandler(job.providerId)
-                        DownloadJobSummary(job)
-                        if (!sourceAvailable && job.state != QueueStates.COMPLETED) {
-                            Text(stringResource(R.string.queue_source_missing), style = MaterialTheme.typography.bodySmall)
-                        }
-                        if(job.state==QueueStates.COMPLETED && job.id !in removing) SavedBookActions(job)
-                        removalErrors[job.id]?.let { code ->
-                            Text(stringResource(if (code == "delete_file") R.string.queue_delete_failed else R.string.queue_error), color = MaterialTheme.colorScheme.error)
-                        }
-                        if (job.id in removing) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                Text(stringResource(if (removing[job.id] == true) R.string.queue_deleting_files else R.string.queue_deleting_record))
-                            }
-                        } else if (QueueStates.canPause(job) || (sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized) ||
-                            QueueStates.canCancel(job) || (sourceAvailable && QueueStates.canRetry(job)) || QueueStates.canRemove(job.state)) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                if (QueueStates.canPause(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
-                                    change(job.id) { queue.pause(job.id) }
-                                }) { Text(stringResource(R.string.queue_pause)) }
-                                if (sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized) Button(enabled = !isBusy(job.id), onClick = {
-                                    change(job.id) {
-                                        queue.resume(job.id)
-                                        DownloadForegroundService.requestStart(context, queue)
-                                    }
-                                }) { Text(stringResource(R.string.queue_resume)) }
-                                if (QueueStates.canCancel(job)) OutlinedButton(enabled = !isBusy(job.id), onClick = {
-                                    pendingCancel=job.id
-                                },modifier=Modifier.testTag("cancel-job-"+job.id)) { Text(stringResource(R.string.queue_cancel_action)) }
-                                if (sourceAvailable && QueueStates.canRetry(job)) Button(enabled = !isBusy(job.id), onClick = {
-                                    pendingRetry = job.id
-                                }) { Text(stringResource(R.string.queue_retry)) }
-                                if (QueueStates.canRemove(job.state)) TextButton(enabled = !isBusy(job.id), onClick = {
-                                    deleteFiles = false
-                                    pendingDelete = job.id
-                                },modifier=Modifier.testTag("delete-job-"+job.id)) { Text(stringResource(R.string.queue_remove)) }
-                            }
-                        }
+                DownloadQueueCard(job,imageLoader,providers,language,queue.hasHandler(job.providerId),
+                    isBusy(job.id),removing[job.id],removalErrors[job.id],
+                    onPause={change(job.id) { queue.pause(job.id) }},
+                    onResume={change(job.id) {
+                        queue.resume(job.id)
+                        DownloadForegroundService.requestStart(context, queue)
+                    }},
+                    onCancel={pendingCancel=job.id},onRetry={pendingRetry=job.id},
+                    onRemove={deleteFiles=false;pendingDelete=job.id})
+            }
+        }
+    }
+}
+
+/** Shared queue card for every provider. Queue mutations remain in DownloadsScreen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
+    providers: ProviderRegistry,language: String,sourceAvailable: Boolean,busy: Boolean,
+    removing: Boolean?,removalError: String?,onPause:()->Unit,onResume:()->Unit,
+    onCancel:()->Unit,onRetry:()->Unit,onRemove:()->Unit) {
+    val canRemove=QueueStates.canRemove(job.state) && removing==null
+    var menu by remember(job.id) { mutableStateOf(false) }
+    LaunchedEffect(canRemove,busy) { if(!canRemove || busy) menu=false }
+    Card(Modifier.fillMaxWidth().testTag("download-card-"+job.id)) {
+        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Top) {
+                DownloadCover(job,imageLoader,providers,compact=true)
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text(job.title,style=MaterialTheme.typography.titleMedium)
+                    val sourceName=providers.get(job.providerId)?.displayName(language) ?: job.providerId
+                    Text(sourceName+" · "+stringResource(savedKindLabel(job)),
+                        style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if(canRemove) Box {
+                    IconButton(enabled=!busy,onClick={menu=true},modifier=Modifier.testTag("download-more-"+job.id)) {
+                        Icon(Icons.Default.MoreVert,contentDescription=stringResource(R.string.queue_more_actions))
+                    }
+                    DropdownMenu(expanded=menu && !busy,onDismissRequest={menu=false}) {
+                        DropdownMenuItem(text={Text(stringResource(R.string.queue_remove))},
+                            modifier=Modifier.testTag("delete-job-"+job.id),onClick={menu=false;onRemove()})
+                    }
+                }
+            }
+            DownloadJobSummary(job,queueCard=true)
+            if(!sourceAvailable && job.state!=QueueStates.COMPLETED)
+                Text(stringResource(R.string.queue_source_missing),style=MaterialTheme.typography.bodySmall)
+            if(job.state==QueueStates.COMPLETED && removing==null) SavedBookActions(job)
+            removalError?.let { code ->
+                Text(stringResource(if(code=="delete_file") R.string.queue_delete_failed else R.string.queue_error),
+                    color=MaterialTheme.colorScheme.error)
+            }
+            if(removing!=null) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
+                    Text(stringResource(if(removing) R.string.queue_deleting_files else R.string.queue_deleting_record))
+                }
+            } else {
+                val pause=QueueStates.canPause(job)
+                val resume=sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized
+                val cancel=QueueStates.canCancel(job)
+                val retry=sourceAvailable && QueueStates.canRetry(job)
+                if(pause || resume || cancel || retry) FlowRow(Modifier.fillMaxWidth(),
+                    horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    if(pause) OutlinedButton(enabled=!busy,onClick=onPause,modifier=Modifier.testTag("pause-job-"+job.id)) {
+                        Text(stringResource(R.string.queue_pause))
+                    }
+                    if(resume) Button(enabled=!busy,onClick=onResume,modifier=Modifier.testTag("resume-job-"+job.id)) {
+                        Text(stringResource(R.string.queue_resume))
+                    }
+                    if(cancel) OutlinedButton(enabled=!busy,onClick=onCancel,modifier=Modifier.testTag("cancel-job-"+job.id)) {
+                        Text(stringResource(R.string.queue_cancel_action))
+                    }
+                    if(retry) Button(enabled=!busy,onClick=onRetry,modifier=Modifier.testTag("retry-job-"+job.id)) {
+                        Text(stringResource(R.string.queue_retry))
                     }
                 }
             }
@@ -324,10 +348,10 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
 }
 
 @Composable
-private fun DownloadCover(job: DownloadJobEntity, imageLoader: ImageLoader, providers: ProviderRegistry) {
+private fun DownloadCover(job: DownloadJobEntity, imageLoader: ImageLoader, providers: ProviderRegistry,compact: Boolean=false) {
     val url = remember(providers, job.providerId, job.coverUrl) { providers.coverUrl(job.providerId, job.coverUrl) }
     var loaded by remember(url) { mutableStateOf(false) }
-    Box(Modifier.width(64.dp).height(90.dp).clip(RoundedCornerShape(6.dp))
+    Box(Modifier.width(if(compact) 48.dp else 64.dp).height(if(compact) 68.dp else 90.dp).clip(RoundedCornerShape(6.dp))
         .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
         if (!loaded) Icon(Icons.Default.List, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (url != null) AsyncImage(model = url, imageLoader = imageLoader, contentDescription = null,
@@ -421,7 +445,7 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
 }
 
 @Composable
-internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false) {
+internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false,queueCard: Boolean=false) {
     val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
     val outputMode = AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
     val mergeFailed = job.errorCode?.startsWith("audio_merge_skipped|") == true
@@ -461,7 +485,31 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         else -> R.string.queue_error
     })
     if (stable) Text(status, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    else if(queueCard) Text(status,style=MaterialTheme.typography.labelLarge,color=when(job.state) {
+        QueueStates.FAILED,QueueStates.INTERRUPTED -> MaterialTheme.colorScheme.error
+        QueueStates.RUNNING,QueueStates.COMPLETED -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    })
     else Text(status)
+    if(queueCard) {
+        val formatParts=mutableListOf<String>()
+        if(job.isAudio) {
+            if(job.providerId!="litres") formatParts.add(stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality))))
+            else audioSourceVariantLabel(job.audioQuality)?.let { formatParts.add(it) }
+            // A skipped merge means the requested output was not produced.
+            if(!mergeFailed) {
+                formatParts.add(stringResource(audioSaveModeLabel(outputMode)))
+                if(outputMode.transcodes) Mp3Encoding.fromStored(job.audioEncoding)?.let {
+                    formatParts.add(mp3EncodingLabel(it))
+                }
+            } else formatParts.add(stringResource(R.string.audio_separate))
+        } else if(job.isComic) formatParts.add(comicFormatLabel(job))
+        else (job.ebookFormat ?: "epub".takeIf { job.bookKind==ru.nyxor.bookfetch.provider.BookKind.TEXT || job.isSerial })
+            ?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }
+            ?.let { formatParts.add(ebookFormatLabel(it)) }
+        if(formatParts.isNotEmpty()) Text(formatParts.joinToString(" · "),
+            style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
     if (job.isAudio) {
         if (job.providerId != "litres") Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(job.audioQuality)))),
             style = MaterialTheme.typography.bodySmall)
@@ -476,6 +524,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if(job.isComic) Text(stringResource(R.string.comic_format_value,comicFormatLabel(job)),style=MaterialTheme.typography.bodySmall)
     (job.ebookFormat ?: "epub".takeIf { !job.isAudio && !job.isComic })?.takeUnless { job.isComic }?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }?.let { format ->
         Text(stringResource(R.string.comic_format_value,ebookFormatLabel(format)),style=MaterialTheme.typography.bodySmall)
+    }
     }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
@@ -533,7 +582,18 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if(chapters!=null && !job.isComic) Text(stringResource(transferredLabel,job.chaptersDone ?: 0,chapters),
         style=MaterialTheme.typography.bodyMedium)
     if (job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED)) {
-        if (merging) {
+        if(queueCard && job.state==QueueStates.RUNNING && !merging) {
+            val current=notificationChapterPercent(job)
+            if(current!=null) {
+                Text(stringResource(R.string.audio_transcode_chapter_percent,current),style=MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(progress={current/100f},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-chapter"))
+            }
+            if(phaseFraction!=null) {
+                Text(stringResource(R.string.download_notification_overall,(phaseFraction*100).toInt()),
+                    style=MaterialTheme.typography.labelMedium)
+                LinearProgressIndicator(progress={phaseFraction},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-overall"))
+            } else LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else if (merging) {
             if (mergeFraction != null) LinearProgressIndicator(progress = { mergeFraction }, modifier = Modifier.fillMaxWidth())
             else LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(mergeProgressText(job,mergeFraction), style = MaterialTheme.typography.bodySmall)

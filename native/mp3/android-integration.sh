@@ -190,7 +190,7 @@ timeout 20 "$ADB" shell pm list instrumentation | tee "$OUT/instrumentation-comp
 grep -Fq 'instrumentation:ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner (target=ru.nyxor.bookfetch)' "$OUT/instrumentation-components.txt"
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest' \
+        -e class 'ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest' \
         ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
         | tee "$OUT/ebook-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/ebook-instrumentation.txt" \

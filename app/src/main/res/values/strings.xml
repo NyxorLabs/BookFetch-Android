@@ -160,6 +160,7 @@
     <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Download from the beginning</string>
     <string name="queue_remove">Delete</string>
+    <string name="queue_more_actions">More download actions</string>
     <string name="storage_default">Downloads (default)</string>
     <string name="storage_default_note">Files are saved in the public Downloads folder.</string>
     <string name="storage_reset">Use Downloads folder</string>

@@ -160,6 +160,7 @@
     <string name="queue_bytes_total">%1$s / %2$s</string>
     <string name="queue_retry">Скачать сначала</string>
     <string name="queue_remove">Удалить</string>
+    <string name="queue_more_actions">Дополнительные действия загрузки</string>
     <string name="storage_default">Загрузки (по умолчанию)</string>
     <string name="storage_default_note">Файлы сохраняются в общей системной папке Download.</string>
     <string name="storage_reset">Использовать папку «Загрузки»</string>
