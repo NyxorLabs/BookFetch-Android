@@ -13,6 +13,37 @@ import okhttp3.Response
 import okhttp3.Protocol
 
 class YandexCatalogTest {
+    @Test fun libraryDiagnosticsAreBoundedAndNeverRevealServerText() {
+        val raw="""{"errors":[{"message":"Cannot query field private_fixture on type User."}]}"""
+        assertEquals("library_graphql_schema",YandexCatalogProvider.libraryGraphqlError(JSONObject(raw)))
+        val forbidden=JSONObject("""{"errors":[{"message":"private fixture token","extensions":{"code":"FORBIDDEN"}}]}""")
+        assertEquals("library_graphql_denied",YandexCatalogProvider.libraryGraphqlError(forbidden))
+        val unknown=JSONObject("""{"errors":[{"message":"secret","extensions":{"code":"private fixture"}}]}""")
+        assertEquals("library_graphql_error",YandexCatalogProvider.libraryGraphqlError(unknown))
+        assertEquals("library_graphql_denied",assertThrows(CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeLibrary(forbidden,"fixture",AccountLibraryView.OPENED,null)
+        }.code)
+    }
+
+    @Test fun libraryHttpRefusalHasExactStatusWithoutRetry()=runBlocking {
+        var requests=0
+        val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+            requests++
+            val req=chain.request()
+            val profile=req.url.host=="api.bookmate.yandex.net"
+            val body=if(profile) """{"user":{"login":"fixture"}}""" else """{"message":"private fixture"}"""
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1)
+                .code(if(profile) 200 else 403).message("Fixture")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
+        try {
+            provider.accountLibraryPage(AccountLibraryView.OPENED)
+            fail("Expected refusal")
+        } catch(e: CatalogFailure) { assertEquals("library_http_403",e.code) }
+        assertEquals(2,requests)
+    }
+
     @Test fun libraryNativeQaProbeUsesCurrentProfileAndOpaqueCursor()=runBlocking {
         val requests=mutableListOf<okhttp3.Request>()
         val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->

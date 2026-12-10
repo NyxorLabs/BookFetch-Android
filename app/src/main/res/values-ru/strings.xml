@@ -564,4 +564,7 @@
     <string name="account_library_finished_text">Законченные книги</string>
     <string name="account_library_series">Отслеживаемые серии</string>
     <string name="account_library_qa_notice">Тестовая библиотека. Доступны подтверждённые фильтры источника.</string>
+    <string name="account_library_schema_error">Запрос библиотеки не соответствует схеме источника.</string>
+    <string name="account_library_invalid_response">Источник вернул некорректный ответ библиотеки.</string>
+    <string name="account_library_diagnostic">Код диагностики: %1$s</string>
 </resources>

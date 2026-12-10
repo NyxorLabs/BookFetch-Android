@@ -42,7 +42,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         } else {
             val payload=libraryPayload(login,view,cursor)
             fetchJson(request("https://api-gateway.bookmate.yandex.net/graphql")
-                .post(payload.toString().toRequestBody("application/json".toMediaType())).build()) {
+                .post(payload.toString().toRequestBody("application/json".toMediaType())).build(),true) {
                 normalizeLibrary(it,login,view,cursor)
             }
         }
@@ -208,6 +208,11 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     }
 
     private suspend fun <T> fetchJson(request: Request, parse: (JSONObject)->T): T =
+        fetchJson(request,false,parse)
+
+    /** Only the QA library operation exposes bounded diagnostic categories.
+     * Never include a response body, request URL, login, cursor or token. */
+    private suspend fun <T> fetchJson(request: Request, libraryDiagnostics: Boolean, parse: (JSONObject)->T): T =
         suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
@@ -218,6 +223,8 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val page = response.use { r ->
+                            if (libraryDiagnostics && !r.isSuccessful)
+                                throw CatalogFailure("library_http_"+r.code.coerceIn(100,599))
                             if (r.code == 429) throw CatalogFailure("rate")
                             if (r.code == 401 || r.code == 403) throw CatalogFailure("auth")
                             if (!r.isSuccessful) throw CatalogFailure("unavailable")
@@ -239,7 +246,9 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                         if (continuation.isActive) continuation.resume(page)
                     } catch (e: Exception) {
                         if (continuation.isActive) continuation.resumeWithException(
-                            if (e is CatalogFailure) e else CatalogFailure("invalid"))
+                            if (libraryDiagnostics && (e !is CatalogFailure || e.code=="invalid"))
+                                CatalogFailure("library_invalid_response")
+                            else if (e is CatalogFailure) e else CatalogFailure("invalid"))
                     }
                 }
             })
@@ -480,9 +489,30 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                     .put("cursor",cursor ?: "").put("step",20).put("state",state)
                     .put("contentFilter",filter ?: JSONObject.NULL)))
         }
+        /** Categorize errors using fixed output codes, not arbitrary server messages. */
+        fun libraryGraphqlError(root: JSONObject): String? {
+            val errors=root.optJSONArray("errors") ?: return null
+            if(errors.length()==0) return null
+            val categories=mutableSetOf<String>()
+            for(i in 0 until minOf(errors.length(),20)) {
+                val error=errors.optJSONObject(i) ?: continue
+                val code=error.optJSONObject("extensions")?.opt("code") as? String
+                val message=(error.opt("message") as? String).orEmpty().take(1000)
+                categories.add(when {
+                    code in setOf("UNAUTHENTICATED","UNAUTHORIZED","AUTHENTICATION_ERROR") -> "library_graphql_auth"
+                    code in setOf("FORBIDDEN","PERMISSION_DENIED","ACCESS_DENIED") -> "library_graphql_denied"
+                    code in setOf("GRAPHQL_VALIDATION_FAILED","GRAPHQL_PARSE_FAILED","BAD_USER_INPUT") ||
+                        message.startsWith("Cannot query field ") || message.startsWith("Unknown argument ") ||
+                        message.startsWith("Unknown type ") -> "library_graphql_schema"
+                    else -> "library_graphql_error"
+                })
+            }
+            return listOf("library_graphql_auth","library_graphql_denied","library_graphql_schema")
+                .firstOrNull { it in categories } ?: "library_graphql_error"
+        }
         fun normalizeLibrary(root: JSONObject,login: String,view: AccountLibraryView,
             requestedCursor: String?): AccountLibraryPage {
-            if(root.optJSONArray("errors")?.length()?.let { it>0 }==true) throw CatalogFailure("unavailable")
+            libraryGraphqlError(root)?.let { throw CatalogFailure(it) }
             val user=root.optJSONObject("data")?.optJSONObject("user") ?: throw CatalogFailure("invalid")
             if(user.opt("login")!=login) throw CatalogFailure("auth")
             val page=user.optJSONObject("library")?.optJSONObject("books") ?: throw CatalogFailure("invalid")

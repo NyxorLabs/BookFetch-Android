@@ -57,7 +57,8 @@ internal class AccountLibraryPageState {
         } catch(e: CancellationException) { throw e }
         catch(e: CatalogFailure) {
             error=e.code
-            if(e.code=="auth" || e.code=="denied") {
+            if(e.code in setOf("auth","denied","library_http_401","library_http_403",
+                    "library_graphql_auth","library_graphql_denied")) {
                 books=emptyList();nextCursor=null;loaded=false;limited=false;consumed.clear()
             }
         } catch(_: Exception) { error="invalid" }
@@ -118,12 +119,20 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
                 if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.error?.let { code ->
                     Text(stringResource(when(code) {
-                        "auth" -> R.string.account_library_signin
+                        "auth","library_http_401","library_graphql_auth" -> R.string.account_library_signin
                         "network" -> R.string.search_network
-                        "rate" -> R.string.search_rate
-                        "unavailable","denied" -> R.string.account_library_denied
+                        "rate","library_http_429" -> R.string.search_rate
+                        "unavailable","denied","library_http_403","library_graphql_denied" -> R.string.account_library_denied
+                        "library_graphql_schema" -> R.string.account_library_schema_error
+                        "library_invalid_response" -> R.string.account_library_invalid_response
                         else -> R.string.search_failed
                     }),color=MaterialTheme.colorScheme.error)
+                    if(code.matches(Regex("library_http_[1-5][0-9]{2}")) ||
+                        code in setOf("library_graphql_auth","library_graphql_denied","library_graphql_schema",
+                            "library_graphql_error","library_invalid_response")) {
+                        Text(stringResource(R.string.account_library_diagnostic,code),
+                            style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("library-diagnostic"))
+                    }
                     TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,!state.loaded) }}) {
                         Text(stringResource(R.string.account_library_refresh))
                     }
