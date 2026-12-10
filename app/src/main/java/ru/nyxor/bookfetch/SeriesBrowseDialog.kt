@@ -140,7 +140,9 @@ internal fun SeriesBrowsePage(provider: BookProvider,state: SeriesBrowseUiState,
         R.string.search_category_comic to setOf(BookKind.COMIC))
     fun supported(book: BookReference)=if(state.nativeSeries!=null) provider.offersDownload(book)
         else SeriesBatchExport.supported(provider,book)
-    val eligible=state.contents.books.filter { supported(it) && (it.providerId to it.id) !in queued }
+    val eligible=state.contents.books.filter {
+        SeriesBatchExport.eligible(provider,it,queued,exact=state.nativeSeries==null)
+    }
     val shown=state.contents.books.filter { (state.selectedGroup==-1 ||
         it.kind in groups[state.selectedGroup].second) && matchesCatalogFilter(it,state.filterQuery) }
     val visible=eligible.filter { it in shown }
@@ -275,6 +277,7 @@ internal fun NativeSeriesBatchDialog(state: CatalogBatchState,provider: BookProv
                     ComicFormatPicker(comic,!state.batchBusy) { comic=it }
                     Text(stringResource(R.string.search_comic_export_notice))
                 }
+                Text(stringResource(R.string.series_batch_variants),style=MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.series_consent))
                 if(state.batchLimited) Text(stringResource(R.string.catalog_batch_partial))
                 if(state.batchBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -358,7 +361,8 @@ internal fun SeriesBatchOptionsDialog(state: CatalogBatchState,provider: BookPro
                         else if(audioVariant=="zip_with_mp3") Text(stringResource(R.string.audio_source_zip_original))
                     }
                     Text(stringResource(R.string.series_batch_exact),style=MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.series_consent))
+                    Text(stringResource(R.string.series_batch_variants),style=MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.series_consent))
                     if(state.batchLimited) Text(stringResource(R.string.catalog_batch_partial))
                     if(state.batchBusy) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())

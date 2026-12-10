@@ -61,7 +61,7 @@ class SeriesBrowseTest {
         override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
     }
 
-    @Test fun personBatchSelectsOnlyVisibleEligibleAndUnqueuedEditions() {
+    @Test fun personBatchSelectsVisibleEligibleAndAlternativeEditions() {
         fun fixture(exact: Boolean)=object: BookProvider {
             override val id="a"
             override val downloadKinds=setOf(BookKind.TEXT,BookKind.AUDIO)
@@ -73,7 +73,43 @@ class SeriesBrowseTest {
             book("4",BookKind.TEXT,1),book("5",BookKind.PERSON,null))
         val queued=setOf("a" to "4","b" to "1")
         assertEquals(listOf("1","2"),SeriesBatchExport.eligiblePersonWorks(fixture(false),visible,queued).map { it.id })
-        assertEquals(listOf("1"),SeriesBatchExport.eligiblePersonWorks(fixture(true),visible,queued).map { it.id })
+        assertEquals(listOf("1","4"),SeriesBatchExport.eligiblePersonWorks(fixture(true),visible,queued).map { it.id })
+        assertEquals(listOf("1","2"),SeriesBatchExport.eligiblePersonWorks(fixture(false),visible,queued+("a" to "2")).map { it.id })
+    }
+
+    @Test fun batchAlternativeEligibilityDependsOnActualDialogCapabilities() {
+        val provider=object: BookProvider {
+            override val id="a"
+            override val downloadKinds=setOf(BookKind.TEXT,BookKind.AUDIO,BookKind.COMIC,BookKind.SERIAL)
+            override val supportsEbookFormats=true
+            override val supportsOriginalComicFormats=true
+            override val supportsAudioSourceVariants=true
+            override suspend fun search(query: String,cursor: String?): SearchPage=error("Unexpected search")
+            override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
+        }
+        val text=book("1",BookKind.TEXT,1)
+        val audio=book("2",BookKind.AUDIO,1)
+        val comic=book("3",BookKind.COMIC,1)
+        val serial=book("4",BookKind.SERIAL,1)
+        val queued=setOf("a" to "1","a" to "2","a" to "3","a" to "4")
+        assertTrue(SeriesBatchExport.eligible(provider,text,queued,true))
+        assertTrue(SeriesBatchExport.eligible(provider,audio,queued,true))
+        assertFalse(SeriesBatchExport.eligible(provider,comic,queued,true))
+        assertTrue(SeriesBatchExport.eligible(provider,comic,emptySet(),true))
+        assertFalse(SeriesBatchExport.eligible(provider,serial,queued,true))
+        assertFalse(SeriesBatchExport.eligible(provider,text,emptySet(),false))
+        assertFalse(SeriesBatchExport.eligible(provider,audio,emptySet(),false))
+        assertFalse(SeriesBatchExport.eligible(provider,comic,emptySet(),false))
+        val native=object: BookProvider by provider {
+            override val supportsEbookFormats=false
+            override val supportsOriginalComicFormats=false
+            override val supportsAudioSourceVariants=false
+        }
+        assertFalse(SeriesBatchExport.eligible(native,text,queued,false))
+        assertTrue(SeriesBatchExport.eligible(native,audio,queued,false))
+        assertTrue(SeriesBatchExport.eligible(native,comic,queued,false))
+        assertFalse(SeriesBatchExport.eligible(native,serial,queued,false))
+        assertFalse(SeriesBatchExport.eligible(native,book("2",BookKind.AUDIO,1,"other"),emptySet(),false))
     }
 
     @Test fun personBatchSelectionIsIndependentForEachRole() {

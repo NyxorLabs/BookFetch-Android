@@ -576,4 +576,6 @@
     <string name="account_library_sort_source">Порядок источника</string>
     <string name="account_library_search">Поиск по библиотеке</string>
     <string name="account_library_unified_limited">Список может быть неполным.</string>
+    <string name="series_batch_variants">Уже добавленные произведения можно выбрать повторно, если доступен другой вариант экспорта. Одинаковые варианты будут пропущены.</string>
+    <string name="series_batch_existing">Уже в загрузках. Можно выбрать другой вариант.</string>
 </resources>

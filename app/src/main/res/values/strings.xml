@@ -576,4 +576,6 @@
     <string name="account_library_sort_source">Source order</string>
     <string name="account_library_search">Search library</string>
     <string name="account_library_unified_limited">Counts reflect the works returned by the source. Completeness is not guaranteed.</string>
+    <string name="series_batch_variants">Already queued editions can be selected when another export variant is supported. Identical variants are skipped.</string>
+    <string name="series_batch_existing">Already queued; another variant can be selected.</string>
 </resources>

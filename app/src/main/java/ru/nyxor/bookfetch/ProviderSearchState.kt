@@ -18,7 +18,7 @@ internal class ProviderSearchState {
     val enqueueBusy=mutableStateOf<String?>(null)
     val batchBusy=mutableStateOf(false)
     val enqueueMessages=mutableStateMapOf<String,Int>()
-    val seriesResults=mutableStateMapOf<String,Pair<Int,Int>>()
+    val seriesResults=mutableStateMapOf<String,Triple<Int,Int,Int>>()
 }
 
 /** Each provider owns its own result, cursor, category, scroll, and running request. */

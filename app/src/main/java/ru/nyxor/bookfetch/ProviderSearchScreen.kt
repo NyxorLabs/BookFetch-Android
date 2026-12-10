@@ -86,7 +86,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     var seriesJob by remember { mutableStateOf<Job?>(null) }
     var seriesSelected by remember { mutableStateOf(setOf<String>()) }
     var batchBusy by searchState.batchBusy
-    var batchResult by remember { mutableStateOf<Pair<Int,Int>?>(null) }
+    var batchResult by remember { mutableStateOf<Triple<Int,Int,Int>?>(null) }
     val seriesResults=searchState.seriesResults
     val enqueueMessages=searchState.enqueueMessages
     var sourceOpenError by remember { mutableStateOf(false) }
@@ -177,6 +177,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         batchBusy=true
         batchResult=null
         var added=0
+        var skipped=0
         val failedIds=mutableSetOf<String>()
         searchScope.launch {
             try {
@@ -188,16 +189,18 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                                 audioContainer=profile.mode.container.takeIf { audio },
                                 audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes },
                                 comicFormat=comicFormat.stored.takeIf { book.kind=="ComicBook" })) added++
+                        else skipped++
                     } catch (e: CancellationException) { throw e }
                     catch (_: Exception) { failedIds.add(book.id) }
                 }
-                val result=added to failedIds.size
+                val result=Triple(added,skipped,failedIds.size)
                 seriesResults[seriesId]=result
                 batchResult=result
                 // Keep only failed items selected for a retry; duplicates
                 // already belong to the queue and need no further action.
                 seriesSelected=failedIds.toSet()
-                if (failedIds.isEmpty()) seriesBook=null
+                // Retain the summary when variants were skipped or failed.
+                if (failedIds.isEmpty() && skipped==0) seriesBook=null
             } finally {
                 if (added>0) DownloadForegroundService.requestStart(context,queue)
                 batchBusy=false
@@ -283,8 +286,9 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         val provider=providerFor(series) ?: return@let
         val individual=seriesMembership != null
         val available=seriesContents?.books.orEmpty().filter {
-            provider.offersDownload(it) && (it.providerId to it.id) !in byBook
-        }
+            if(individual) provider.offersDownload(it) && (it.providerId to it.id) !in byBook
+            else SeriesBatchExport.eligible(provider,it,byBook.keys,exact=false)
+        }.distinctBy { it.id }
         val selection=available.filter { it.id in seriesSelected }
         val hasAudio=selection.any { it.kind=="AudioBook" }
         AlertDialog(onDismissRequest={ if (!batchBusy) { seriesJob?.cancel(); seriesBook=null } },
@@ -325,7 +329,9 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                                         "TextSerial" -> R.string.kind_serial
                                         else -> R.string.kind_comic
                                     }),style=MaterialTheme.typography.bodySmall)
-                                    if ((book.providerId to book.id) in byBook) Text(stringResource(R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
+                                    if ((book.providerId to book.id) in byBook) Text(stringResource(
+                                        if(!individual && book in available) R.string.series_batch_existing
+                                        else R.string.queue_duplicate),style=MaterialTheme.typography.bodySmall)
                                     else if (!provider.offersDownload(book)) Text(stringResource(R.string.series_unsupported),style=MaterialTheme.typography.bodySmall)
                                 }
                                 if (individual && eligible) TextButton(enabled=enqueueBusy==null,onClick={
@@ -346,12 +352,15 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                                 !batchBusy,selectedId=selectedProfile.id) { id,value -> selectedProfile=AudioProfileChoice(id,value) }
                             AudioProfileSummary(selectedProfile.selection)
                         }
-                        if(selection.isNotEmpty()) Text(stringResource(R.string.series_consent))
+                        if(selection.isNotEmpty()) {
+                            Text(stringResource(R.string.series_batch_variants),style=MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.series_consent))
+                        }
                         if(selection.any { it.kind=="ComicBook" }) {
                             ComicFormatPicker(selectedComicFormat,!batchBusy) { selectedComicFormat=it }
                             Text(stringResource(R.string.search_comic_export_notice))
                         }
-                        batchResult?.let { Text(stringResource(R.string.series_result,it.first,it.second)) }
+                        batchResult?.let { Text(stringResource(R.string.series_batch_summary,it.first,it.second,it.third)) }
                     }
                 }
             },
@@ -709,10 +718,10 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         if (book.kind == "Series" && provider.supportsSeries) {
                             Button(enabled=!batchBusy,onClick={openSeries(book)},modifier=Modifier.testTag("search-series-"+book.id)) { Text(stringResource(R.string.series_open)) }
                             seriesResults[bookKey(book)]?.let { result ->
-                                Text(stringResource(R.string.series_result,result.first,result.second),
+                                Text(stringResource(R.string.series_batch_summary,result.first,result.second,result.third),
                                     style=MaterialTheme.typography.bodySmall,
-                                    color=if(result.second>0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                                if(result.first>0 || result.second==0) TextButton(onClick=onOpenDownloads) {
+                                    color=if(result.third>0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                                if(result.first>0 || result.second>0) TextButton(onClick=onOpenDownloads) {
                                     Text(stringResource(R.string.queue_open))
                                 }
                             }

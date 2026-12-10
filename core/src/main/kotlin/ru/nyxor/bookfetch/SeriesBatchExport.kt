@@ -13,10 +13,35 @@ object SeriesBatchExport {
     fun eligiblePersonWorks(provider: BookProvider,visible: List<BookReference>,
         queued: Set<Pair<String,String>>): List<BookReference> =
         visible.filter { book ->
-            book.providerId==provider.id && BookKind.downloadable(book.kind) &&
-                (book.providerId to book.id) !in queued &&
-                (if(usesExactFormats(provider)) supported(provider,book) else provider.offersDownload(book))
+            eligible(provider,book,queued,usesExactFormats(provider))
         }.distinctBy { it.id }
+
+    /** Existing edition is selectable only when this batch workflow can
+     * request an alternative variant. Exact duplicate insertion is still
+     * decided atomically by the queue, not by the visible list. */
+    fun eligible(provider: BookProvider,book: BookReference,
+        queued: Set<Pair<String,String>>,exact: Boolean): Boolean {
+        if(book.providerId!=provider.id || !BookKind.downloadable(book.kind)) return false
+        if(exact) {
+            if(!supported(provider,book)) return false
+        } else {
+            if(!provider.offersDownload(book)) return false
+            // The native dialog cannot supply an exact source format/variant.
+            if(when(book.kind) {
+                BookKind.TEXT -> provider.supportsEbookFormats
+                BookKind.AUDIO -> provider.supportsAudioSourceVariants
+                BookKind.COMIC -> provider.supportsOriginalComicFormats
+                else -> false
+            }) return false
+        }
+        if((book.providerId to book.id) !in queued) return true
+        return when(book.kind) {
+            BookKind.TEXT -> exact && provider.supportsEbookFormats
+            BookKind.AUDIO -> true
+            BookKind.COMIC -> !exact && !provider.supportsOriginalComicFormats
+            else -> false
+        }
+    }
 
     fun supported(provider: BookProvider,book: BookReference): Boolean =
         book.providerId==provider.id && provider.offersDownload(book) && when(book.kind) {
