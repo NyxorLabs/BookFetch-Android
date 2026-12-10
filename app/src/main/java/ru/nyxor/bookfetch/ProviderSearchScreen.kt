@@ -91,7 +91,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val enqueueMessages=searchState.enqueueMessages
     var sourceOpenError by remember { mutableStateOf(false) }
     val engineError by queue.engineError.collectAsStateWithLifecycle()
-    val byBook = remember(jobs) { jobs.associateBy { it.providerId to it.bookId } }
+    val jobsByBook=remember(jobs) { jobs.groupBy { it.providerId to it.bookId } }
+    val byBook=remember(jobsByBook) { jobsByBook.mapValues { (_,rows) -> rows.first() } }
 
     fun prepareDownload(book: BookReference) {
         selectedQuality=AudioQuality.MAX
@@ -405,7 +406,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 pending = null
                 startDownload(book, AudioSelection(), AudioQuality.MAX,
                     if (format == EbookFormat.PDF) ComicFormat.PDF else selectedComicFormat, format)
-            })
+            },existingFormats=jobsByBook[book.providerId to book.id].orEmpty()
+                .mapNotNull { EbookFormat.fromId(DownloadVariant.of(it).format) }.toSet())
         } else if (provider.supportsAudioSourceVariants && book.kind == BookKind.AUDIO) {
             AudioSourceExportDialog(provider, book, settings, selectedProfile,
                 onClose = { pending = null }, onConfirm = { variant, profile ->
@@ -455,7 +457,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     onOpenSeries={ membership ->
                         SeriesBrowse.fromMember(book,membership)?.let { target -> openCatalogSeries(target,book) }
                     },
-                    queued=queued,engineError=engineError,adding=enqueueBusy==bookKey(book),
+                    queued=queued,existingJobs=jobsByBook[book.providerId to book.id].orEmpty(),
+                    engineError=engineError,adding=enqueueBusy==bookKey(book),
                     message=enqueueMessages[bookKey(book)],actionsEnabled=enqueueBusy==null && !batchBusy,
                     onDownload={prepareDownload(book)},onOpenDownloads={
                         onOpenDownloads()
@@ -724,6 +727,11 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                                 OutlinedButton(onClick = onOpenDownloads, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.queue_open))
                                 }
+                                if(DownloadVariant.canChooseAnother(provider,book)) Button(
+                                    enabled=enqueueBusy==null && !batchBusy,onClick={prepareDownload(book)}) {
+                                    Text(stringResource(R.string.download_other_format))
+                                }
+                                message?.let { Text(stringResource(it),style=MaterialTheme.typography.bodySmall) }
                             } else if (adding) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Text(stringResource(R.string.queue_adding), style = MaterialTheme.typography.bodySmall)

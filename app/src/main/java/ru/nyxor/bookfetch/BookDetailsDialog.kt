@@ -26,7 +26,8 @@ internal fun BookDetailsPage(provider: BookProvider, book: BookReference, imageL
     onOpenDownloads: ()->Unit={},onOpenSerial: (()->Unit)?=null,
     onOpenCollection: (()->Unit)?=null,onSourceError: ()->Unit={},
     onOpenPersonWorks: ((PersonWorksMode)->Unit)?=null,
-    onOpenPerson: ((BookReference)->Unit)?=null) {
+    onOpenPerson: ((BookReference)->Unit)?=null,
+    existingJobs: List<DownloadJobEntity> = listOfNotNull(queued)) {
     val context=LocalContext.current
     var sourceError by remember(provider,book) { mutableStateOf(false) }
     val language=LocalConfiguration.current.locales[0].language
@@ -140,12 +141,22 @@ internal fun BookDetailsPage(provider: BookProvider, book: BookReference, imageL
                     }
                 }
                 if(queued!=null) {
-                    DownloadJobSummary(queued,compact=true)
+                    Text(stringResource(R.string.book_existing_downloads,existingJobs.size),style=MaterialTheme.typography.titleSmall)
+                    existingJobs.forEach { job ->
+                        DownloadJobSummary(job,compact=true)
+                        HorizontalDivider()
+                    }
                     if(engineError && queued.state==QueueStates.QUEUED)
                         Text(stringResource(R.string.download_service_failed),color=MaterialTheme.colorScheme.error)
                     OutlinedButton(onClick=onOpenDownloads,modifier=Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.queue_open))
                     }
+                    if(DownloadVariant.canChooseAnother(provider,book)) Button(
+                        enabled=actionsEnabled && !adding,onClick=onDownload,modifier=Modifier.fillMaxWidth()
+                            .testTag("book-details-other-format")) {
+                        Text(stringResource(R.string.download_other_format))
+                    }
+                    message?.let { Text(stringResource(it),style=MaterialTheme.typography.bodySmall) }
                 } else if(adding) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(stringResource(R.string.queue_adding))

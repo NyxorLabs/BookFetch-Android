@@ -28,7 +28,8 @@ internal fun ebookFormatLabel(format: EbookFormat): String = when(format) {
  */
 @Composable
 internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
-    onClose: () -> Unit, onConfirm: (EbookFormat) -> Unit) {
+    onClose: () -> Unit, onConfirm: (EbookFormat) -> Unit,
+    existingFormats: Set<EbookFormat> = emptySet()) {
     var options by remember(provider, book.id) { mutableStateOf<EbookFormatOptions?>(null) }
     var selected by remember(provider, book.id) { mutableStateOf<EbookFormat?>(null) }
     var failure by remember(provider, book.id) { mutableStateOf<String?>(null) }
@@ -40,7 +41,7 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
                 if (book.providerId != provider.id ||
                     (if (comic) !provider.supportsOriginalComicFormats else !provider.supportsEbookFormats))
                     throw CatalogFailure("unavailable")
-                provider.ebookFormats(book.id).filter { (it == EbookFormat.PDF) == comic }
+                provider.ebookFormats(book.id).filter { (it == EbookFormat.PDF) == comic && it !in existingFormats }
             }
             val result = EbookFormatOptions(available)
             options = result
@@ -71,9 +72,11 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
                         else -> R.string.search_failed
                     }),color=MaterialTheme.colorScheme.error)
                 } else if (options?.preferred == null) {
-                    Text(stringResource(R.string.ebook_formats_unavailable))
+                    Text(stringResource(if(existingFormats.isNotEmpty()) R.string.download_no_other_format else R.string.ebook_formats_unavailable))
                 } else {
                     val offered = requireNotNull(options)
+                    if(existingFormats.isNotEmpty()) Text(stringResource(R.string.download_existing_formats,
+                        existingFormats.joinToString(", ",transform=::ebookFormatLabel)),style=MaterialTheme.typography.bodySmall)
                     if (offered.requiresChoice) {
                         Text(stringResource(R.string.ebook_format),style=MaterialTheme.typography.titleSmall)
                         Column(Modifier.selectableGroup()) {

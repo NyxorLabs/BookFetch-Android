@@ -26,6 +26,51 @@ class ParallelQueueTest {
         }
     }
 
+    @Test fun alternateEbookFormatsPreserveOriginalCompletedJobAndRejectExactDuplicates()=runBlocking {
+        withTimeout(10000) {
+            val dao=FakeDao()
+            val provider=object: ru.nyxor.bookfetch.provider.BookProvider {
+                override val id="litres"
+                override val supportsEbookFormats=true
+                override suspend fun search(query: String,cursor: String?)=error("Unexpected search")
+                override suspend fun acquisitions(bookId: String): List<ru.nyxor.bookfetch.provider.Acquisition> = error("Unexpected acquisition")
+            }
+            val queue=DownloadQueue(dao,mapOf("litres" to DownloadHandler { job,_ ->
+                SavedEpub("content://fixture/"+job.id,100)
+            }),deleteOutput={_,_->error("Unexpected deletion")},clearPartial={},readPartial={0L to null},
+                providers=ru.nyxor.bookfetch.provider.ProviderRegistry(listOf(provider)))
+            val book=BookReference("litres","42","Fixture",kind="TextBook")
+            assertTrue(queue.enqueue(book,true,ebookFormat="epub"))
+            queue.runUntilIdle()
+            val old=dao.observeAll().first().single()
+            assertTrue(queue.enqueue(book,true,ebookFormat="fb2"))
+            assertTrue(queue.enqueue(book,true,ebookFormat="fb2.zip"))
+            assertFalse(queue.enqueue(book,true,ebookFormat="epub"))
+            assertFalse(queue.enqueue(book,true,ebookFormat="fb2"))
+            queue.runUntilIdle()
+            val rows=dao.observeAll().first()
+            assertEquals(3,rows.size)
+            assertEquals(3,rows.map { it.outputUri }.distinct().size)
+            assertEquals(old,dao.find(old.id))
+            assertTrue(rows.all { it.state==QueueStates.COMPLETED })
+        }
+    }
+
+    @Test fun variantIdentityNormalizesLegacyDefaultsAndDistinguishesOutputProfiles() {
+        val text=DownloadJobEntity("x","yandex","TextBook:b","Book",createdAt=1)
+        assertEquals(DownloadVariant.of(text),DownloadVariant.of(text.copy(ebookFormat="epub")))
+        val comic=text.copy(bookKind="ComicBook",bookId="ComicBook:b")
+        assertEquals(DownloadVariant.of(comic),DownloadVariant.of(comic.copy(comicFormat="cbz")))
+        assertNotEquals(DownloadVariant.of(comic),DownloadVariant.of(comic.copy(comicFormat="pdf")))
+        val audio=text.copy(bookKind="AudioBook",bookId="AudioBook:b",audioQuality="max")
+        assertEquals(DownloadVariant.of(audio),DownloadVariant.of(audio.copy(audioQuality=null)))
+        assertNotEquals(DownloadVariant.of(audio),DownloadVariant.of(audio.copy(mergeAudio=true,audioContainer="m4b")))
+        val mp3=audio.copy(audioContainer="mp3",audioEncoding="cbr96")
+        assertNotEquals(DownloadVariant.of(mp3),DownloadVariant.of(mp3.copy(audioEncoding="vbr4")))
+        assertNotEquals(DownloadVariant.of(mp3),DownloadVariant.of(mp3.copy(mergeAudio=true)))
+        assertEquals(DownloadVariant.of(audio),DownloadVariant.of(audio.copy(audioEncoding="cbr96")))
+    }
+
     @Test fun opaqueIdsAndDifferentSourcesKeepIndependentKindsAndIdentity() = runBlocking {
         withTimeout(10000) {
             val dao = FakeDao()

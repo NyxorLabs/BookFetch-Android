@@ -268,14 +268,18 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(providers.get(book.providerId)?.acceptsDownloadReference(book) != false)
         val inserted = mutex.withLock {
             ensureInitializedLocked()
-            if (dao.findBook(book.providerId, book.id) != null) return@withLock false
-            dao.upsert(DownloadJobEntity(id = UUID.randomUUID().toString(),
+            val candidate=DownloadJobEntity(id = UUID.randomUUID().toString(),
                 providerId = book.providerId, bookId = book.id, title = book.title, bookKind = book.kind,
                 state = QueueStates.QUEUED, createdAt = System.currentTimeMillis(), exportAuthorized = exportAuthorized,
                 coverUrl = providers.coverUrl(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") audioSourceVariant ?: quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
-                audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat, ebookFormat = ebookFormat))
+                audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat, ebookFormat = ebookFormat)
+            val variant=DownloadVariant.of(candidate)
+            // Serialized with other queue writes. Existing IDs, outputs and cache ownership stay intact.
+            if(dao.observeAll().first().any { row -> row.providerId==book.providerId &&
+                row.bookId==book.id && DownloadVariant.of(row)==variant }) return@withLock false
+            dao.upsert(candidate)
             true
         }
         return inserted
@@ -285,10 +289,11 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     suspend fun rememberCovers(books: List<BookReference>) {
         mutex.withLock {
             ensureInitializedLocked()
-            for (book in books) {
+            val missing=dao.observeAll().first().filter { it.coverUrl==null }
+                .groupBy { it.providerId to it.bookId }
+            for (book in books.distinctBy { it.providerId to it.id }) {
                 val url = providers.coverUrl(book.providerId, book.coverUrl) ?: continue
-                val row = dao.findBook(book.providerId, book.id) ?: continue
-                if (row.coverUrl == null) dao.upsert(row.copy(coverUrl = url))
+                for(row in missing[book.providerId to book.id].orEmpty()) dao.upsert(row.copy(coverUrl=url))
             }
         }
     }

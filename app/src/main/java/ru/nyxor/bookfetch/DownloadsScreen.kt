@@ -459,7 +459,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         }
     }
     if(job.isComic) Text(stringResource(R.string.comic_format_value,comicFormatLabel(job)),style=MaterialTheme.typography.bodySmall)
-    job.ebookFormat?.takeUnless { job.isComic }?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }?.let { format ->
+    (job.ebookFormat ?: "epub".takeIf { !job.isAudio && !job.isComic })?.takeUnless { job.isComic }?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }?.let { format ->
         Text(stringResource(R.string.comic_format_value,ebookFormatLabel(format)),style=MaterialTheme.typography.bodySmall)
     }
     val total = job.totalBytes

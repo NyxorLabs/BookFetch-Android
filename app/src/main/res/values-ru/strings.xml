@@ -544,4 +544,8 @@
     <string name="person_mode_works">Произведения</string>
     <string name="person_mode_narrated">Озвучено</string>
     <string name="catalog_batch_partial">Будут добавлены только выбранные загруженные издания. Каталог может быть неполным.</string>
+    <string name="download_other_format">Скачать в другом формате</string>
+    <string name="book_existing_downloads">Загрузки: %1$d</string>
+    <string name="download_no_other_format">Других доступных форматов для добавления нет.</string>
+    <string name="download_existing_formats">Уже добавлены: %1$s</string>
 </resources>
