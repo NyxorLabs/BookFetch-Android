@@ -12,6 +12,8 @@ android {
     defaultConfig {
         minSdk = 26
         buildConfigField("String", "YANDEX_CLIENT_ID", "\"$yandexClientId\"")
+        buildConfigField("boolean","ACCOUNT_LIBRARY_QA",
+            (rootProject.extra["bookfetchQaBuild"] as Boolean).toString())
     }
     buildFeatures { buildConfig = true; compose = true }
     compileOptions {

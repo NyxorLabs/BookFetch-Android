@@ -104,6 +104,13 @@ data class AccountLibrarySnapshot(
     val books: List<BookReference> get()=(inProgress+collection).distinctBy { it.providerId to it.id }
 }
 
+/** Explicit source-supported library views, not synthetic completeness claims. */
+enum class AccountLibraryView {
+    OPENED, ADDED_TEXT, FINISHED_TEXT, TEXT, AUDIO, COMIC, SERIES
+}
+data class AccountLibraryPage(val books: List<BookReference>,
+    val nextCursor: String?=null,val limited: Boolean=false)
+
 interface BookProvider {
     val id: String
     fun displayName(language: String): String = id
@@ -111,6 +118,9 @@ interface BookProvider {
     val publicSearch: Boolean get() = false
     val supportsAccountLibrary: Boolean get() = false
     suspend fun accountLibrary(): AccountLibrarySnapshot = throw CatalogFailure("unavailable")
+    val accountLibraryViews: Set<AccountLibraryView> get() = emptySet()
+    suspend fun accountLibraryPage(view: AccountLibraryView,cursor: String?=null): AccountLibraryPage =
+        throw CatalogFailure("unavailable")
     /** Optional host accumulation limit; null retains explicit server-driven pagination. */
     val maxLoadedSearchResults: Int? get() = 500
     val supportsSeries: Boolean get() = false

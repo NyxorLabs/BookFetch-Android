@@ -39,7 +39,10 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
         val content=modifier.weight(1f).fillMaxWidth()
         if(source==null) SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads)
         else key(source.id) {
-            SourceLibraryScreen(source,jobs,imageLoader,queue,settings,scope,content,
+            if(source.accountLibraryViews.isNotEmpty())
+                PagedAccountLibraryScreen(source,jobs,imageLoader,queue,settings,scope,content,
+                    onAccounts={onAccounts(source.id)},onDownloads=onDownloads)
+            else SourceLibraryScreen(source,jobs,imageLoader,queue,settings,scope,content,
                 onAccounts={onAccounts(source.id)},onDownloads=onDownloads)
         }
     }

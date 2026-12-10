@@ -559,4 +559,9 @@
     <string name="account_library_progress">В процессе</string>
     <string name="account_library_partial">Показана первая страница. Полный состав не подтверждён.</string>
     <string name="account_library_empty">В этом разделе нет книг.</string>
+    <string name="account_library_opened">Открытые</string>
+    <string name="account_library_added_text">Добавленные книги</string>
+    <string name="account_library_finished_text">Законченные книги</string>
+    <string name="account_library_series">Отслеживаемые серии</string>
+    <string name="account_library_qa_notice">Тестовая библиотека. Доступны подтверждённые фильтры источника.</string>
 </resources>

@@ -6,7 +6,8 @@ object YandexModule : ProviderModuleFactory {
     override fun create(services: ProviderServices): ProviderModule {
         val context = services.context.applicationContext
         val account = YandexIdAccount(context, services.publicHttp)
-        val catalog = YandexCatalogProvider(services.publicHttp) { account.bookToken() }
+        val catalog = YandexCatalogProvider(services.publicHttp,
+            libraryEnabled=ru.nyxor.bookfetch.provider.yandex.BuildConfig.ACCOUNT_LIBRARY_QA) { account.bookToken() }
         val accountUi = YandexAccountUi(account, YandexTokenVault(context), services.coverLoader)
         val downloads by lazy {
             YandexDownloads(context, account, services.storage, services.partials,

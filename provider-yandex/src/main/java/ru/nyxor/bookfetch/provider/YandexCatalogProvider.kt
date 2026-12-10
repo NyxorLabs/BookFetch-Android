@@ -11,10 +11,44 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 class YandexCatalogProvider(private val client: OkHttpClient,
+    private val libraryEnabled: Boolean = false,
     private val bookToken: suspend () -> String? = { null }) : BookProvider {
     override val id = "yandex"
     override fun displayName(language: String) = if (language == "ru") "Яндекс Книги" else "Yandex Books"
     override val publicSearch = true
+    override val supportsAccountLibrary get()=libraryEnabled
+    override val accountLibraryViews get()=if(libraryEnabled) AccountLibraryView.entries.toSet() else emptySet()
+
+    /** QA-only native transport probe for the HAR-observed read-only contract.
+     * Resolve the Books login from the current authenticated profile; never
+     * accept a caller-supplied login or replay browser credentials. */
+    override suspend fun accountLibraryPage(view: AccountLibraryView,cursor: String?): AccountLibraryPage {
+        if(view !in accountLibraryViews) throw CatalogFailure("unavailable")
+        if(cursor!=null && (cursor.isBlank() || cursor.length>4096 || cursor.any { it.isISOControl() }))
+            throw CatalogFailure("invalid")
+        if(view==AccountLibraryView.SERIES && cursor!=null) throw CatalogFailure("unavailable")
+        val token=bookToken() ?: throw CatalogFailure("auth")
+        fun request(url: String)=Request.Builder().url(url).header("Accept","application/json")
+            .header("User-Agent","BookFetch-Android/1").header("auth-token",token)
+        // The native path and authorization are hypotheses to validate on the QA phone.
+        val login=fetchJson(request("https://api.bookmate.yandex.net/api/v5/profile").build(),::libraryLogin)
+        if(bookToken()!=token) throw CatalogFailure("auth")
+        val result=if(view==AccountLibraryView.SERIES) {
+            val url=HttpUrl.Builder().scheme("https").host("api.bookmate.yandex.net")
+                .addPathSegments("api/v5/users").addPathSegment(login).addPathSegments("series/following")
+                .addQueryParameter("page","1").addQueryParameter("per_page","20")
+                .addQueryParameter("lang","ru").build()
+            fetchJson(request(url.toString()).build(),::normalizeFollowedSeries)
+        } else {
+            val payload=libraryPayload(login,view,cursor)
+            fetchJson(request("https://api-gateway.bookmate.yandex.net/graphql")
+                .post(payload.toString().toRequestBody("application/json".toMediaType())).build()) {
+                normalizeLibrary(it,login,view,cursor)
+            }
+        }
+        if(bookToken()!=token) throw CatalogFailure("auth")
+        return result
+    }
     override val supportsSeries = true
     override val supportsSerial = true
     override val searchKinds = setOf(BookKind.TEXT, BookKind.AUDIO, BookKind.SERIAL, BookKind.COMIC, BookKind.SERIES)
@@ -423,6 +457,120 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             val cursor = (result.opt("cursor") as? String)?.takeIf { it.isNotBlank() && it.length <= 4096 }
             return SearchPage(books.values.toList(), cursor)
         }
+
+        private fun libraryLogin(root: JSONObject): String {
+            val login=root.optJSONObject("user")?.opt("login") as? String ?: throw CatalogFailure("invalid")
+            if(!login.matches(Regex("[A-Za-z0-9_.-]{1,160}")) || login in setOf(".",".."))
+                throw CatalogFailure("invalid")
+            return login
+        }
+        private fun libraryFilter(view: AccountLibraryView): Pair<String,String?> = when(view) {
+            AccountLibraryView.OPENED -> "OPENED" to null
+            AccountLibraryView.ADDED_TEXT -> "ADDED" to "TEXTBOOK"
+            AccountLibraryView.FINISHED_TEXT -> "FINISHED" to "TEXTBOOK"
+            AccountLibraryView.TEXT -> "ALL" to "TEXTBOOK"
+            AccountLibraryView.AUDIO -> "ALL" to "AUDIOBOOK"
+            AccountLibraryView.COMIC -> "ALL" to "COMICBOOK"
+            AccountLibraryView.SERIES -> throw CatalogFailure("unavailable")
+        }
+        private fun libraryPayload(login: String,view: AccountLibraryView,cursor: String?): JSONObject {
+            val (state,filter)=libraryFilter(view)
+            return JSONObject().put("operationName","GetUserLibrary").put("query",LIBRARY_QUERY)
+                .put("variables",JSONObject().put("userLogin",login).put("params",JSONObject()
+                    .put("cursor",cursor ?: "").put("step",20).put("state",state)
+                    .put("contentFilter",filter ?: JSONObject.NULL)))
+        }
+        fun normalizeLibrary(root: JSONObject,login: String,view: AccountLibraryView,
+            requestedCursor: String?): AccountLibraryPage {
+            if(root.optJSONArray("errors")?.length()?.let { it>0 }==true) throw CatalogFailure("unavailable")
+            val user=root.optJSONObject("data")?.optJSONObject("user") ?: throw CatalogFailure("invalid")
+            if(user.opt("login")!=login) throw CatalogFailure("auth")
+            val page=user.optJSONObject("library")?.optJSONObject("books") ?: throw CatalogFailure("invalid")
+            val rows=page.optJSONArray("page") ?: throw CatalogFailure("invalid")
+            if(rows.length()>20 || !page.has("cursor")) throw CatalogFailure("invalid")
+            val next=when(val value=page.opt("cursor")) {
+                is String -> if(value.isEmpty()) null else value.takeIf {
+                    it.isNotBlank() && it.length<=4096 && it.none { ch -> ch.isISOControl() } &&
+                        it!=requestedCursor
+                } ?: throw CatalogFailure("invalid")
+                else -> throw CatalogFailure("invalid")
+            }
+            val requiredKind=when(view) {
+                AccountLibraryView.ADDED_TEXT,AccountLibraryView.FINISHED_TEXT,AccountLibraryView.TEXT -> BookKind.TEXT
+                AccountLibraryView.AUDIO -> BookKind.AUDIO
+                AccountLibraryView.COMIC -> BookKind.COMIC
+                AccountLibraryView.OPENED -> null
+                AccountLibraryView.SERIES -> throw CatalogFailure("invalid")
+            }
+            for(i in 0 until rows.length()) {
+                val kind=rows.optJSONObject(i)?.optString("__typename") ?: throw CatalogFailure("invalid")
+                if(!BookKind.downloadable(kind) || (requiredKind!=null && kind!=requiredKind))
+                    throw CatalogFailure("invalid")
+            }
+            // Reuse the normal GraphQL metadata parser. Availability and progress
+            // are not export grants and do not alter the existing download policy.
+            val result=normalize(JSONObject().put("data",JSONObject().put("search",
+                JSONObject().put("page",rows).put("cursor",next ?: ""))))
+            if(result.books.size!=rows.length() || (rows.length()==0 && next!=null))
+                throw CatalogFailure("invalid")
+            return AccountLibraryPage(result.books,next)
+        }
+        fun normalizeFollowedSeries(root: JSONObject): AccountLibraryPage {
+            val rows=root.optJSONArray("series") ?: throw CatalogFailure("invalid")
+            if(rows.length()>20) throw CatalogFailure("invalid")
+            val items=linkedMapOf<String,BookReference>()
+            for(i in 0 until rows.length()) {
+                val row=rows.optJSONObject(i) ?: throw CatalogFailure("invalid")
+                val uid=row.opt("uuid") as? String ?: throw CatalogFailure("invalid")
+                val title=(row.opt("title") as? String)?.let(::clean) ?: throw CatalogFailure("invalid")
+                if(!validId(uid) || title.isBlank() || row.opt("following")!=true)
+                    throw CatalogFailure("invalid")
+                val authors=row.optJSONArray("authors")
+                val cover=row.optJSONObject("cover")
+                val url=listOf("large","small").firstNotNullOfOrNull {
+                    (cover?.opt(it) as? String)?.let(::publicCover)
+                }
+                val id="Series:"+uid
+                if(items.putIfAbsent(id,BookReference("yandex",id,title,personNames(authors),url,
+                    BookKind.SERIES,"https://books.yandex.ru/series/"+uid,
+                    itemCount=(row.opt("parts_count") as? Int)?.takeIf { it>=0 },
+                    personCredits=credits(authors,PersonRole.AUTHOR),
+                    metadata=BookMetadata(annotation=displayAnnotation(row.opt("description")))))!=null)
+                    throw CatalogFailure("invalid")
+            }
+            // Only page 1 was captured; do not claim a complete series collection.
+            return AccountLibraryPage(items.values.toList(),limited=true)
+        }
+        // Minimal read-only selection of fields observed in the browser HAR.
+        // login is additionally selected from the existing User GraphQL schema
+        // to bind the response to the authenticated Books profile.
+        private val LIBRARY_QUERY="""
+query GetUserLibrary(${'$'}userLogin: String!, ${'$'}params: UserLibraryBooksParamsInput!) {
+  user(login: ${'$'}userLogin) {
+    login
+    library {
+      books(params: ${'$'}params) {
+        cursor
+        page {
+          __typename
+          ... on AudioBook { book { ...LibraryBook } listenersCount }
+          ... on TextBook { book { ...LibraryBook } readersCount }
+          ... on TextSerial { book { ...LibraryBook } episodes { total } readersCount }
+          ... on ComicBook { book { ...LibraryBook } readersCount }
+        }
+      }
+    }
+  }
+}
+fragment LibraryBook on Book {
+  uuid name annotation ageRestriction
+  cover { url ratio backgroundColorHex }
+  topics { name uuid totalBook }
+  publisher { uuid name }
+  translators { uuid name }
+  authors { uuid name roles }
+}
+"""
 
         // Search document adapted from stepan163s/yandex-book-api (MIT).
         // Original notice bundled in assets/licenses/yandex-book-api.txt.

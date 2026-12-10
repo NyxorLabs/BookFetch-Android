@@ -559,4 +559,9 @@
     <string name="account_library_progress">In progress</string>
     <string name="account_library_partial">First page only; the full collection is not confirmed.</string>
     <string name="account_library_empty">No books in this section.</string>
+    <string name="account_library_opened">Opened</string>
+    <string name="account_library_added_text">Added ebooks</string>
+    <string name="account_library_finished_text">Finished ebooks</string>
+    <string name="account_library_series">Followed series</string>
+    <string name="account_library_qa_notice">Experimental account library. Only observed source filters are enabled.</string>
 </resources>

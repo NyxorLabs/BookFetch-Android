@@ -13,6 +13,71 @@ import okhttp3.Response
 import okhttp3.Protocol
 
 class YandexCatalogTest {
+    @Test fun libraryNativeQaProbeUsesCurrentProfileAndOpaqueCursor()=runBlocking {
+        val requests=mutableListOf<okhttp3.Request>()
+        val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+            val req=chain.request()
+            requests.add(req)
+            assertEquals("fixture-token",req.header("auth-token"))
+            assertNull(req.header("Cookie"))
+            val body=when(req.url.host) {
+                "api.bookmate.yandex.net" -> {
+                    assertEquals("/api/v5/profile",req.url.encodedPath)
+                    """{"user":{"login":"fixture"}}"""
+                }
+                "api-gateway.bookmate.yandex.net" -> {
+                    val buffer=okio.Buffer()
+                    req.body!!.writeTo(buffer)
+                    val payload=JSONObject(buffer.readUtf8())
+                    assertEquals("GetUserLibrary",payload.getString("operationName"))
+                    val vars=payload.getJSONObject("variables")
+                    assertEquals("fixture",vars.getString("userLogin"))
+                    val params=vars.getJSONObject("params")
+                    assertEquals("ALL",params.getString("state"))
+                    assertEquals("AUDIOBOOK",params.getString("contentFilter"))
+                    assertEquals(20,params.getInt("step"))
+                    val first=params.getString("cursor").isEmpty()
+                    if(!first) assertEquals("opaque",params.getString("cursor"))
+                    val id=if(first) "a" else "b"
+                    val cursor=if(first) "opaque" else ""
+                    """{"data":{"user":{"login":"fixture","library":{"books":{"cursor":"$cursor","page":[{"__typename":"AudioBook","book":{"uuid":"$id","name":"Fixture"}}]}}}}}"""
+                }
+                else -> error("Unexpected host")
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("Fixture")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        assertTrue(YandexCatalogProvider(client).accountLibraryViews.isEmpty())
+        val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
+        val first=provider.accountLibraryPage(AccountLibraryView.AUDIO)
+        val second=provider.accountLibraryPage(AccountLibraryView.AUDIO,first.nextCursor)
+        assertEquals("AudioBook:a",first.books.single().id)
+        assertEquals("AudioBook:b",second.books.single().id)
+        assertNull(second.nextCursor)
+        assertEquals(4,requests.size)
+    }
+
+    @Test fun libraryRejectsWrongProfileRepeatedCursorAndWrongKind() {
+        val valid=JSONObject("""{"data":{"user":{"login":"fixture","library":{"books":{"cursor":"next","page":[{"__typename":"AudioBook","book":{"uuid":"a","name":"Fixture"}}]}}}}}""")
+        assertThrows(CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeLibrary(valid,"other",AccountLibraryView.AUDIO,null)
+        }
+        assertThrows(CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeLibrary(valid,"fixture",AccountLibraryView.AUDIO,"next")
+        }
+        assertThrows(CatalogFailure::class.java) {
+            YandexCatalogProvider.normalizeLibrary(valid,"fixture",AccountLibraryView.TEXT,null)
+        }
+        val series=YandexCatalogProvider.normalizeFollowedSeries(JSONObject("""{"series":[
+            {"uuid":"s","title":"Fixture","following":true,"parts_count":3,"authors":[{"uuid":"p","name":"Author"}],
+             "cover":{"large":"https://evil.example/x.jpg","small":"https://api.bookmate.yandex.net/assets/books/fixture.jpg"}}
+        ]}"""))
+        assertTrue(series.limited)
+        assertEquals("Series:s",series.books.single().id)
+        assertEquals(3,series.books.single().itemCount)
+        assertEquals("https://api.bookmate.yandex.net/assets/books/fixture.jpg",series.books.single().coverUrl)
+    }
+
     @Test fun restAuthorBooksPreserveObjectCreditsAndValidatedCover() {
         val page=YandexCatalogProvider.normalizeAuthorBooks(JSONObject("""{"books":[
             {"uuid":"b","title":"Fixture","source_type":"html","authors":"Author",
