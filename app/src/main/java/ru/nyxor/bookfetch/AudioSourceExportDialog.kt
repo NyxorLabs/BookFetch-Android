@@ -168,6 +168,6 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                 "mobile_version_mp4" -> m4bSelection
                 else -> effectiveMp3Profile.selection
             }) } },
-            modifier=Modifier.testTag("audio-source-confirm")) { Text(stringResource(R.string.audio_download)) } },
+            modifier=Modifier.testTag("audio-source-confirm")) { Text(stringResource(bookDownloadActionLabel(book.kind))) } },
         dismissButton={TextButton(onClick=onClose){Text(stringResource(R.string.search_cancel_action))}})
 }

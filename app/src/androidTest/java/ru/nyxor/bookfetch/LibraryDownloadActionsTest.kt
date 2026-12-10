@@ -125,7 +125,13 @@ class LibraryDownloadActionsTest {
     private fun assertDetailsActionVisible(source: Fixture) {
         compose.onNodeWithText(source.book.title).performClick()
         compose.onNodeWithTag("book-details-content").assertExists()
+        val label=when(source.book.kind) {
+            BookKind.AUDIO -> R.string.audio_download
+            BookKind.COMIC -> R.string.comic_download
+            else -> R.string.ebook_download_book
+        }
         compose.onNodeWithTag("book-details-download").assertIsDisplayed().assertIsEnabled()
+            .assertTextContains(app.getString(label))
         compose.onNodeWithTag("book-details-download").performClick()
         compose.onNodeWithText(app.getString(R.string.queue_add)).assertIsDisplayed()
         dismiss()
@@ -158,6 +164,13 @@ class LibraryDownloadActionsTest {
         quick(source).assertIsDisplayed()
         assertEquals(0,writes.get())
         assertDetailsActionVisible(source)
+    }
+
+    @Test fun snapshotEbookUsesSameDownloadLabelAsPagedEbook() {
+        val source=Fixture(false,BookKind.TEXT)
+        show(source)
+        assertDetailsActionVisible(source)
+        assertEquals(0,writes.get())
     }
 
     @Test fun queuedLibraryQuickStillOpensDownloads() {

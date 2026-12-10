@@ -177,12 +177,7 @@ internal fun BookDetailsPage(provider: BookProvider, book: BookReference, imageL
                 } else if(provider.offersDownload(book)) {
                     Button(enabled=actionsEnabled,onClick=onDownload,modifier=Modifier.fillMaxWidth()
                         .testTag("book-details-download")) {
-                        Text(stringResource(when(book.kind) {
-                            BookKind.AUDIO -> R.string.audio_download
-                            BookKind.COMIC -> R.string.comic_download
-                            else -> if(provider.supportsEbookFormats && book.kind==BookKind.TEXT)
-                                R.string.ebook_download_book else R.string.epub_download
-                        }))
+                        Text(stringResource(bookDownloadActionLabel(book.kind)))
                     }
                     message?.let {
                         Text(stringResource(it),style=MaterialTheme.typography.bodySmall,

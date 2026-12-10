@@ -102,7 +102,7 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
                 onClick={ selected?.let { format ->
                     if (!busy && failure==null && options?.select(format.id)==format) onConfirm(format)
                 } },modifier=Modifier.testTag("ebook-format-confirm")) {
-                Text(stringResource(R.string.ebook_download))
+                Text(stringResource(bookDownloadActionLabel(book.kind)))
             }
         },
         dismissButton={TextButton(onClick=onClose) {Text(stringResource(R.string.search_cancel_action))}}

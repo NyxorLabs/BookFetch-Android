@@ -72,6 +72,7 @@ EBOOK_TESTS |= SAVED_ACCESS_TESTS
 LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) for name in (
     "pagedLibraryQuickOpensConfirmationWithoutDetails",
     "snapshotLibraryQuickOpensOriginalFormatWithoutDetails",
+    "snapshotEbookUsesSameDownloadLabelAsPagedEbook",
     "queuedLibraryQuickStillOpensDownloads",
     "sourceSwitchRestoresIndependentFilterSortQueryAndScrollAfterReload",
     "leavingLibraryRestoresSelectedSourceAndScroll",
