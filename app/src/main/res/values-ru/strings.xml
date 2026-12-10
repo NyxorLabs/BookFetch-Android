@@ -548,4 +548,15 @@
     <string name="book_existing_downloads">Загрузки: %1$d</string>
     <string name="download_no_other_format">Других доступных форматов для добавления нет.</string>
     <string name="download_existing_formats">Уже добавлены: %1$s</string>
+    <string name="account_library_local">На устройстве</string>
+    <string name="account_library_unsupported">Личная библиотека этого источника пока не поддерживается.</string>
+    <string name="account_library_refresh">Обновить</string>
+    <string name="account_library_account">Аккаунт</string>
+    <string name="account_library_signin">Войдите в аккаунт источника, чтобы открыть библиотеку.</string>
+    <string name="account_library_storage">Хранилище аккаунта недоступно.</string>
+    <string name="account_library_denied">Источник отклонил запрос библиотеки или требует подтверждения.</string>
+    <string name="account_library_collection">Мои книги</string>
+    <string name="account_library_progress">В процессе</string>
+    <string name="account_library_partial">Показана первая страница. Полный состав не подтверждён.</string>
+    <string name="account_library_empty">В этом разделе нет книг.</string>
 </resources>

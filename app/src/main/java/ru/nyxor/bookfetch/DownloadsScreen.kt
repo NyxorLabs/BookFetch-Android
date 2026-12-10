@@ -295,6 +295,21 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             Text(job.title,style=MaterialTheme.typography.titleMedium)
                             Text(stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
+                            val language=LocalConfiguration.current.locales[0].language
+                            Text(providers.get(job.providerId)?.displayName(language) ?: job.providerId,
+                                style=MaterialTheme.typography.labelSmall)
+                            if(job.isAudio) {
+                                if(job.providerId=="litres") audioSourceVariantLabel(job.audioQuality)?.let {
+                                    Text(it,style=MaterialTheme.typography.bodySmall)
+                                }
+                                Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer))),
+                                    style=MaterialTheme.typography.bodySmall)
+                                if(job.audioContainer=="mp3") job.audioEncoding?.let {
+                                    Text(it.uppercase(java.util.Locale.ROOT),style=MaterialTheme.typography.bodySmall)
+                                }
+                            } else Text(if(job.isComic) comicFormatLabel(job) else
+                                ru.nyxor.bookfetch.provider.EbookFormat.fromId(job.ebookFormat ?: "epub")?.let(::ebookFormatLabel) ?: "EPUB",
+                                style=MaterialTheme.typography.bodySmall)
                             Text(stringResource(R.string.queue_final_size,downloadSizeText(job.bytesDownloaded)),style=MaterialTheme.typography.bodySmall)
                         }
                     }

@@ -21,6 +21,8 @@ import ru.nyxor.bookfetch.provider.SearchResponse
 import ru.nyxor.bookfetch.provider.SeriesReference
 import ru.nyxor.bookfetch.provider.PersonRole
 import ru.nyxor.bookfetch.provider.PersonWorksMode
+import ru.nyxor.bookfetch.provider.AccountLibrarySnapshot
+import ru.nyxor.bookfetch.provider.validateBooks
 
 internal object FoundationSearchProtocol {
     private val wireTypes = linkedMapOf(
@@ -216,6 +218,30 @@ internal class FoundationSearchCatalog private constructor(
     override val id = "litres"
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
+    override val supportsAccountLibrary get()=exportAccount!=null
+    override suspend fun accountLibrary(): AccountLibrarySnapshot = withContext(Dispatchers.IO) {
+        val account=exportAccount ?: throw CatalogFailure("unavailable")
+        when(val result=account.library(FoundationLibraryQuery.FIRST_PAGE)) {
+            is FoundationLibraryResult.Loaded -> AccountLibrarySnapshot(
+                validateBooks(result.library.inProgress.books).distinctBy { it.id },
+                validateBooks(result.library.library.books).distinctBy { it.id },
+                result.library.complete)
+            FoundationLibraryResult.NoSession -> throw CatalogFailure("auth")
+            FoundationLibraryResult.StorageFailure -> throw CatalogFailure("storage")
+            is FoundationLibraryResult.Refused -> throw CatalogFailure(when(val reason=result.reason) {
+                FoundationAuthResult.TransportFailure -> "network"
+                FoundationAuthResult.ChallengeRequired -> "challenge"
+                FoundationAuthResult.ConfigurationRequired -> "unavailable"
+                is FoundationAuthResult.Rejected -> when(reason.status) {
+                    401 -> "auth"
+                    403 -> "denied"
+                    429 -> "rate"
+                    else -> "invalid"
+                }
+                else -> "invalid"
+            })
+        }
+    }
     override val maxLoadedSearchResults: Int? = null
     override fun personWorksModes(person: BookReference): Set<PersonWorksMode> {
         if(person.providerId!=id || person.kind!=BookKind.PERSON ||

@@ -184,7 +184,11 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                         Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
                                         LinearProgressIndicator(Modifier.fillMaxWidth())
                                     } else if(page==Page.DOWNLOADS) DownloadsScreen(queue,app.coverLoader,snapshot,downloadsScroll,modifier,app.providers)
-                                    else SavedBooksScreen(snapshot,app.coverLoader,libraryScroll,modifier,app.providers) { selected=Page.DOWNLOADS.name }
+                                    else MyBooksScreen(snapshot,app.coverLoader,libraryScroll,modifier,app.providers,
+                                        accountSources=app.providers.all().filter { app.accountUis.get(it.id)!=null },
+                                        queue=queue,settings=settings,scope=searchScope,
+                                        onAccounts={ catalogOpened=it;selected=Page.CATALOGS.name },
+                                        onDownloads={ selected=Page.DOWNLOADS.name })
                                 }
                                 Page.CATALOGS,Page.SETTINGS -> {
                                     val scroll=if(page==Page.SETTINGS) settingsScroll else if(openedProvider!=null) accountScroll else catalogsScroll

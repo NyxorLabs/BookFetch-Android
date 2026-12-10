@@ -95,11 +95,22 @@ data class AudioSourceVariant(val id: String, val chapters: Int, val bytes: Long
     }
 }
 
+/** Read-only catalog metadata; membership is not an export grant. */
+data class AccountLibrarySnapshot(
+    val inProgress: List<BookReference>,
+    val collection: List<BookReference>,
+    val complete: Boolean
+) {
+    val books: List<BookReference> get()=(inProgress+collection).distinctBy { it.providerId to it.id }
+}
+
 interface BookProvider {
     val id: String
     fun displayName(language: String): String = id
     val supportsSearch: Boolean get() = true
     val publicSearch: Boolean get() = false
+    val supportsAccountLibrary: Boolean get() = false
+    suspend fun accountLibrary(): AccountLibrarySnapshot = throw CatalogFailure("unavailable")
     /** Optional host accumulation limit; null retains explicit server-driven pagination. */
     val maxLoadedSearchResults: Int? get() = 500
     val supportsSeries: Boolean get() = false

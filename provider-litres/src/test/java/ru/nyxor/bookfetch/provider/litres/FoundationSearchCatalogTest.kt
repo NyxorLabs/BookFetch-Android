@@ -25,6 +25,39 @@ class FoundationSearchCatalogTest {
         ],"extra":{"pagination":{"next_offset":$next},"counters":{"all":2040}}
     }"""
 
+    @Test fun accountLibraryMapsExistingSessionAndPartialCollections()=runBlocking {
+        var requests=0
+        val session=FoundationSession(LITRES_FOUNDATION_APP_ID,"fixture","super",42,emptyList())
+        var stored: FoundationSession?=session
+        val item=ru.nyxor.bookfetch.provider.BookReference("litres","1","Fixture",kind=BookKind.TEXT)
+        val audio=item.copy(id="2",kind=BookKind.AUDIO)
+        val account=FoundationAccount(
+            { _,_,_ -> error("Unexpected login") },{ error("Unexpected restore") },
+            { stored?.let { FoundationSessionRead.Available(it) } ?: FoundationSessionRead.Missing },
+            { stored=it;true },{stored=null;true},
+            libraryRequest={ actual,query ->
+                requests++
+                assertEquals(session,actual)
+                assertEquals(24,query.libraryLimit)
+                assertEquals(10,query.inProgressLimit)
+                FoundationLibraryResult.Loaded(actual,FoundationLibrary(
+                    FoundationLibraryPage(listOf(item),false),
+                    FoundationLibraryPage(listOf(item,audio),true)))
+            })
+        val catalog=FoundationSearchCatalog(account)
+        assertTrue(catalog.supportsAccountLibrary)
+        val snapshot=catalog.accountLibrary()
+        assertEquals(listOf("1","2"),snapshot.books.map { it.id })
+        assertEquals(listOf("1"),snapshot.inProgress.map { it.id })
+        assertFalse(snapshot.complete)
+        assertEquals(1,requests)
+        stored=null
+        try {catalog.accountLibrary();fail("Expected auth failure")}
+        catch(e: CatalogFailure) {assertEquals("auth",e.code)}
+        assertEquals(1,requests)
+        assertFalse(FoundationSearchCatalog { _,_ -> error("Unexpected search") }.supportsAccountLibrary)
+    }
+
     @Test fun normalizesVerifiedSchemaAndPdfCategory() {
         val page = FoundationSearchProtocol.normalize(JSONObject(result()), 0)
         assertEquals(listOf("1", "2", "3"), page.books.map { it.id })

@@ -548,4 +548,15 @@
     <string name="book_existing_downloads">Downloads: %1$d</string>
     <string name="download_no_other_format">No other formats are available to add.</string>
     <string name="download_existing_formats">Already added: %1$s</string>
+    <string name="account_library_local">On device</string>
+    <string name="account_library_unsupported">This source's account library is not available in this build.</string>
+    <string name="account_library_refresh">Refresh</string>
+    <string name="account_library_account">Account</string>
+    <string name="account_library_signin">Sign in to this source to view your library.</string>
+    <string name="account_library_storage">Account storage is unavailable.</string>
+    <string name="account_library_denied">The source refused the library request or requires verification.</string>
+    <string name="account_library_collection">My collection</string>
+    <string name="account_library_progress">In progress</string>
+    <string name="account_library_partial">First page only; the full collection is not confirmed.</string>
+    <string name="account_library_empty">No books in this section.</string>
 </resources>
