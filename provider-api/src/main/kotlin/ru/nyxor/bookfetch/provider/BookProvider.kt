@@ -14,6 +14,8 @@ object BookKind {
 }
 
 enum class PersonRole { AUTHOR, NARRATOR }
+data class PersonCredit(val id: String,val role: PersonRole)
+enum class PersonWorksMode { AUTHOR_TEXT, AUTHOR_SEARCH, NARRATOR_SEARCH }
 
 data class SeriesReference(val id: String, val title: String, val position: Int? = null)
 
@@ -43,7 +45,8 @@ data class BookReference(
     /** Native series identity for collection search results, not an edition ID. */
     val seriesIdentity: SeriesReference? = null,
     /** Explicit catalog roles. A person ID is never a downloadable edition. */
-    val personRoles: Set<PersonRole> = emptySet()
+    val personRoles: Set<PersonRole> = emptySet(),
+    val personCredits: Set<PersonCredit> = emptySet()
 )
 
 data class PersonWorksPage(val books: List<BookReference>,val nextCursor: String?=null,
@@ -90,6 +93,22 @@ interface BookProvider {
     fun supportsPersonWorks(person: BookReference): Boolean = false
     suspend fun personWorks(person: BookReference,cursor: String?=null): PersonWorksPage =
         throw CatalogFailure("unavailable")
+    /** Explicit search-derived works views, never represented as a complete bibliography. */
+    fun personWorksModes(person: BookReference): Set<PersonWorksMode> =
+        if(supportsPersonWorks(person)) setOf(PersonWorksMode.AUTHOR_TEXT) else emptySet()
+    suspend fun personWorks(person: BookReference,mode: PersonWorksMode,cursor: String?): PersonWorksPage {
+        if(person.providerId!=id || mode !in personWorksModes(person)) throw CatalogFailure("unavailable")
+        if(mode==PersonWorksMode.AUTHOR_TEXT) return personWorks(person,cursor)
+        val role=if(mode==PersonWorksMode.AUTHOR_SEARCH) PersonRole.AUTHOR else PersonRole.NARRATOR
+        val request=SearchRequest(person.title,if(role==PersonRole.NARRATOR) SearchType.AUDIO else SearchType.ALL,
+            cursor=cursor)
+        val result=search(request)
+        val checked=validateBooks(result.items)
+        val books=checked.filter { BookKind.downloadable(it.kind) &&
+            (role!=PersonRole.NARRATOR || it.kind==BookKind.AUDIO) &&
+            PersonCredit(person.id,role) in it.personCredits }
+        return PersonWorksPage(books,result.nextCursor,limited=true)
+    }
     /** Categories returned by search, including non-downloadable collections. */
     val searchKinds: Set<String> get() = emptySet()
     val downloadKinds: Set<String> get() = emptySet()

@@ -397,8 +397,8 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     onOpenSerial=if(book.kind==BookKind.SERIAL && source.supportsSerial) ({openSerial(book)}) else null,
                     onOpenCollection=if(book.kind==BookKind.SERIES && source.supportsSeries) ({openSeries(book)}) else null,
                     onSourceError={sourceOpenError=true},
-                    onOpenPersonWorks=if(source.supportsPersonWorks(book)) ({
-                        detailRoutes=detailRoutes+CatalogDetailRoute.Person(PersonWorksState(book))
+                    onOpenPersonWorks=if(source.personWorksModes(book).isNotEmpty()) ({ mode ->
+                        detailRoutes=detailRoutes+CatalogDetailRoute.Person(PersonWorksState(book,mode))
                     }) else null)
             }
         }

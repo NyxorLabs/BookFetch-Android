@@ -56,6 +56,37 @@ class FoundationUnifiedSearchTest {
         assertEquals(listOf("Fixture Author"),book.authors)
     }
 
+    @Test fun worksSearchMatchesNativeCreditNotDisplayName()=runBlocking {
+        val data=JSONObject("""{"data":[
+            {"type":"audiobook","instance":{"id":12,"title":"Match","art_type":1,
+                "persons":[{"id":7,"role":"reader","full_name":"Same"}]}},
+            {"type":"audiobook","instance":{"id":13,"title":"Other","art_type":1,
+                "persons":[{"id":8,"role":"reader","full_name":"Same"}]}}
+            ],"extra":{"pagination":{"next_offset":10}}}""")
+        val client=LitresFoundationAuth("1") { request ->
+            val builder=Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("fixture")
+            val body=when(request.url.encodedPath) {
+                "/" -> { builder.header("Set-Cookie","supersid=fixture-super; Path=/; Secure"); "<html></html>" }
+                "/foundation/api/auth/socials" -> { builder.header("Request-Session-Id","guest"); "{}" }
+                "/foundation/api/search" -> {
+                    assertEquals("audiobook",request.url.queryParameter("types"))
+                    JSONObject().put("status",200).put("error",JSONObject.NULL).put("payload",data).toString()
+                }
+                else -> error("Unexpected endpoint")
+            }
+            builder.body(body.toResponseBody()).build()
+        }
+        val catalog=FoundationSearchCatalog(client)
+        val person=BookReference("litres","person:7","Same",kind=BookKind.PERSON,
+            personRoles=setOf(PersonRole.NARRATOR))
+        val result=catalog.personWorks(person,PersonWorksMode.NARRATOR_SEARCH,null)
+        assertEquals(listOf("12"),result.books.map { it.id })
+        assertEquals("10",result.nextCursor)
+        assertTrue(result.limited)
+        Unit
+    }
+
     @Test fun personRoleProjectionDoesNotGuessUnknownRoles() {
         val data=payload()
         val person=data.getJSONArray("data").getJSONObject(3).getJSONObject("instance")

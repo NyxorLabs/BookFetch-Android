@@ -17,7 +17,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
-internal class PersonWorksState(val person: BookReference) {
+internal class PersonWorksState(val person: BookReference,val mode: PersonWorksMode) {
+    private val seenCursors=mutableSetOf<String>()
     var books by mutableStateOf(emptyList<BookReference>())
         private set
     var nextCursor by mutableStateOf<String?>(null)
@@ -38,19 +39,27 @@ internal class PersonWorksState(val person: BookReference) {
         busy=true
         error=null
         try {
-            if(!provider.supportsPersonWorks(person)) throw CatalogFailure("unavailable")
-            val page=provider.personWorks(person,cursor)
+            if(mode !in provider.personWorksModes(person)) throw CatalogFailure("unavailable")
+            val page=provider.personWorks(person,mode,cursor)
             val validated=provider.validateBooks(page.books)
             val oldIds=books.map { it.id }.toSet()
-            if(validated.any { it.kind!=BookKind.TEXT || it.id in oldIds } ||
-                validated.distinctBy { it.id }.size!=validated.size ||
-                (page.nextCursor!=null && (page.nextCursor==cursor || validated.isEmpty()))) {
+            val wrongKind=validated.any { when(mode) {
+                PersonWorksMode.AUTHOR_TEXT -> it.kind!=BookKind.TEXT
+                PersonWorksMode.AUTHOR_SEARCH -> !BookKind.downloadable(it.kind)
+                PersonWorksMode.NARRATOR_SEARCH -> it.kind!=BookKind.AUDIO
+            } }
+            val repeated=page.nextCursor?.let { it==cursor || it in seenCursors }==true
+            val directInvalid=mode==PersonWorksMode.AUTHOR_TEXT &&
+                (validated.any { it.id in oldIds } || validated.distinctBy { it.id }.size!=validated.size ||
+                    (page.nextCursor!=null && validated.isEmpty()))
+            if(wrongKind || repeated || directInvalid) {
                 nextCursor=null
                 limited=true
                 loaded=true
                 error="invalid"
             } else {
-                books=books+validated
+                books=(books+validated).distinctBy { it.id }
+                cursor?.let { seenCursors.add(it) }
                 nextCursor=page.nextCursor
                 limited=limited || page.limited
                 loaded=true
@@ -71,7 +80,8 @@ internal fun PersonWorksDialog(provider: BookProvider,state: PersonWorksState,im
     }
     AlertDialog(onDismissRequest=onClose,title={Text(state.person.title)},text={
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.person_text_works_note),style=MaterialTheme.typography.bodySmall)
+            Text(stringResource(if(state.mode==PersonWorksMode.AUTHOR_TEXT) R.string.person_text_works_note
+                else R.string.person_search_works_note),style=MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.search_multi_loaded,state.books.size))
             if(state.limited) Text(stringResource(R.string.person_works_partial))
             state.error?.let { code ->
@@ -82,7 +92,8 @@ internal fun PersonWorksDialog(provider: BookProvider,state: PersonWorksState,im
                 }),color=MaterialTheme.colorScheme.error)
             }
             if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if(state.loaded && state.books.isEmpty()) Text(stringResource(R.string.search_no_results))
+            if(state.loaded && state.books.isEmpty()) Text(stringResource(
+                if(state.nextCursor!=null) R.string.person_search_empty_page else R.string.search_no_results))
             LazyColumn(state=state.scroll,modifier=Modifier.heightIn(max=360.dp)
                 .testTag("person-works-list"),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 items(state.books,key={it.id}) { book ->
@@ -94,7 +105,10 @@ internal fun PersonWorksDialog(provider: BookProvider,state: PersonWorksState,im
                                 modifier=Modifier.width(42.dp).height(60.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(book.title,style=MaterialTheme.typography.titleSmall)
+                                Text(stringResource(searchBookKindLabel(book)),style=MaterialTheme.typography.labelSmall)
                                 if(book.authors.isNotEmpty()) Text(book.authors.joinToString(", "),
+                                    style=MaterialTheme.typography.bodySmall)
+                                if(book.narrators.isNotEmpty()) Text(stringResource(R.string.edition_narrator,book.narrators.joinToString(", ")),
                                     style=MaterialTheme.typography.bodySmall)
                             }
                         }

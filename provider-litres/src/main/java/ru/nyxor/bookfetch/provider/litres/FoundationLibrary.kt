@@ -4,6 +4,8 @@ import org.json.JSONObject
 import ru.nyxor.bookfetch.provider.BookKind
 import ru.nyxor.bookfetch.provider.BookReference
 import ru.nyxor.bookfetch.provider.BookMetadata
+import ru.nyxor.bookfetch.provider.PersonCredit
+import ru.nyxor.bookfetch.provider.PersonRole
 import java.time.LocalDate
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -126,7 +128,18 @@ internal object FoundationLibraryProtocol {
                 kind = kind, sourceUrl = source, publisher = names("publisher").firstOrNull(),
                 translators = names("translator"), narrators = names("reader"),
                 relatedSeries = FoundationSeriesProtocol.memberships(row),
-                metadata = metadata(row)))
+                metadata = metadata(row),
+                personCredits=(0 until (people?.length() ?: 0)).mapNotNull { n ->
+                    val person=people?.optJSONObject(n) ?: return@mapNotNull null
+                    val raw=person.opt("id")
+                    if((raw !is Int && raw !is Long) || !idPattern.matches(raw.toString())) return@mapNotNull null
+                    val role=when(person.opt("role")) {
+                        "author" -> PersonRole.AUTHOR
+                        "reader" -> PersonRole.NARRATOR
+                        else -> return@mapNotNull null
+                    }
+                    PersonCredit("person:"+raw.toString(),role)
+                }.toSet()))
         }
         val pagination = payload.optJSONObject("pagination")
         val next = if (pagination == null || !pagination.has("next_page")) null

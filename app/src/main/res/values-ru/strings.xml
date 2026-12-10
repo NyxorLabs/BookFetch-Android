@@ -521,4 +521,8 @@
     <string name="person_open_text_works">Книги автора</string>
     <string name="person_text_works_note">Только электронные книги. Аудиокниги и другие роли не входят в этот список.</string>
     <string name="person_works_partial">Список произведений может быть неполным.</string>
+    <string name="person_open_author_search">Найти произведения автора</string>
+    <string name="person_open_narrator_search">Найти аудиокниги диктора</string>
+    <string name="person_search_works_note">Результаты поиска с подтверждённым ID и ролью персоны. Это не полный каталог произведений.</string>
+    <string name="person_search_empty_page">На этой странице нет подходящих изданий. Можно продолжить поиск.</string>
 </resources>

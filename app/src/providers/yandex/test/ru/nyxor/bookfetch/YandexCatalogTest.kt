@@ -80,6 +80,29 @@ class YandexCatalogTest {
         assertFalse(YandexCatalogProvider(OkHttpClient()).offersDownload(person))
     }
 
+    @Test fun narratorSearchKeepsOnlyMatchingNativeCredit()=runBlocking {
+        val client=OkHttpClient.Builder().addInterceptor { chain ->
+            val buffer=okio.Buffer()
+            chain.request().body!!.writeTo(buffer)
+            val query=JSONObject(buffer.readUtf8()).getJSONObject("variables").getJSONObject("query")
+            assertEquals("AUDIOBOOK",query.getJSONArray("types").getString(0))
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("Fixture").body("""{"data":{"search":{"page":[
+                    {"__typename":"AudioBook","book":{"uuid":"a","name":"One"},"narrators":[{"uuid":"p","name":"Same"}]},
+                    {"__typename":"AudioBook","book":{"uuid":"b","name":"Two"},"narrators":[{"uuid":"q","name":"Same"}]}
+                ],"cursor":"next"}}}""".toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val provider=YandexCatalogProvider(client)
+        val person=BookReference("yandex","Person:p","Same",kind=BookKind.PERSON,
+            personRoles=setOf(PersonRole.NARRATOR))
+        assertEquals(setOf(PersonWorksMode.NARRATOR_SEARCH),provider.personWorksModes(person))
+        val page=provider.personWorks(person,PersonWorksMode.NARRATOR_SEARCH,null)
+        assertEquals(listOf("AudioBook:a"),page.books.map { it.id })
+        assertTrue(page.limited)
+        assertEquals("next",page.nextCursor)
+        Unit
+    }
+
     @Test fun personSearchUsesNativeCategories()=runBlocking {
         val types=mutableListOf<String>()
         val client=OkHttpClient.Builder().addInterceptor { chain ->

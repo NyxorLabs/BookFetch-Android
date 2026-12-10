@@ -20,6 +20,7 @@ import ru.nyxor.bookfetch.provider.SearchRequest
 import ru.nyxor.bookfetch.provider.SearchResponse
 import ru.nyxor.bookfetch.provider.SeriesReference
 import ru.nyxor.bookfetch.provider.PersonRole
+import ru.nyxor.bookfetch.provider.PersonWorksMode
 
 internal object FoundationSearchProtocol {
     private val wireTypes = linkedMapOf(
@@ -216,6 +217,14 @@ internal class FoundationSearchCatalog private constructor(
     override fun displayName(language: String) = if (language == "ru") "Литрес" else "LitRes"
     override val publicSearch = true
     override val maxLoadedSearchResults: Int? = null
+    override fun personWorksModes(person: BookReference): Set<PersonWorksMode> {
+        if(person.providerId!=id || person.kind!=BookKind.PERSON ||
+            !person.id.matches(Regex("person:[1-9][0-9]{0,17}"))) return emptySet()
+        return buildSet {
+            if(PersonRole.AUTHOR in person.personRoles) add(PersonWorksMode.AUTHOR_SEARCH)
+            if(PersonRole.NARRATOR in person.personRoles) add(PersonWorksMode.NARRATOR_SEARCH)
+        }
+    }
     override val supportsSeriesById get() = directSeriesRequest!=null
     override suspend fun seriesById(seriesId: String): SeriesContents = seriesPage(seriesId,null)
     override suspend fun seriesPage(seriesId: String,cursor: String?): SeriesContents = withContext(Dispatchers.IO) {

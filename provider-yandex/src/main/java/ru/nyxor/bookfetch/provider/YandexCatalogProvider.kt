@@ -63,6 +63,18 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             PersonRole.AUTHOR in person.personRoles && person.id.startsWith("Person:") &&
             validId(person.id.removePrefix("Person:"))
 
+    override fun personWorksModes(person: BookReference): Set<PersonWorksMode> {
+        if(person.providerId!=id || person.kind!=BookKind.PERSON ||
+            !person.id.startsWith("Person:") || !validId(person.id.removePrefix("Person:"))) return emptySet()
+        return buildSet {
+            if(PersonRole.AUTHOR in person.personRoles) {
+                add(PersonWorksMode.AUTHOR_TEXT)
+                add(PersonWorksMode.AUTHOR_SEARCH)
+            }
+            if(PersonRole.NARRATOR in person.personRoles) add(PersonWorksMode.NARRATOR_SEARCH)
+        }
+    }
+
     /** Observed public author text-book collection. Narrator/audio relations
      * need their own verified contract; do not infer them from this endpoint. */
     override suspend fun personWorks(person: BookReference,cursor: String?): PersonWorksPage {
@@ -230,6 +242,11 @@ class YandexCatalogProvider(private val client: OkHttpClient,
             (0 until minOf(rows?.length() ?: 0,30)).mapNotNull { i ->
                 (rows?.optJSONObject(i)?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
             }.distinct()
+        private fun credits(rows: org.json.JSONArray?,role: PersonRole): Set<PersonCredit> =
+            (0 until (rows?.length() ?: 0)).mapNotNull { i ->
+                val uid=rows?.optJSONObject(i)?.opt("uuid") as? String ?: return@mapNotNull null
+                if(validId(uid)) PersonCredit("Person:"+uid,role) else null
+            }.toSet()
         private fun publisherName(resource: JSONObject): String? =
             (resource.optJSONObject("publisher")?.opt("name") as? String)?.let(::clean)?.takeIf(String::isNotBlank)
         private fun validId(s: String) = s.matches(Regex("[A-Za-z0-9_-]{1,160}"))
@@ -352,7 +369,9 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                 }?.takeIf { it >= 0 }
                 books.putIfAbsent(id, BookReference("yandex",id,title,names,cover,kind,"https://books.yandex.ru/$path/$uid",
                     itemCount=itemCount,publisher=publisherName(book),translators=personNames(book.optJSONArray("translators")),
-                    narrators=if(kind=="AudioBook") personNames(entry.optJSONArray("narrators")) else emptyList()))
+                    narrators=if(kind=="AudioBook") personNames(entry.optJSONArray("narrators")) else emptyList(),
+                    personCredits=credits(authors,PersonRole.AUTHOR)+
+                        if(kind=="AudioBook") credits(entry.optJSONArray("narrators"),PersonRole.NARRATOR) else emptySet()))
             }
             val cursor = (result.opt("cursor") as? String)?.takeIf { it.isNotBlank() && it.length <= 4096 }
             return SearchPage(books.values.toList(), cursor)

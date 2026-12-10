@@ -25,7 +25,7 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
     message: Int?=null,actionsEnabled: Boolean=true,onDownload: ()->Unit={},
     onOpenDownloads: ()->Unit={},onOpenSerial: (()->Unit)?=null,
     onOpenCollection: (()->Unit)?=null,onSourceError: ()->Unit={},
-    onOpenPersonWorks: (()->Unit)?=null) {
+    onOpenPersonWorks: ((PersonWorksMode)->Unit)?=null) {
     val context=LocalContext.current
     var sourceError by remember(provider,book) { mutableStateOf(false) }
     val language=LocalConfiguration.current.locales[0].language
@@ -92,9 +92,15 @@ internal fun BookDetailsDialog(provider: BookProvider, book: BookReference, imag
                     modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.serial_open)) }
                 if(onOpenCollection!=null) OutlinedButton(onClick=onOpenCollection,enabled=actionsEnabled,
                     modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.series_open)) }
-                if(onOpenPersonWorks!=null) OutlinedButton(onClick=onOpenPersonWorks,enabled=actionsEnabled,
-                    modifier=Modifier.fillMaxWidth().testTag("person-works-open")) {
-                    Text(stringResource(R.string.person_open_text_works))
+                if(onOpenPersonWorks!=null) provider.personWorksModes(book).forEach { mode ->
+                    OutlinedButton(onClick={onOpenPersonWorks(mode)},enabled=actionsEnabled,
+                        modifier=Modifier.fillMaxWidth().testTag("person-works-"+mode.name)) {
+                        Text(stringResource(when(mode) {
+                            PersonWorksMode.AUTHOR_TEXT -> R.string.person_open_text_works
+                            PersonWorksMode.AUTHOR_SEARCH -> R.string.person_open_author_search
+                            PersonWorksMode.NARRATOR_SEARCH -> R.string.person_open_narrator_search
+                        }))
+                    }
                 }
                 if(queued!=null) {
                     DownloadJobSummary(queued,compact=true)

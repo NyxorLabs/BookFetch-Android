@@ -521,4 +521,8 @@
     <string name="person_open_text_works">Author’s ebooks</string>
     <string name="person_text_works_note">Text editions only. Audiobooks and other roles are not included.</string>
     <string name="person_works_partial">Some editions could not be displayed.</string>
+    <string name="person_open_author_search">Find works by author</string>
+    <string name="person_open_narrator_search">Find narrated audiobooks</string>
+    <string name="person_search_works_note">Search results matched by person ID and role. This is not a complete bibliography.</string>
+    <string name="person_search_empty_page">No matching editions on this page. More search results are available.</string>
 </resources>
