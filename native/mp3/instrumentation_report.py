@@ -69,6 +69,13 @@ EBOOK_TESTS |= {("ru.nyxor.bookfetch.EbookExportDialogTest", name) for name in (
 )}
 EBOOK_TESTS.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingNullableFormatPreservesLegacyRowsAndAllowsSelectedFormat"))
 EBOOK_TESTS |= SAVED_ACCESS_TESTS
+LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) for name in (
+    "pagedLibraryQuickOpensConfirmationWithoutDetails",
+    "snapshotLibraryQuickOpensOriginalFormatWithoutDetails",
+    "queuedLibraryQuickStillOpensDownloads",
+)}
+EBOOK_TESTS |= LIBRARY_ACTION_TESTS
+EXPECTED |= LIBRARY_ACTION_TESTS
 
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST

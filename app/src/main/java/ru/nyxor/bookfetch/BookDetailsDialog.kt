@@ -148,6 +148,20 @@ internal fun BookDetailsPage(provider: BookProvider, book: BookReference, imageL
                     }
                     if(engineError && queued.state==QueueStates.QUEUED)
                         Text(stringResource(R.string.download_service_failed),color=MaterialTheme.colorScheme.error)
+                }
+                provider.publicSourceUrl(book)?.let { url ->
+                    TextButton(onClick={
+                        try { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
+                        catch(_: Exception) { sourceError=true;onSourceError() }
+                    },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_source)) }
+                }
+                if(sourceError) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(8.dp))
+        }
+        if(queued!=null || adding || provider.offersDownload(book)) {
+            Column(Modifier.fillMaxWidth().padding(bottom=8.dp).testTag("book-details-actions"),
+                verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                if(queued!=null) {
                     OutlinedButton(onClick=onOpenDownloads,modifier=Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.queue_open))
                     }
@@ -178,14 +192,7 @@ internal fun BookDetailsPage(provider: BookProvider, book: BookReference, imageL
                         }
                     }
                 }
-                provider.publicSourceUrl(book)?.let { url ->
-                    TextButton(onClick={
-                        try { context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }
-                        catch(_: Exception) { sourceError=true;onSourceError() }
-                    },modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.open_source)) }
-                }
-                if(sourceError) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }

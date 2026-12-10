@@ -81,56 +81,56 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
         catch(_: Exception) { error="invalid" }
         finally { busy=false }
     }
-    if(detailState.catalogRoutes.value.isNotEmpty()) {
-        ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
-            detailState.scroll,"",{},jobs,modifier,sources=listOf(source),onOpenDownloads=onDownloads)
-        return
-    }
     val snapshot=data
     val books=snapshot?.books.orEmpty()
     val shown=filterAccountLibraryBooks(books,kind,filter,alphabetical,language)
-    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
-        verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        item("library-source-header") {
-            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                if(!source.supportsAccountLibrary) {
-                    Text(stringResource(R.string.account_library_unsupported))
-                    TextButton(onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
-                } else {
-                    Row {
-                        TextButton(enabled=!busy,onClick={refresh++},modifier=Modifier.testTag("library-refresh")) {
-                            Text(stringResource(R.string.account_library_refresh))
+    ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
+        detailState.scroll,"",{},jobs,modifier,sources=listOf(source),
+        libraryContent={ actions ->
+            LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
+                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                item("library-source-header") {
+                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        if(!source.supportsAccountLibrary) {
+                            Text(stringResource(R.string.account_library_unsupported))
+                            TextButton(onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
+                        } else {
+                            Row {
+                                TextButton(enabled=!busy,onClick={refresh++},modifier=Modifier.testTag("library-refresh")) {
+                                    Text(stringResource(R.string.account_library_refresh))
+                                }
+                                TextButton(enabled=!busy,onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
+                            }
+                            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            error?.let { code ->
+                                Text(stringResource(when(code) {
+                                    "auth" -> R.string.account_library_signin
+                                    "storage" -> R.string.account_library_storage
+                                    "challenge","denied" -> R.string.account_library_denied
+                                    "network" -> R.string.search_network
+                                    "rate" -> R.string.search_rate
+                                    else -> R.string.search_failed
+                                }),color=MaterialTheme.colorScheme.error)
+                            }
+                            if(snapshot!=null) {
+                                AccountLibraryFilterControls(books,kind,alphabetical,filter,shown.size,!busy,
+                                    comicLabel=R.string.search_category_comic_pdf,
+                                    onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
+                                if(!snapshot.complete) Text(stringResource(R.string.account_library_partial),
+                                    style=MaterialTheme.typography.bodySmall)
+                                if(books.isEmpty()) Text(stringResource(R.string.account_library_empty))
+                                else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
+                            }
                         }
-                        TextButton(enabled=!busy,onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
-                    }
-                    if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    error?.let { code ->
-                        Text(stringResource(when(code) {
-                            "auth" -> R.string.account_library_signin
-                            "storage" -> R.string.account_library_storage
-                            "challenge","denied" -> R.string.account_library_denied
-                            "network" -> R.string.search_network
-                            "rate" -> R.string.search_rate
-                            else -> R.string.search_failed
-                        }),color=MaterialTheme.colorScheme.error)
-                    }
-                    if(snapshot!=null) {
-                        AccountLibraryFilterControls(books,kind,alphabetical,filter,shown.size,!busy,
-                            comicLabel=R.string.search_category_comic_pdf,
-                            onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
-                        if(!snapshot.complete) Text(stringResource(R.string.account_library_partial),
-                            style=MaterialTheme.typography.bodySmall)
-                        if(books.isEmpty()) Text(stringResource(R.string.account_library_empty))
-                        else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
                     }
                 }
+                items(shown,key={unifiedBookKey(it)}) { book ->
+                    val exists=(book.providerId to book.id) in queued
+                    val open={detailState.catalogRoutes.value=listOf(CatalogDetailRoute.Book(book))}
+                    CompactSearchBookCard(source,book,imageLoader,language,false,exists,actions.addingKey==book.id,
+                        actions.messages[book.id],quickEnabled=actions.enabled,
+                        onQuickAction={actions.onQuick(book)},onOpen=open)
+                }
             }
-        }
-        items(shown,key={unifiedBookKey(it)}) { book ->
-            val exists=(book.providerId to book.id) in queued
-            val open={detailState.catalogRoutes.value=listOf(CatalogDetailRoute.Book(book))}
-            CompactSearchBookCard(source,book,imageLoader,language,false,exists,false,null,
-                onQuickAction={if(exists) onDownloads() else open()},onOpen=open)
-        }
-    }
+        },onOpenDownloads=onDownloads)
 }

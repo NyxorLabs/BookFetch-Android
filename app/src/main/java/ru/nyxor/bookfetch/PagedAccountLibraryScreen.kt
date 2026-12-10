@@ -95,89 +95,89 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
     val localScope=rememberCoroutineScope()
     val queued=remember(jobs) { jobs.map { it.providerId to it.bookId }.toSet() }
     LaunchedEffect(source,view,state) { if(!state.loaded && state.error==null) state.load(source,view) }
-    if(detailState.catalogRoutes.value.isNotEmpty()) {
-        ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
-            detailState.scroll,"",{},jobs,modifier,sources=listOf(source),onOpenDownloads=onDownloads)
-        return
-    }
     val shown=filterAccountLibraryBooks(state.books,if(view==null) kind else null,filter,
         view==null && alphabetical,language)
-    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
-        verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        item("paged-library-header") {
-            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                if(!unified) Text(stringResource(R.string.account_library_qa_notice),
-                    style=MaterialTheme.typography.bodySmall)
-                Row {
-                    TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,true) }},
-                        modifier=Modifier.testTag("library-refresh")) {
-                        Text(stringResource(R.string.account_library_refresh))
-                    }
-                    TextButton(enabled=!state.busy,onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
-                }
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    if(unified) {
-                        FilterChip(selected=view==null,enabled=!state.busy,onClick={view=null},
-                            label={Text(stringResource(R.string.account_library_all_books))},
-                            modifier=Modifier.testTag("library-view-ALL"))
-                    }
-                    views.filter { !unified || it==AccountLibraryView.SERIES }.forEach { option ->
-                        FilterChip(selected=view==option,enabled=!state.busy,onClick={view=option},
-                            label={Text(stringResource(libraryViewLabel(option)))},
-                            modifier=Modifier.testTag("library-view-"+option.name))
-                    }
-                }
-                if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                state.error?.let { code ->
-                    Text(stringResource(when(code) {
-                        "auth","library_http_401","library_graphql_auth" -> R.string.account_library_signin
-                        "network" -> R.string.search_network
-                        "rate","library_http_429" -> R.string.search_rate
-                        "unavailable","denied","library_http_403","library_graphql_denied" -> R.string.account_library_denied
-                        "library_graphql_schema" -> R.string.account_library_schema_error
-                        "library_invalid_response" -> R.string.account_library_invalid_response
-                        else -> R.string.search_failed
-                    }),color=MaterialTheme.colorScheme.error)
-                    if(code.matches(Regex("library_http_[1-5][0-9]{2}")) ||
-                        code in setOf("library_graphql_auth","library_graphql_denied","library_graphql_schema",
-                            "library_graphql_error","library_invalid_response")) {
-                        Text(stringResource(R.string.account_library_diagnostic,code),
-                            style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("library-diagnostic"))
-                    }
-                    TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,!state.loaded) }}) {
-                        Text(stringResource(R.string.account_library_refresh))
-                    }
-                }
-                if(state.loaded) {
-                    if(view==null) {
-                        AccountLibraryFilterControls(state.books,kind,alphabetical,filter,shown.size,!state.busy,
-                            onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
-                        if(state.limited) Text(stringResource(R.string.account_library_unified_limited),
+    ProviderSearchScreen(source,imageLoader,queue,settings,detailState,scope,
+        detailState.scroll,"",{},jobs,modifier,sources=listOf(source),
+        libraryContent={ actions ->
+            LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
+                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                item("paged-library-header") {
+                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                        if(!unified) Text(stringResource(R.string.account_library_qa_notice),
                             style=MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text(stringResource(R.string.search_multi_loaded,state.books.size),
-                            style=MaterialTheme.typography.bodySmall)
-                        if(state.limited) Text(stringResource(R.string.account_library_partial),
-                            style=MaterialTheme.typography.bodySmall)
-                        if(state.books.isNotEmpty()) CatalogFilterField(filter,!state.busy){filter=it}
+                        Row {
+                            TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,true) }},
+                                modifier=Modifier.testTag("library-refresh")) {
+                                Text(stringResource(R.string.account_library_refresh))
+                            }
+                            TextButton(enabled=!state.busy,onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
+                        }
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            if(unified) {
+                                FilterChip(selected=view==null,enabled=!state.busy,onClick={view=null},
+                                    label={Text(stringResource(R.string.account_library_all_books))},
+                                    modifier=Modifier.testTag("library-view-ALL"))
+                            }
+                            views.filter { !unified || it==AccountLibraryView.SERIES }.forEach { option ->
+                                FilterChip(selected=view==option,enabled=!state.busy,onClick={view=option},
+                                    label={Text(stringResource(libraryViewLabel(option)))},
+                                    modifier=Modifier.testTag("library-view-"+option.name))
+                            }
+                        }
+                        if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        state.error?.let { code ->
+                            Text(stringResource(when(code) {
+                                "auth","library_http_401","library_graphql_auth" -> R.string.account_library_signin
+                                "network" -> R.string.search_network
+                                "rate","library_http_429" -> R.string.search_rate
+                                "unavailable","denied","library_http_403","library_graphql_denied" -> R.string.account_library_denied
+                                "library_graphql_schema" -> R.string.account_library_schema_error
+                                "library_invalid_response" -> R.string.account_library_invalid_response
+                                else -> R.string.search_failed
+                            }),color=MaterialTheme.colorScheme.error)
+                            if(code.matches(Regex("library_http_[1-5][0-9]{2}")) ||
+                                code in setOf("library_graphql_auth","library_graphql_denied","library_graphql_schema",
+                                    "library_graphql_error","library_invalid_response")) {
+                                Text(stringResource(R.string.account_library_diagnostic,code),
+                                    style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("library-diagnostic"))
+                            }
+                            TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,!state.loaded) }}) {
+                                Text(stringResource(R.string.account_library_refresh))
+                            }
+                        }
+                        if(state.loaded) {
+                            if(view==null) {
+                                AccountLibraryFilterControls(state.books,kind,alphabetical,filter,shown.size,!state.busy,
+                                    onKind={kind=it},onSort={alphabetical=!alphabetical},onFilter={filter=it})
+                                if(state.limited) Text(stringResource(R.string.account_library_unified_limited),
+                                    style=MaterialTheme.typography.bodySmall)
+                            } else {
+                                Text(stringResource(R.string.search_multi_loaded,state.books.size),
+                                    style=MaterialTheme.typography.bodySmall)
+                                if(state.limited) Text(stringResource(R.string.account_library_partial),
+                                    style=MaterialTheme.typography.bodySmall)
+                                if(state.books.isNotEmpty()) CatalogFilterField(filter,!state.busy){filter=it}
+                            }
+                            if(state.books.isEmpty()) Text(stringResource(if(state.limited && view==null)
+                                R.string.account_library_sync_empty else R.string.account_library_empty))
+                            else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
+                        }
                     }
-                    if(state.books.isEmpty()) Text(stringResource(if(state.limited && view==null)
-                        R.string.account_library_sync_empty else R.string.account_library_empty))
-                    else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
+                }
+                items(shown,key={unifiedBookKey(it)}) { book ->
+                    val exists=(book.providerId to book.id) in queued
+                    val open={ detailState.catalogRoutes.value=listOf(CatalogDetailRoute.Book(book)) }
+                    CompactSearchBookCard(source,book,imageLoader,language,false,exists,actions.addingKey==book.id,
+                        actions.messages[book.id],quickEnabled=actions.enabled,
+                        onQuickAction={actions.onQuick(book)},onOpen=open)
+                }
+                if(state.nextCursor!=null) item("paged-library-more") {
+                    OutlinedButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view) }},
+                        modifier=Modifier.fillMaxWidth().testTag("library-next")) {
+                        Text(stringResource(R.string.series_load_more))
+                    }
                 }
             }
-        }
-        items(shown,key={unifiedBookKey(it)}) { book ->
-            val exists=(book.providerId to book.id) in queued
-            val open={ detailState.catalogRoutes.value=listOf(CatalogDetailRoute.Book(book)) }
-            CompactSearchBookCard(source,book,imageLoader,language,false,exists,false,null,
-                onQuickAction={if(exists) onDownloads() else open()},onOpen=open)
-        }
-        if(state.nextCursor!=null) item("paged-library-more") {
-            OutlinedButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view) }},
-                modifier=Modifier.fillMaxWidth().testTag("library-next")) {
-                Text(stringResource(R.string.series_load_more))
-            }
-        }
-    }
+        },onOpenDownloads=onDownloads)
 }

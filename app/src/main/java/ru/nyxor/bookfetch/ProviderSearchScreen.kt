@@ -38,6 +38,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
+/** Reuses the existing confirmation host for account libraries, without replacing their list. */
+internal data class CatalogListActions(val onQuick: (BookReference)->Unit,val enabled: Boolean,
+    val addingKey: String?,val messages: Map<String,Int>)
+
 @Composable
 internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
     searchState: ProviderSearchState, searchScope: CoroutineScope, scroll: LazyListState,
@@ -45,6 +49,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     sources: List<BookProvider> = listOf(provider), onSelectSource: (String) -> Unit = {},
     unified: UnifiedSearchSession? = null, selectedIds: Set<String> = setOf(provider.id),
     onSelectSources: suspend (Set<String>) -> Unit = {},
+    libraryContent: (@Composable (CatalogListActions)->Unit)? = null,
     onOpenDownloads: () -> Unit) {
     val context=LocalContext.current
     val language=LocalConfiguration.current.locales[0].language
@@ -570,6 +575,11 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
             return
         }
         else -> Unit
+    }
+    if(libraryContent!=null) {
+        libraryContent(CatalogListActions(::quickCatalogBook,enqueueBusy==null && !batchBusy && pending==null,
+            enqueueBusy,enqueueMessages))
+        return
     }
     val editionCounts=remember(books) { books.groupingBy { listOf(it.providerId,it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(if(unified!=null) 12.dp else 20.dp),
