@@ -570,4 +570,10 @@
     <string name="account_library_schema_error">Запрос библиотеки не соответствует схеме источника.</string>
     <string name="account_library_invalid_response">Источник вернул некорректный ответ библиотеки.</string>
     <string name="account_library_diagnostic">Код диагностики: %1$s</string>
+    <string name="account_library_all_books">Все книги</string>
+    <string name="account_library_shown">Показано: %1$d из %2$d</string>
+    <string name="account_library_sort_alphabet">А–Я</string>
+    <string name="account_library_sort_source">Порядок источника</string>
+    <string name="account_library_search">Поиск по библиотеке</string>
+    <string name="account_library_unified_limited">Список может быть неполным.</string>
 </resources>

@@ -118,6 +118,9 @@ interface BookProvider {
     val publicSearch: Boolean get() = false
     val supportsAccountLibrary: Boolean get() = false
     suspend fun accountLibrary(): AccountLibrarySnapshot = throw CatalogFailure("unavailable")
+    /** Optional traversal of available work types; series remain separate. */
+    val supportsUnifiedAccountLibrary: Boolean get() = false
+    suspend fun unifiedAccountLibrary(): AccountLibraryPage = throw CatalogFailure("unavailable")
     val accountLibraryViews: Set<AccountLibraryView> get() = emptySet()
     suspend fun accountLibraryPage(view: AccountLibraryView,cursor: String?=null): AccountLibraryPage =
         throw CatalogFailure("unavailable")

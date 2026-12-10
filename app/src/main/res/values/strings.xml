@@ -570,4 +570,10 @@
     <string name="account_library_schema_error">The library query does not match the source schema.</string>
     <string name="account_library_invalid_response">The source returned an invalid library response.</string>
     <string name="account_library_diagnostic">Diagnostic code: %1$s</string>
+    <string name="account_library_all_books">All books</string>
+    <string name="account_library_shown">Shown: %1$d of %2$d</string>
+    <string name="account_library_sort_alphabet">A–Z</string>
+    <string name="account_library_sort_source">Source order</string>
+    <string name="account_library_search">Search library</string>
+    <string name="account_library_unified_limited">Counts reflect the works returned by the source. Completeness is not guaranteed.</string>
 </resources>

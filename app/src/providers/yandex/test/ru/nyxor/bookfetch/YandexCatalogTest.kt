@@ -195,6 +195,40 @@ class YandexCatalogTest {
         }
     }
 
+    @Test fun unifiedLibraryCombinesTypesWithoutStatusRequestsOrSeries()=runBlocking {
+        val requested=mutableListOf<String>()
+        val client=OkHttpClient.Builder().followRedirects(false).addInterceptor { chain ->
+            val req=chain.request()
+            assertEquals("GET",req.method)
+            assertEquals("fixture-token",req.header("auth-token"))
+            assertEquals("api.bookmate.yandex.net",req.url.host)
+            val path=req.url.encodedPath
+            requested.add(path)
+            val body=when(path) {
+                "/api/v5/profile" -> """{"user":{"login":"fixture"}}"""
+                "/api/v5/users/fixture/books" -> """{"books":[{"uuid":"same","title":"Same title","source_type":"html","library_card":{"state":"reading"}}]}"""
+                "/api/v5/audio_cards/full_sync" -> when(req.url.queryParameter("changes_count")) {
+                    "0" -> """{"audio_cards":[{"uuid":"card-a","changes_count":11,"hidden":false,"state":"finished","audiobook":{"uuid":"same","title":"Same title"}}]}"""
+                    "11" -> """{"audio_cards":[{"uuid":"card-b","changes_count":12,"hidden":false,"state":"pending","audiobook":{"uuid":"b","title":"Fixture"}}]}"""
+                    "12" -> """{"audio_cards":[]}"""
+                    else -> error("Unexpected counter")
+                }
+                "/api/v5/comic_cards/full_sync" -> """{"comic_cards":[{"uuid":"card-c","hidden":false,"state":"reading","comicbook":{"uuid":"same","title":"Same title"}}]}"""
+                else -> error("Unexpected path")
+            }
+            Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("Fixture")
+                .body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        assertFalse(YandexCatalogProvider(client).supportsUnifiedAccountLibrary)
+        val provider=YandexCatalogProvider(client,libraryEnabled=true) { "fixture-token" }
+        val page=provider.unifiedAccountLibrary()
+        assertTrue(page.limited)
+        assertNull(page.nextCursor)
+        assertEquals(listOf("TextBook:same","AudioBook:same","AudioBook:b","ComicBook:same"),page.books.map { it.id })
+        assertEquals(3,page.books.count { it.title=="Same title" })
+        assertFalse(requested.any { it.contains("series") || it.endsWith("/added") || it.endsWith("/finished") })
+    }
+
     @Test fun syncLibraryRejectsMalformedCardsAndExcludesHidden() {
         val row="""{"uuid":"card","hidden":false,"state":"finished","audiobook":{"uuid":"a","title":"Fixture"}}"""
         val hidden="""{"uuid":"hidden","hidden":true}"""

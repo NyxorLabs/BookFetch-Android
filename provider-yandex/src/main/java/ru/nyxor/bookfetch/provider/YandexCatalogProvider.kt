@@ -20,6 +20,38 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     override val accountLibraryViews get()=if(libraryEnabled) linkedSetOf(AccountLibraryView.TEXT,AccountLibraryView.ADDED_TEXT,
         AccountLibraryView.FINISHED_TEXT,AccountLibraryView.AUDIO,AccountLibraryView.COMIC,AccountLibraryView.SERIES) else emptySet()
 
+    override val supportsUnifiedAccountLibrary get()=libraryEnabled
+
+    override suspend fun unifiedAccountLibrary(): AccountLibraryPage {
+        if(!supportsUnifiedAccountLibrary) throw CatalogFailure("unavailable")
+        val token=bookToken() ?: throw CatalogFailure("auth")
+        val books=linkedMapOf<String,BookReference>()
+        var limited=false
+        for(view in listOf(AccountLibraryView.TEXT,AccountLibraryView.AUDIO,AccountLibraryView.COMIC)) {
+            var cursor: String?=null
+            val consumed=mutableSetOf<String>()
+            var pages=0
+            do {
+                if(++pages>512) throw CatalogFailure("library_invalid_response")
+                if(bookToken()!=token) throw CatalogFailure("auth")
+                val result=accountLibraryPage(view,cursor)
+                if(bookToken()!=token) throw CatalogFailure("auth")
+                val ids=result.books.map { it.id }
+                if(ids.size!=ids.distinct().size ||
+                    result.books.any { it.providerId!=id || !BookKind.downloadable(it.kind) || it.id in books } ||
+                    books.size+ids.size>30000)
+                    throw CatalogFailure("library_invalid_response")
+                result.books.forEach { books[it.id]=it }
+                limited=limited || result.limited
+                cursor=result.nextCursor
+                if(cursor!=null && (ids.isEmpty() || !consumed.add(cursor)))
+                    throw CatalogFailure("library_invalid_response")
+            } while(cursor!=null)
+        }
+        if(bookToken()!=token) throw CatalogFailure("auth")
+        return AccountLibraryPage(books.values.toList(),limited=limited)
+    }
+
     /** QA-only account library: verified read-only REST endpoints; sync cards may be incomplete. */
     override suspend fun accountLibraryPage(view: AccountLibraryView,cursor: String?): AccountLibraryPage {
         if(view !in accountLibraryViews) throw CatalogFailure("unavailable")

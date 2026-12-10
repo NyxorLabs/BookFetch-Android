@@ -33,7 +33,7 @@ internal class AccountLibraryPageState {
     var error by mutableStateOf<String?>(null)
         private set
     private val consumed=mutableSetOf<String>()
-    suspend fun load(source: BookProvider,view: AccountLibraryView,reset: Boolean=false) {
+    suspend fun load(source: BookProvider,view: AccountLibraryView?,reset: Boolean=false) {
         if(busy || (!reset && loaded && nextCursor==null)) return
         busy=true
         error=null
@@ -42,10 +42,11 @@ internal class AccountLibraryPageState {
         }
         val cursor=nextCursor
         try {
-            val result=source.accountLibraryPage(view,cursor)
+            val result=if(view==null) source.unifiedAccountLibrary() else source.accountLibraryPage(view,cursor)
             val checked=source.validateBooks(result.books)
             val ids=books.map { it.id }.toSet()
-            if(checked.map { it.id }.distinct().size!=checked.size ||
+            if((view==null && result.nextCursor!=null) ||
+                checked.map { it.id }.distinct().size!=checked.size ||
                 checked.any { it.id in ids } ||
                 result.nextCursor?.let { it==cursor || it in consumed || checked.isEmpty() }==true)
                 throw CatalogFailure("invalid")
@@ -82,7 +83,10 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
     imageLoader: ImageLoader,queue: DownloadQueue,settings: AppSettings,scope: CoroutineScope,
     modifier: Modifier,onAccounts:()->Unit,onDownloads:()->Unit) {
     val views=source.accountLibraryViews
-    var view by remember(source) { mutableStateOf(views.first()) }
+    val unified=source.supportsUnifiedAccountLibrary
+    var view by remember(source,unified) { mutableStateOf<AccountLibraryView?>(if(unified) null else views.first()) }
+    var kind by remember(source) { mutableStateOf<String?>(null) }
+    var alphabetical by remember(source) { mutableStateOf(false) }
     val state=remember(source,view) { AccountLibraryPageState() }
     val scroll=key(view) { rememberLazyListState() }
     var filter by remember(view) { mutableStateOf("") }
@@ -96,13 +100,18 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
             detailState.scroll,"",{},jobs,modifier,sources=listOf(source),onOpenDownloads=onDownloads)
         return
     }
-    val shown=state.books.filter { matchesCatalogFilter(it,filter) }
+    val shownUnsorted=state.books.filter {
+        (view!=null || kind==null || it.kind==kind) && matchesCatalogFilter(it,filter)
+    }
+    val shown=if(view==null && alphabetical) {
+        val collator=java.text.Collator.getInstance(java.util.Locale.forLanguageTag(language))
+        shownUnsorted.sortedWith(Comparator { a,b -> collator.compare(a.title,b.title).let { if(it==0) a.id.compareTo(b.id) else it } })
+    } else shownUnsorted
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(12.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp)) {
         item("paged-library-header") {
             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(if(source.id=="yandex")
-                    R.string.account_library_yandex_sync_notice else R.string.account_library_qa_notice),
+                if(!unified) Text(stringResource(R.string.account_library_qa_notice),
                     style=MaterialTheme.typography.bodySmall)
                 Row {
                     TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,true) }},
@@ -112,7 +121,12 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
                     TextButton(enabled=!state.busy,onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
                 }
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    views.forEach { option ->
+                    if(unified) {
+                        FilterChip(selected=view==null,enabled=!state.busy,onClick={view=null},
+                            label={Text(stringResource(R.string.account_library_all_books))},
+                            modifier=Modifier.testTag("library-view-ALL"))
+                    }
+                    views.filter { !unified || it==AccountLibraryView.SERIES }.forEach { option ->
                         FilterChip(selected=view==option,enabled=!state.busy,onClick={view=option},
                             label={Text(stringResource(libraryViewLabel(option)))},
                             modifier=Modifier.testTag("library-view-"+option.name))
@@ -140,15 +154,38 @@ internal fun PagedAccountLibraryScreen(source: BookProvider,jobs: List<DownloadJ
                     }
                 }
                 if(state.loaded) {
-                    Text(stringResource(R.string.search_multi_loaded,state.books.size),
-                        style=MaterialTheme.typography.bodySmall)
-                    if(state.limited) Text(stringResource(if(source.id=="yandex" &&
-                        view in setOf(AccountLibraryView.AUDIO,AccountLibraryView.COMIC))
-                        R.string.account_library_sync_partial else R.string.account_library_partial),
-                        style=MaterialTheme.typography.bodySmall)
-                    if(state.books.isNotEmpty()) CatalogFilterField(filter,!state.busy){filter=it}
-                    if(state.books.isEmpty()) Text(stringResource(if(state.limited && source.id=="yandex" &&
-                        view in setOf(AccountLibraryView.AUDIO,AccountLibraryView.COMIC))
+                    if(view==null) {
+                        val kinds=listOf(null to R.string.search_category_all,BookKind.TEXT to R.string.search_category_short_books,
+                            BookKind.AUDIO to R.string.search_category_audio,BookKind.COMIC to R.string.search_category_comic)
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            kinds.forEach { (value,label) ->
+                                val count=state.books.count { value==null || it.kind==value }
+                                FilterChip(selected=kind==value,enabled=!state.busy,onClick={kind=value},
+                                    label={Text(stringResource(R.string.search_category_count,stringResource(label),count))},
+                                    modifier=Modifier.testTag("library-kind-"+(value ?: "ALL")))
+                            }
+                        }
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(stringResource(R.string.account_library_shown,shown.size,state.books.size),
+                                style=MaterialTheme.typography.bodySmall,modifier=Modifier.weight(1f))
+                            TextButton(enabled=!state.busy,onClick={alphabetical=!alphabetical}) {
+                                Text(stringResource(if(alphabetical) R.string.account_library_sort_alphabet
+                                    else R.string.account_library_sort_source))
+                            }
+                        }
+                        if(state.limited) Text(stringResource(R.string.account_library_unified_limited),
+                            style=MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(value=filter,onValueChange={filter=it},singleLine=true,
+                            enabled=!state.busy,label={Text(stringResource(R.string.account_library_search))},
+                            modifier=Modifier.fillMaxWidth().testTag("library-search"))
+                    } else {
+                        Text(stringResource(R.string.search_multi_loaded,state.books.size),
+                            style=MaterialTheme.typography.bodySmall)
+                        if(state.limited) Text(stringResource(R.string.account_library_partial),
+                            style=MaterialTheme.typography.bodySmall)
+                        if(state.books.isNotEmpty()) CatalogFilterField(filter,!state.busy){filter=it}
+                    }
+                    if(state.books.isEmpty()) Text(stringResource(if(state.limited && view==null)
                         R.string.account_library_sync_empty else R.string.account_library_empty))
                     else if(shown.isEmpty()) Text(stringResource(R.string.catalog_filter_empty))
                 }
