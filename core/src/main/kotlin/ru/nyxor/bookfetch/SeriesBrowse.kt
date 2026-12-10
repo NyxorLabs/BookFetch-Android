@@ -40,11 +40,32 @@ object SeriesBrowse {
         project(target,candidates).books.firstOrNull()
 
     /** Direct catalog operation with explicit source identity, no seed required. */
-    suspend fun loadDirect(provider: BookProvider,target: SeriesBrowseTarget): SeriesContents {
+    suspend fun loadDirect(provider: BookProvider,target: SeriesBrowseTarget,
+        cursor: String?=null): SeriesContents {
         if (provider.id!=target.providerId || !provider.supportsSeriesById ||
             target.membership.id.isBlank()) throw CatalogFailure("unavailable")
-        val response=provider.seriesById(target.membership.id)
-        return project(target,provider.validateBooks(response.books),response.limited)
+        val response=provider.seriesPage(target.membership.id,cursor)
+        val checked=project(target,provider.validateBooks(response.books),response.limited)
+        val valid=checked.books.size==response.books.size && checked.books.all { it.position!=null }
+        return checked.copy(limited=checked.limited || !valid || response.nextCursor!=null,
+            nextCursor=response.nextCursor.takeIf { valid },totalItems=response.totalItems)
+    }
+
+    /** Reject overlapping pages, changed totals and stalled cursors rather than
+     * hiding data loss behind deduplication. Retain all previously loaded editions. */
+    fun appendPage(target: SeriesBrowseTarget,current: SeriesContents,page: SeriesContents): SeriesContents {
+        val cursor=current.nextCursor ?: return current
+        val previousIds=current.books.map { it.id }.toSet()
+        val total=current.totalItems
+        val count=current.books.size.toLong()+page.books.size
+        val invalid=total==null || page.totalItems!=total || count>total.toLong() ||
+            page.books.isEmpty() || page.books.any { it.id in previousIds } ||
+            page.nextCursor==cursor || (page.nextCursor!=null && count>=total.toLong())
+        if(invalid) return current.copy(limited=true,nextCursor=null)
+        val merged=project(target,current.books+page.books,page.limited || page.nextCursor!=null || count!=total.toLong())
+        val valid=merged.books.size.toLong()==count && merged.books.all { it.position!=null }
+        return if(valid) merged.copy(nextCursor=page.nextCursor,totalItems=total)
+            else current.copy(limited=true,nextCursor=null)
     }
 
     /** Existing provider operation; no speculative lookup by series title or guessed ID. */

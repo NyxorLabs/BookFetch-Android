@@ -28,14 +28,28 @@ internal object FoundationSeriesProtocol {
         return found.values.toList()
     }
 
-    /** Facets uses top-level pagination/counters, not search extra.next_offset.
-     * Only the first-page wire contract is live-confirmed. Never follow next_page URLs. */
-    fun normalizeFacets(detail: JSONObject,payload: JSONObject,seriesId: String): SeriesContents {
+    const val PAGE_SIZE=24
+
+    /** First-page parameters are observed; offset continuation is pending live QA.
+     * Never follow arbitrary next_page URLs. Advance only after a full valid page
+     * with explicit continuation and consistent counts. */
+    fun normalizeFacets(detail: JSONObject,payload: JSONObject,seriesId: String,
+        offset: Int=0): SeriesContents {
+        require(offset>=0 && offset%PAGE_SIZE==0)
         val result=normalize(detail,payload,seriesId)
         val pagination=payload.optJSONObject("pagination")
         val terminal=pagination!=null && pagination.has("next_page") && pagination.isNull("next_page")
+        val hasNext=pagination!=null && pagination.has("next_page") && !pagination.isNull("next_page")
         val total=(payload.optJSONObject("counters")?.opt("all") as? Int)?.takeIf { it>=0 }
-        return result.copy(limited=result.limited || !terminal || total!=result.books.size)
+        val count=payload.getJSONArray("data").length()
+        val end=offset.toLong()+count
+        val valid=total!=null && detail.opt("arts_count")==total &&
+            count==result.books.size && count<=PAGE_SIZE && end<=total.toLong() &&
+            result.books.all { it.position!=null && BookKind.downloadable(it.kind) }
+        val cursor=if(valid && hasNext && count==PAGE_SIZE && end<requireNotNull(total).toLong())
+            end.toString() else null
+        return result.copy(limited=!(valid && terminal && end==total?.toLong()),
+            nextCursor=cursor,totalItems=total)
     }
 
     /** The default around response can be unordered or incomplete.

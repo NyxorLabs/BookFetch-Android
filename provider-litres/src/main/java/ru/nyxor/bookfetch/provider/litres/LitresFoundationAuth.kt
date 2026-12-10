@@ -146,10 +146,11 @@ internal class LitresFoundationAuth(
                 guestSearchState = fresh
             }
 
-    /** Public catalog only: the observed series ID and first-page facets request. */
-    @Synchronized fun seriesById(seriesId: String): SeriesContents {
+    /** Public catalog only. Continuation stays on the same facets endpoint. */
+    @Synchronized fun seriesById(seriesId: String,offset: Int=0): SeriesContents {
         if (!validAppId()) throw CatalogFailure("auth")
-        if (!seriesId.matches(Regex("[1-9][0-9]{0,17}"))) throw CatalogFailure("invalid")
+        if (!seriesId.matches(Regex("[1-9][0-9]{0,17}")) ||
+            offset<0 || offset%FoundationSeriesProtocol.PAGE_SIZE!=0) throw CatalogFailure("invalid")
         return try {
             val state=guestState()
             val detail=data(request(state,Endpoint.SERIES_DETAIL,segments=listOf(seriesId)))
@@ -157,9 +158,9 @@ internal class LitresFoundationAuth(
             require((raw is Int || raw is Long) && raw.toString()==seriesId)
             val payload=apiPayload(request(state,Endpoint.SERIES_FACETS,
                 segments=listOf(seriesId,"arts","facets"),
-                query=listOf("is_for_pda" to "false","limit" to "24",
-                    "o" to "order_in_series_asc","offset" to "0","show_unavailable" to "true")))
-            FoundationSeriesProtocol.normalizeFacets(detail,payload,seriesId)
+                query=listOf("is_for_pda" to "false","limit" to FoundationSeriesProtocol.PAGE_SIZE.toString(),
+                    "o" to "order_in_series_asc","offset" to offset.toString(),"show_unavailable" to "true")))
+            FoundationSeriesProtocol.normalizeFacets(detail,payload,seriesId,offset)
         } catch(e: ProtocolError) {
             throw CatalogFailure(when(val reason=e.result) {
                 is FoundationAuthResult.Rejected -> when(reason.status) {

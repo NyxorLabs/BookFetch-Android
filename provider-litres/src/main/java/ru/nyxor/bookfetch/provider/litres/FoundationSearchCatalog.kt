@@ -191,7 +191,7 @@ internal object FoundationSearchProtocol {
 internal class FoundationSearchCatalog private constructor(
     private val request: (String, Int) -> SearchPage,
     private val unifiedRequest: (SearchRequest, Int) -> SearchResponse,
-    private val directSeriesRequest: ((String)->SeriesContents)? = null
+    private val directSeriesRequest: ((String,Int)->SeriesContents)? = null
 ) : BookProvider {
     private var exportAccount: FoundationAccount? = null
 
@@ -210,9 +210,13 @@ internal class FoundationSearchCatalog private constructor(
     override val publicSearch = true
     override val maxLoadedSearchResults: Int? = null
     override val supportsSeriesById get() = directSeriesRequest!=null
-    override suspend fun seriesById(seriesId: String): SeriesContents = withContext(Dispatchers.IO) {
+    override suspend fun seriesById(seriesId: String): SeriesContents = seriesPage(seriesId,null)
+    override suspend fun seriesPage(seriesId: String,cursor: String?): SeriesContents = withContext(Dispatchers.IO) {
         val load=directSeriesRequest ?: throw CatalogFailure("unavailable")
-        load(seriesId)
+        val offset=if(cursor==null) 0 else cursor.toIntOrNull()?.takeIf {
+            it>0 && it.toString()==cursor && it%FoundationSeriesProtocol.PAGE_SIZE==0
+        } ?: throw CatalogFailure("invalid")
+        load(seriesId,offset)
     }
     override val supportsSeriesFromBook get() = exportAccount != null
     override suspend fun seriesMemberships(bookId: String) = withContext(Dispatchers.IO) {

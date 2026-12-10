@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import ru.nyxor.bookfetch.provider.*
 
@@ -53,8 +54,38 @@ internal class SeriesBrowseUiState(val target: SeriesBrowseTarget,candidates: Li
             // Preserve explicit known members even when a server returns a partial page.
             val previous=contents.books
             val merged=(result.books+previous).distinctBy { it.id }
-            contents=SeriesBrowse.project(target,merged,result.limited || merged.size!=result.books.size)
+            contents=if(provider.supportsSeriesById) result
+                else SeriesBrowse.project(target,merged,result.limited || merged.size!=result.books.size)
+            selection=selection.intersect(contents.books.map { it.id }.toSet())
             loaded=true
+        } catch(e: CancellationException) { throw e }
+        catch(e: CatalogFailure) { error=e.code }
+        catch(_: Exception) { error="invalid" }
+        finally { busy=false }
+    }
+
+    suspend fun loadMore(provider: BookProvider,all: Boolean) {
+        if(busy || contents.nextCursor==null || !provider.supportsSeriesById) return
+        busy=true
+        error=null
+        try {
+            val visited=mutableSetOf<String>()
+            do {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val cursor=contents.nextCursor ?: break
+                if(!visited.add(cursor)) {
+                    contents=contents.copy(limited=true,nextCursor=null)
+                    error="invalid"
+                    break
+                }
+                val before=contents
+                val page=SeriesBrowse.loadDirect(provider,target,cursor)
+                contents=SeriesBrowse.appendPage(target,before,page)
+                if(contents.books.size==before.books.size) {
+                    error="invalid"
+                    break
+                }
+            } while(all && contents.nextCursor!=null)
         } catch(e: CancellationException) { throw e }
         catch(e: CatalogFailure) { error=e.code }
         catch(_: Exception) { error="invalid" }
@@ -102,7 +133,9 @@ internal fun SeriesBrowseDialog(provider: BookProvider,state: SeriesBrowseUiStat
                             style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
                     }
                 }
-                Text(stringResource(R.string.search_multi_loaded,state.contents.books.size),
+                val total=state.contents.totalItems
+                Text(if(total!=null) stringResource(R.string.series_loaded_total,state.contents.books.size,total)
+                    else stringResource(R.string.search_multi_loaded,state.contents.books.size),
                     style=MaterialTheme.typography.bodySmall)
                 if(state.contents.limited) Text(stringResource(R.string.series_browse_partial),
                     style=MaterialTheme.typography.bodySmall)
@@ -114,6 +147,12 @@ internal fun SeriesBrowseDialog(provider: BookProvider,state: SeriesBrowseUiStat
                     }
                 } else if(state.contents.limited) {
                     Text(stringResource(R.string.series_browse_no_seed),style=MaterialTheme.typography.bodySmall)
+                }
+                if(state.contents.nextCursor!=null) {
+                    OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.loadMore(provider,true) }},
+                        modifier=Modifier.fillMaxWidth().testTag("series-load-all")) {
+                        Text(stringResource(R.string.series_load_all))
+                    }
                 }
                 if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.error?.let { code ->
@@ -180,6 +219,12 @@ internal fun SeriesBrowseDialog(provider: BookProvider,state: SeriesBrowseUiStat
                                 }
                             }
                         }
+                    }
+                }
+                if(state.contents.nextCursor!=null) {
+                    OutlinedButton(enabled=!state.busy,onClick={scope.launch { state.loadMore(provider,false) }},
+                        modifier=Modifier.fillMaxWidth().testTag("series-load-more")) {
+                        Text(stringResource(R.string.series_load_more))
                     }
                 }
             }

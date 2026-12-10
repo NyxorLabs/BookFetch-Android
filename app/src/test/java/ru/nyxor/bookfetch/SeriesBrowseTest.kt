@@ -78,6 +78,26 @@ class SeriesBrowseTest {
         Unit
     }
 
+    @Test fun appendPagesRejectOverlapOrChangedCountAndPreserveOrdering() {
+        val current=SeriesContents(listOf(first),true,"next",3)
+        val middle=SeriesContents(listOf(book("3",BookKind.AUDIO,1)),true,"last",3)
+        val merged=SeriesBrowse.appendPage(target,current,middle)
+        assertEquals("last",merged.nextCursor)
+        assertTrue(merged.limited)
+        val last=SeriesContents(listOf(book("2",BookKind.TEXT,2)),false,null,3)
+        val complete=SeriesBrowse.appendPage(target,merged,last)
+        assertEquals(listOf("1","2","3"),complete.books.map { it.id })
+        assertFalse(complete.limited)
+        assertNull(complete.nextCursor)
+        for(bad in listOf(middle.copy(books=listOf(first)),middle.copy(nextCursor="next"),
+            middle.copy(totalItems=4),middle.copy(books=emptyList()))) {
+            val stopped=SeriesBrowse.appendPage(target,current,bad)
+            assertEquals(current.books,stopped.books)
+            assertTrue(stopped.limited)
+            assertNull(stopped.nextCursor)
+        }
+    }
+
     @Test fun directSeriesDoesNotNeedKnownBook()=runBlocking {
         var calls=0
         val provider=object: BookProvider {

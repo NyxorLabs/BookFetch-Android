@@ -42,7 +42,8 @@ data class BookReference(
     val seriesIdentity: SeriesReference? = null
 )
 
-data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false)
+data class SeriesContents(val books: List<BookReference>, val limited: Boolean = false,
+    val nextCursor: String? = null, val totalItems: Int? = null)
 
 data class SerialEpisode(val id: String, val position: Int, val title: String, val readable: Boolean?, val exportBlocked: Boolean = false)
 data class SerialContents(val total: Int?, val readable: Boolean?, val episodes: List<SerialEpisode>)
@@ -116,6 +117,9 @@ interface BookProvider {
     suspend fun seriesMemberships(bookId: String): List<SeriesReference> = throw CatalogFailure("unavailable")
     suspend fun seriesForBook(bookId: String, seriesId: String): SeriesContents = throw CatalogFailure("unavailable")
     suspend fun seriesById(seriesId: String): SeriesContents = throw CatalogFailure("unavailable")
+    /** Optional pagination for direct series discovery. Cursor is owned by the provider. */
+    suspend fun seriesPage(seriesId: String,cursor: String?): SeriesContents =
+        if(cursor==null) seriesById(seriesId) else throw CatalogFailure("unavailable")
     suspend fun serial(bookId: String): SerialContents = throw CatalogFailure("unavailable")
 }
 

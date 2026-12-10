@@ -26,6 +26,32 @@ class FoundationSeriesTest {
         assertTrue(FoundationSeriesProtocol.normalizeFacets(detail,complete,"813185").limited)
     }
 
+    @Test fun continuationRequiresFullPageAndConsistentTotals() {
+        val largeDetail=JSONObject().put("id",813185).put("arts_count",26)
+        fun page(start: Int,count: Int,next: Boolean): JSONObject {
+            val rows=org.json.JSONArray()
+            repeat(count) { index ->
+                val position=start+index+1
+                rows.put(JSONObject().put("id",position).put("title","Book "+position)
+                    .put("art_type",0).put("series",org.json.JSONArray().put(JSONObject()
+                        .put("id",813185).put("name","Fixture").put("art_order",position))))
+            }
+            return JSONObject().put("data",rows).put("counters",JSONObject().put("all",26))
+                .put("pagination",JSONObject().put("next_page",if(next) "opaque" else JSONObject.NULL))
+        }
+        val first=FoundationSeriesProtocol.normalizeFacets(largeDetail,page(0,24,true),"813185")
+        assertEquals("24",first.nextCursor)
+        assertEquals(26,first.totalItems)
+        assertTrue(first.limited)
+        val last=FoundationSeriesProtocol.normalizeFacets(largeDetail,page(24,2,false),"813185",24)
+        assertFalse(last.limited)
+        assertNull(last.nextCursor)
+        assertEquals(listOf("25","26"),last.books.map { it.id })
+        assertNull(FoundationSeriesProtocol.normalizeFacets(largeDetail,page(0,23,true),"813185").nextCursor)
+        val wrong=page(0,24,true).put("counters",JSONObject().put("all",27))
+        assertNull(FoundationSeriesProtocol.normalizeFacets(largeDetail,wrong,"813185").nextCursor)
+    }
+
     @Test fun guestDirectSeriesUsesObservedPathWithoutSeed() {
         val requests=mutableListOf<okhttp3.Request>()
         val client=LitresFoundationAuth("1") { request ->
@@ -60,6 +86,11 @@ class FoundationSeriesTest {
         assertEquals("0",requests.last().url.queryParameter("offset"))
         assertEquals("order_in_series_asc",requests.last().url.queryParameter("o"))
         assertTrue(requests.all { it.method=="GET" })
+        client.seriesById("813185",24)
+        assertEquals("24",requests.last().url.queryParameter("offset"))
+        assertEquals("24",requests.last().url.queryParameter("limit"))
+        assertEquals("order_in_series_asc",requests.last().url.queryParameter("o"))
+        assertEquals(6,requests.size)
     }
 
     @Test fun sortsMixedEditionsByKindAndOrder() {
