@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3a178b40e40992a174920d8881d9954d0c636d91
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
