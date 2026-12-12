@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -67,6 +70,13 @@ class MainActivity : AppCompatActivity() {
                 AppTheme.LIGHT -> false
                 AppTheme.DARK -> true
             }
+            // App theme can override the OS theme; edge-to-edge icons must follow it.
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
             MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B5FF))
                 else lightColorScheme(primary = Color(0xFF5635B5))) {
                 BookFetchApp(app, settings, openDownloads, { openDownloads = false }, app.downloadQueue) { providerId -> accountLogins[providerId]?.invoke() }
@@ -81,6 +91,44 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
     DOWNLOADS(R.string.downloads, Icons.Default.KeyboardArrowDown, R.string.downloads_empty),
     LIBRARY(R.string.library, Icons.Default.Favorite, R.string.library_empty),
     SETTINGS(R.string.settings, Icons.Default.Settings, R.string.settings_empty)
+}
+
+// At narrow widths or larger font scales, allow the bar to grow with wrapped
+// labels rather than hiding destinations or shrinking the user's text.
+@Composable
+internal fun CompactBottomNavigation(selectedName: String, onSelect: (String) -> Unit) {
+    Surface(color = NavigationBarDefaults.containerColor) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().height(IntrinsicSize.Min).selectableGroup(),
+            verticalAlignment = Alignment.Top
+        ) {
+            Page.entries.forEach { item ->
+                val selected = selectedName == item.name
+                val label = stringResource(item.title)
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 80.dp)
+                        .testTag("nav-" + item.name)
+                        .selectable(selected = selected, onClick = { onSelect(item.name) }, role = Role.Tab)
+                        .padding(horizontal = 2.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(percent = 50),
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                    ) {
+                        Box(Modifier.widthIn(max = 56.dp).fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
+                            Icon(item.icon, contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,13 +179,16 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
             topBar={if(!shortWide) TopAppBar(title={Text(stringResource(R.string.app_name))},
                 expandedHeight=if(page==Page.SEARCH && useUnifiedSearch) 48.dp else 64.dp)},
             bottomBar={
-                if(!wide) NavigationBar {
-                    Page.entries.forEach { item ->
-                        val label=stringResource(item.title)
-                        NavigationBarItem(selected=page==item,onClick={selected=item.name},
-                            modifier=Modifier.testTag("nav-"+item.name),
-                            icon={Icon(item.icon,contentDescription=if(compactLabels && page!=item) label else null)},
-                            label={Text(label,maxLines=2)},alwaysShowLabel=!compactLabels)
+                if (!wide) {
+                    if (compactLabels) CompactBottomNavigation(page.name) { selected=it }
+                    else NavigationBar {
+                        Page.entries.forEach { item ->
+                            val label=stringResource(item.title)
+                            NavigationBarItem(selected=page==item,onClick={selected=item.name},
+                                modifier=Modifier.testTag("nav-"+item.name),
+                                icon={Icon(item.icon,contentDescription=null)},
+                                label={Text(label,maxLines=2,textAlign=TextAlign.Center)},alwaysShowLabel=true)
+                        }
                     }
                 }
             }
