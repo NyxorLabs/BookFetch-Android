@@ -199,6 +199,24 @@ if [[ "${BOOKFETCH_AUDIO_ONLY:-0}" == 1 ]]; then
     timeout 120 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/audio-qa-outputs" "$OUT/audio-outputs"
     exit 0
 fi
+if [[ "${BOOKFETCH_MIGRATION_ONLY:-0}" == 1 ]]; then
+    set +e
+    timeout 900 "$ADB" shell am instrument -w -r \
+        -e class 'ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs' \
+        "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" \
+        | tee "$OUT/migration-instrumentation.txt"
+    instrument_rc=${PIPESTATUS[0]}
+    python3 native/mp3/instrumentation_report.py "$OUT/migration-instrumentation.txt" \
+        "$OUT/migration-instrumentation-summary.json" migration
+    parser_rc=$?
+    timeout 120 "$ADB" shell run-as "$PACKAGE" sh -c 'ls -la databases files 2>/dev/null' \
+        > "$OUT/migration-app-storage.txt" 2>&1
+    set -e
+    if (( instrument_rc != 0 || parser_rc != 0 )); then
+        exit 1
+    fi
+    exit 0
+fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
         -e class 'ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest' \

@@ -181,6 +181,11 @@ def main():
         }
         audio.add(("ru.nyxor.bookfetch.AudioQaExportTest", "exportNativeOutputsForFfprobe"))
         report = parse(raw, audio, exact=True)
+    elif len(sys.argv) == 4 and sys.argv[3] == "migration":
+        report = parse(raw, {
+            ("ru.nyxor.bookfetch.AudioIntegrationTest",
+             "actualRoomVersion8DatabaseMigratesWithoutLosingJobs")
+        }, exact=True)
     elif len(sys.argv) == 3:
         report = parse(raw)
     else:
