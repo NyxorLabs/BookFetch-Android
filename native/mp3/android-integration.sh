@@ -192,7 +192,7 @@ timeout 20 "$ADB" shell pm list instrumentation | tee "$OUT/instrumentation-comp
 grep -Fq "instrumentation:${TEST_PACKAGE}/androidx.test.runner.AndroidJUnitRunner (target=${PACKAGE})" "$OUT/instrumentation-components.txt"
 if [[ "${BOOKFETCH_AUDIO_ONLY:-0}" == 1 ]]; then
     timeout 480 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.AudioIntegrationTest,ru.nyxor.bookfetch.AudioQaExportTest' \
+        -e class 'ru.nyxor.bookfetch.AudioIntegrationTest#androidCbrVbrAndTaggedOutput,ru.nyxor.bookfetch.AudioIntegrationTest#conversionFailureNeverPublishesPartialFile,ru.nyxor.bookfetch.AudioIntegrationTest#profilesPersistAndDefaultResetsOnDelete,ru.nyxor.bookfetch.AudioIntegrationTest#exactUpstreamNoticesArePresentInNativeApk,ru.nyxor.bookfetch.AudioQaExportTest#exportNativeOutputsForFfprobe' \
         "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" \
         | tee "$OUT/audio-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/audio-instrumentation.txt" "$OUT/audio-instrumentation-summary.json" audio

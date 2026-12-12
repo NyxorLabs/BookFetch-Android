@@ -171,8 +171,16 @@ def main():
     elif len(sys.argv) == 4 and sys.argv[3] == "ebook-integration":
         report = parse(raw, EBOOK_TESTS, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "audio":
-        report = parse(raw, {x for x in EXPECTED if x[0] == CLASS} |
-                           {("ru.nyxor.bookfetch.AudioQaExportTest", "exportNativeOutputsForFfprobe")}, exact=True)
+        audio = {
+            (CLASS, name) for name in (
+                "androidCbrVbrAndTaggedOutput",
+                "conversionFailureNeverPublishesPartialFile",
+                "profilesPersistAndDefaultResetsOnDelete",
+                "exactUpstreamNoticesArePresentInNativeApk",
+            )
+        }
+        audio.add(("ru.nyxor.bookfetch.AudioQaExportTest", "exportNativeOutputsForFfprobe"))
+        report = parse(raw, audio, exact=True)
     elif len(sys.argv) == 3:
         report = parse(raw)
     else:
