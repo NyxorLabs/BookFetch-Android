@@ -22,6 +22,8 @@ getent group kvm
 OUT="$RUNNER_TEMP/bookfetch-emulator"
 mkdir -p "$OUT"
 exec > >(tee -a "$OUT/startup.log") 2>&1
+PACKAGE="${BOOKFETCH_ANDROID_PACKAGE:-ru.nyxor.bookfetch}"
+TEST_PACKAGE="${PACKAGE}.test"
 EMULATOR="$ANDROID_HOME/emulator/emulator"
 ADB="$ANDROID_HOME/platform-tools/adb"
 IMAGE='system-images;android-29;default;x86_64'
@@ -187,7 +189,16 @@ test -s "$TEST"
 timeout 120 "$ADB" install -r -t "$APP"
 timeout 120 "$ADB" install -r -t "$TEST"
 timeout 20 "$ADB" shell pm list instrumentation | tee "$OUT/instrumentation-components.txt"
-grep -Fq 'instrumentation:ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner (target=ru.nyxor.bookfetch)' "$OUT/instrumentation-components.txt"
+grep -Fq "instrumentation:${TEST_PACKAGE}/androidx.test.runner.AndroidJUnitRunner (target=${PACKAGE})" "$OUT/instrumentation-components.txt"
+if [[ "${BOOKFETCH_AUDIO_ONLY:-0}" == 1 ]]; then
+    timeout 480 "$ADB" shell am instrument -w -r \
+        -e class 'ru.nyxor.bookfetch.AudioIntegrationTest,ru.nyxor.bookfetch.AudioQaExportTest' \
+        "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" \
+        | tee "$OUT/audio-instrumentation.txt"
+    python3 native/mp3/instrumentation_report.py "$OUT/audio-instrumentation.txt" "$OUT/audio-instrumentation-summary.json" audio
+    timeout 120 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/audio-qa-outputs" "$OUT/audio-outputs"
+    exit 0
+fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
         -e class 'ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest' \

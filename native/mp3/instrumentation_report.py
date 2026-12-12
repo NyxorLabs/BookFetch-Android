@@ -170,6 +170,9 @@ def main():
         report = parse(raw, SWITCH_TEST, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "ebook-integration":
         report = parse(raw, EBOOK_TESTS, exact=True)
+    elif len(sys.argv) == 4 and sys.argv[3] == "audio":
+        report = parse(raw, {x for x in EXPECTED if x[0] == CLASS} |
+                           {("ru.nyxor.bookfetch.AudioQaExportTest", "exportNativeOutputsForFfprobe")}, exact=True)
     elif len(sys.argv) == 3:
         report = parse(raw)
     else:

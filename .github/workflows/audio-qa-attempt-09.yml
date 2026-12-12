@@ -1,0 +1,74 @@
+name: Audio QA attempt-09
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/audio-attempt-09]
+
+permissions:
+  contents: read
+
+jobs:
+  audio-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3a178b40e40992a174920d8881d9954d0c636d91
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK and pinned NDK
+        run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358'
+      - name: Install host audio tools
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffprobe -version
+      - name: Build isolated app and androidTest APK pair
+        run: bash scripts/build_physical_qa.sh "$RUNNER_TEMP/bookfetch-audio-qa" media
+      - name: Verify APK pair and publish as CI-only artifacts
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bookfetch-audio-qa"
+          test -s "$out/yandex.apk"
+          test -s "$out/yandex-test.apk"
+          grep -Fq 'package=ru.nyxor.bookfetch.qa.media' "$out/yandex-manifest.xml"
+          grep -Fq 'package=ru.nyxor.bookfetch.qa.media.test' "$out/yandex-test-manifest.xml"
+          sha256sum "$out/yandex.apk" "$out/yandex-test.apk" > "$out/APK-SHA256SUMS.txt"
+      - name: Run AudioIntegrationTest through Android-QA emulator
+        env:
+          BOOKFETCH_AUDIO_ONLY: '1'
+          BOOKFETCH_ANDROID_PACKAGE: ru.nyxor.bookfetch.qa.media
+        run: bash native/mp3/android-integration.sh
+      - name: ffprobe and fully decode generated outputs
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bookfetch-emulator/audio-outputs"
+          mkdir -p "$out"
+          : > "$out/ffprobe.txt"
+          for file in "$out"/*.mp3; do
+            test -s "$file"
+            ffprobe -v error -show_format -show_streams -of json "$file" | tee -a "$out/ffprobe.txt"
+            ffmpeg -v error -i "$file" -map 0:a:0 -f null -
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BookFetch-audio-QA-attempt-09
+          path: |
+            ${{ runner.temp }}/bookfetch-audio-qa/
+            ${{ runner.temp }}/bookfetch-emulator/audio-instrumentation.txt
+            ${{ runner.temp }}/bookfetch-emulator/audio-instrumentation-summary.json
+            ${{ runner.temp }}/bookfetch-emulator/audio-outputs/
+            ${{ runner.temp }}/bookfetch-emulator/startup.log
+            ${{ runner.temp }}/bookfetch-emulator/logcat.txt
+          if-no-files-found: warn
+          retention-days: 14
