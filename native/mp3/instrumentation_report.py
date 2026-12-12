@@ -101,6 +101,7 @@ EBOOK_TESTS |= PRESENCE_TESTS
 EXPECTED |= PRESENCE_TESTS
 SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
     "shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection",
+    "compactBottomNavigationKeepsAllLabelsAtLargeFont",
     "choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable",
     "groupedSettingsExposeExistingControlsAndSourceShortcuts",
     "settingsSectionExpandsAndFitsLargeFont",
