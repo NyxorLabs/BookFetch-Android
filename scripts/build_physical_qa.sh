@@ -27,7 +27,9 @@ if [[ "$mode" == media ]]; then
   root="$RUNNER_TEMP/bookfetch-qa-native"
   fixture="$RUNNER_TEMP/bookfetch-qa-media-fixtures"
   bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$root"
-  bash native/mp3/stage.sh "$root"
+  # The QA version is conditional in app/build.gradle.kts, so pass the exact
+  # baseline version explicitly instead of relying on the release-only parser.
+  bash native/mp3/stage.sh "$root" "1.2.0-alpha.70.4-qa"
   gradle --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > "$root/corresponding-source/release-runtime-dependencies.txt"
   python3 native/mp3/release_notices.py graph "$root/corresponding-source/release-runtime-dependencies.txt"
   bash native/mp3/test-fixtures.sh "$fixture"
