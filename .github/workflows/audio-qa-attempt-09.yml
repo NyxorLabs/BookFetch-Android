@@ -40,8 +40,8 @@ jobs:
           out="$RUNNER_TEMP/bookfetch-audio-qa"
           test -s "$out/yandex.apk"
           test -s "$out/yandex-test.apk"
-          grep -Fq 'package=ru.nyxor.bookfetch.qa.media' "$out/yandex-manifest.xml"
-          grep -Fq 'package=ru.nyxor.bookfetch.qa.media.test' "$out/yandex-test-manifest.xml"
+          grep -Fq 'package="ru.nyxor.bookfetch.qa.media"' "$out/yandex-manifest.xml"
+          grep -Fq 'package="ru.nyxor.bookfetch.qa.media.test"' "$out/yandex-test-manifest.xml"
           sha256sum "$out/yandex.apk" "$out/yandex-test.apk" > "$out/APK-SHA256SUMS.txt"
       - name: Run AudioIntegrationTest through Android-QA emulator
         env:
