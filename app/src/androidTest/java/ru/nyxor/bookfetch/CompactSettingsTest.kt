@@ -46,6 +46,34 @@ class CompactSettingsTest {
         compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
     }
 
+    @Test fun compactBottomNavigationKeepsAllLabelsAtLargeFont() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val destinations = listOf(
+            "SEARCH" to R.string.search, "CATALOGS" to R.string.catalogs,
+            "DOWNLOADS" to R.string.downloads, "LIBRARY" to R.string.library,
+            "SETTINGS" to R.string.settings
+        )
+        compose.setContent {
+            MaterialTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                    var selected by remember { mutableStateOf("SEARCH") }
+                    Box(Modifier.width(320.dp)) {
+                        CompactBottomNavigation(selected) { selected = it }
+                    }
+                }
+            }
+        }
+        for ((route, label) in destinations) {
+            compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("nav-" + route).assertIsDisplayed().performClick().assertIsSelected()
+        }
+        compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
+        for ((_, label) in destinations) {
+            compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
+        }
+    }
+
     @Test fun choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val dark=context.getString(R.string.dark)
