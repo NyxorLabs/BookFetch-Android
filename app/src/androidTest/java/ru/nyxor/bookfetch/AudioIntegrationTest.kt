@@ -250,7 +250,7 @@ class AudioIntegrationTest {
                     db.version=8
                 }
                 fun open()=Room.databaseBuilder(context,BookFetchDatabase::class.java,name)
-                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11,BookFetchDatabase.MIGRATION_11_12,BookFetchDatabase.MIGRATION_12_13).build()
+                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11,BookFetchDatabase.MIGRATION_11_12,BookFetchDatabase.MIGRATION_12_13,BookFetchDatabase.MIGRATION_13_14).build()
                 val migrated=open()
                 try {
                     val old=requireNotNull(migrated.downloads().find("old"))
