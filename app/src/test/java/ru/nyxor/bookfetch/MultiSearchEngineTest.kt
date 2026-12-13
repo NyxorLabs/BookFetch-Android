@@ -67,6 +67,76 @@ class MultiSearchEngineTest {
         Unit
     }
 
+    @Test fun combinedResultsRankExactTitlesAndAlternateEquivalentMatches() = runBlocking {
+        val a = Fixture("a") {
+            SearchResponse(listOf(
+                BookReference("a","weak","Unrelated",authors=listOf("Other")),
+                BookReference("a","exact1","Ёлка!"),
+                BookReference("a","exact2","Елка"),
+                BookReference("a","credit","Winter stories",authors=listOf("Елка")),
+                BookReference("a","phrase","Большая ёлка")
+            ))
+        }
+        val b = Fixture("b") {
+            SearchResponse(listOf(
+                BookReference("b","exact1","ЕЛКА"),
+                BookReference("b","exact2","Елка"),
+                BookReference("b","phrase","Новая ёлка"),
+                BookReference("b","weak","Other title")
+            ))
+        }
+        val registry = ProviderRegistry(listOf(a,b))
+        val done = MultiSearchEngine.start(registry,setOf("b","a"),SearchRequest("ёлка")).finish()
+        assertEquals(listOf("a:exact1","b:exact1","a:exact2","b:exact2",
+            "a:credit","a:phrase","b:phrase","a:weak","b:weak"),
+            done.books.map { it.providerId+":"+it.id })
+        assertEquals(listOf("weak","exact1","exact2","credit","phrase"),done.visible("a").map { it.id })
+        assertEquals(9,done.books.size)
+        val single = MultiSearchEngine.start(registry,setOf("a"),SearchRequest("ёлка")).finish()
+        assertEquals(single.visible("a"),single.books)
+    }
+
+    @Test fun combinedResultsRecognizeReversedAuthorAndNarratorNames() = runBlocking {
+        val a = Fixture("a") {
+            SearchResponse(listOf(
+                BookReference("a","weak","Пётр"),
+                BookReference("a","author","Book",authors=listOf("Пётр Иванов")),
+                BookReference("a","narrator","Audio",narrators=listOf("Петр Иванов"))
+            ))
+        }
+        val b = Fixture("b") {
+            SearchResponse(listOf(
+                BookReference("b","person","Иванов Петр",kind=BookKind.PERSON),
+                BookReference("b","title","Иванов Пётр: биография")
+            ))
+        }
+        val done = MultiSearchEngine.start(ProviderRegistry(listOf(a,b)),setOf("a","b"),
+            SearchRequest("Иванов Пётр")).finish()
+        assertEquals(listOf("person","author","narrator","title","weak"),done.books.map { it.id })
+    }
+
+    @Test fun combinedPaginationRetainsEveryEditionAndSourceCursor() = runBlocking {
+        val a = Fixture("a") { request ->
+            if(request.cursor==null) SearchResponse(listOf(BookReference("a","a1","Related")),nextCursor="a-next")
+            else SearchResponse(listOf(BookReference("a","same","Exact")))
+        }
+        val b = Fixture("b") { request ->
+            if(request.cursor==null) SearchResponse(listOf(BookReference("b","same","Exact")),nextCursor="b-next")
+            else SearchResponse(listOf(BookReference("b","b2","Exact")))
+        }
+        val registry = ProviderRegistry(listOf(a,b))
+        val first = MultiSearchEngine.start(registry,setOf("a","b"),SearchRequest("Exact")).finish()
+        assertEquals(listOf("b:same","a:a1"),first.books.map { it.providerId+":"+it.id })
+        val next = MultiSearchEngine.more(registry,first,setOf("a")).finish()
+        assertEquals(listOf("a:same","b:same","a:a1"),next.books.map { it.providerId+":"+it.id })
+        assertEquals("b-next",next.sources.getValue("b").results.cursor)
+        assertEquals(1,b.requests.size)
+        val done = MultiSearchEngine.more(registry,next,setOf("b")).finish()
+        assertEquals(listOf("a:same","b:same","b:b2","a:a1"),done.books.map { it.providerId+":"+it.id })
+        assertEquals(listOf(null,"a-next"),a.requests.map { it.cursor })
+        assertEquals(listOf(null,"b-next"),b.requests.map { it.cursor })
+    }
+
     @Test fun errorsAndRetryAreIndependentAndTotalsRemainUnknown() = runBlocking {
         var fail=true
         val a=Fixture("a") {
