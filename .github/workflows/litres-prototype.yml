@@ -1,7 +1,7 @@
 name: LitRes prototype CI
 on:
   push:
-    branches: [feature/litres-001, qa/ui-alpha70-5, qa/ui-alpha70-6, qa/ui-alpha70-7, qa/ui-alpha70-8, qa/ui-alpha70-9, qa/ui-alpha70-10, qa/ui-alpha70-11, qa/ui-alpha71]
+    branches: [feature/litres-001, qa/ui-alpha70-5, qa/ui-alpha70-6, qa/ui-alpha70-7, qa/ui-alpha70-8, qa/ui-alpha70-9, qa/ui-alpha70-10, qa/ui-alpha70-11, qa/ui-alpha71, qa/ui-alpha72]
   workflow_dispatch:
 permissions:
   contents: read

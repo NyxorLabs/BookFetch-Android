@@ -124,3 +124,46 @@ internal class TranscodeEtaEstimator {
         return countdown(nowMs)
     }
 }
+
+/** A short-window estimate from observed byte counters. Multi-part transfers
+ * use only the current part; a change of part, attempt, stage, or a counter
+ * rollback invalidates the sample. It is not a measured network line rate. */
+internal data class TransferTimingSample(val bytesPerSecond: Long,val remainingMs: Long?,val currentPart: Boolean)
+
+internal class TransferRateEstimator {
+    private data class Counter(val jobId: String,val part: Int?,val multipart: Boolean,
+        val bytes: Long,val total: Long?)
+    private var anchor: Counter?=null
+    private var anchorAt=0L
+    private var estimate: TransferTimingSample?=null
+
+    fun update(job: DownloadJobEntity,nowMs: Long): TransferTimingSample? {
+        val multipart=job.chaptersTotal!=null
+        val current=if(job.state!=QueueStates.RUNNING || job.stage!="download") null
+            else if(multipart) {
+                val part=job.currentChapter
+                val bytes=job.chapterBytes
+                if(part==null || bytes==null) null else Counter(job.id,part,true,bytes,job.chapterTotalBytes)
+            } else Counter(job.id,null,false,job.bytesDownloaded,job.totalBytes)
+        val previous=anchor
+        if(current==null || current.bytes<0) {
+            anchor=null;estimate=null;return null
+        }
+        if(previous==null || previous.jobId!=current.jobId || previous.part!=current.part ||
+            previous.multipart!=current.multipart || previous.total!=current.total ||
+            current.bytes<previous.bytes || nowMs<anchorAt) {
+            anchor=current;anchorAt=nowMs;estimate=null;return null
+        }
+        val elapsed=nowMs-anchorAt
+        if(elapsed<2000L) return estimate
+        val delta=current.bytes-previous.bytes
+        anchor=current;anchorAt=nowMs
+        if(delta<=0) { estimate=null;return null }
+        val rate=delta.toDouble()*1000/elapsed
+        val remaining=current.total?.takeIf { it>current.bytes }?.let {
+            ((it-current.bytes).toDouble()*1000/rate).toLong().takeIf { ms -> ms>=1000 }
+        }
+        estimate=TransferTimingSample(rate.toLong().coerceAtLeast(1L),remaining,current.multipart)
+        return estimate
+    }
+}

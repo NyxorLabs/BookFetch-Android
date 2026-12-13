@@ -189,15 +189,22 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
     val activeCount = jobs.count { it.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING) }
     val queuedCount = jobs.count { it.state == QueueStates.QUEUED && queue.hasHandler(it.providerId) }
     val sections=remember(jobs) { downloadSections(jobs) }
+    var sectionName by rememberSaveable { mutableStateOf(DownloadSectionFilter.ALL.name) }
+    val sectionFilter=DownloadSectionFilter.fromStored(sectionName)
+    val visibleSections=sections.filter { sectionFilter.matches(it.first) }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item(key="downloads-header",contentType="header") {
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.downloads),style=MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.queue_counts, activeCount, queuedCount), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
-                DownloadBatterySettings()
-                DownloadNotificationSettings()
+                DownloadListControls(sections,sectionFilter,activeCount,queuedCount,onSelect={
+                    sectionName=it.name
+                    scroll.requestScrollToItem(0)
+                }) {
+                    Text(stringResource(R.string.queue_process_note), style = MaterialTheme.typography.bodySmall)
+                    DownloadBatterySettings()
+                    DownloadNotificationSettings()
+                }
                 if (queuedCount > 0) {
                     Button(onClick = { DownloadForegroundService.requestStart(context, queue) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.queue_start))
@@ -206,11 +213,14 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                 if (error) Text(stringResource(R.string.queue_error), color = MaterialTheme.colorScheme.error)
                 if (engineError) Text(stringResource(R.string.download_service_failed), color = MaterialTheme.colorScheme.error)
                 if (jobs.isEmpty()) Text(stringResource(R.string.queue_empty))
+                else if(visibleSections.all { it.second.isEmpty() })
+                    Text(stringResource(R.string.download_section_empty),modifier=Modifier.testTag("download-filter-empty"))
             }
         }
-        sections.forEach { (heading,rows) ->
+        visibleSections.forEach { (heading,rows) ->
             if(rows.isNotEmpty()) item(key="section-"+heading,contentType="heading") {
-                Text(stringResource(heading),style=MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.search_category_count,stringResource(heading),rows.size),
+                    style=MaterialTheme.typography.titleMedium)
             }
             items(rows,key={"job-"+it.id},contentType={"job"}) { job ->
                 val presence=rememberSavedOutputPresence(job,job.id in removing)
@@ -225,6 +235,45 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                     onRemove={deleteFiles=false;pendingDelete=job.id},presence=presence)
             }
         }
+    }
+}
+
+internal enum class DownloadSectionFilter(val label: Int) {
+    ALL(R.string.search_category_all),
+    ACTIVE(R.string.download_section_active),
+    PROBLEMS(R.string.download_section_problems),
+    READY(R.string.download_section_ready);
+
+    fun matches(heading: Int) = this==ALL || label==heading
+    companion object {
+        fun fromStored(value: String) = entries.firstOrNull { it.name==value } ?: ALL
+    }
+}
+
+/** Counts and the selector stay visible; optional system settings do not
+ * consume the first viewport until explicitly expanded. */
+@Composable
+internal fun DownloadListControls(sections: List<Pair<Int,List<DownloadJobEntity>>>,
+    selected: DownloadSectionFilter,active: Int,queued: Int,
+    onSelect: (DownloadSectionFilter)->Unit,settings: @Composable ColumnScope.()->Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val count=sections.filter { selected.matches(it.first) }.sumOf { it.second.size }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.queue_counts,active,queued),style=MaterialTheme.typography.bodyMedium)
+        CompactSettingMenu(stringResource(R.string.download_filter_label),
+            stringResource(R.string.search_category_count,stringResource(selected.label),count),true,
+            modifier=Modifier.testTag("download-filter")) { close ->
+            DownloadSectionFilter.entries.forEach { option ->
+                val optionCount=sections.filter { option.matches(it.first) }.sumOf { it.second.size }
+                DropdownMenuItem(text={Text(stringResource(R.string.search_category_count,
+                    stringResource(option.label),optionCount))},
+                    modifier=Modifier.testTag("download-filter-"+option.name),
+                    onClick={close();onSelect(option)})
+            }
+        }
+        CompactSettingDisclosure(stringResource(R.string.download_extra_settings),null,expanded,
+            onToggle={expanded=!expanded},modifier=Modifier.testTag("download-extra-settings"))
+        if(expanded) Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp),content=settings)
     }
 }
 
@@ -539,7 +588,7 @@ private fun mergeProgressText(job: DownloadJobEntity, fraction: Float?): String 
 }
 
 @Composable
-private fun TranscodeProgress(job: DownloadJobEntity) {
+private fun TranscodeProgress(job: DownloadJobEntity,queueCard: Boolean) {
     val chapter = job.currentChapter
     val count = job.chaptersTotal
     val part = DownloadPresentation.transcodeChapterFraction(job)
@@ -568,7 +617,8 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
         Text(stringResource(R.string.audio_transcode_cache_check),style = MaterialTheme.typography.bodySmall)
     } else if (part != null) {
         Text(stringResource(R.string.audio_transcode_chapter_percent,(part*100).toInt()), style = MaterialTheme.typography.bodySmall)
-        LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth())
+        LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth().then(
+            if(queueCard) Modifier.testTag("download-card-progress-chapter") else Modifier))
     } else {
         Text(stringResource(R.string.audio_transcode_unknown_duration), style = MaterialTheme.typography.bodySmall)
         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -577,8 +627,10 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
         Text(stringResource(R.string.audio_transcode_audio_time,DownloadPresentation.processingTime(it)), style = MaterialTheme.typography.bodySmall)
     }
     if (overall != null) {
-        Text(stringResource(R.string.audio_transcode_overall,(overall*100).toInt()), style = MaterialTheme.typography.bodyMedium)
-        LinearProgressIndicator(progress = { overall }, modifier = Modifier.fillMaxWidth())
+        Text(stringResource(R.string.audio_transcode_overall,(overall*100).toInt()),
+            style = if(queueCard) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium)
+        LinearProgressIndicator(progress = { overall }, modifier = Modifier.fillMaxWidth().then(
+            if(queueCard) Modifier.testTag("download-card-progress-overall") else Modifier))
     }
     DownloadPresentation.transcodeElapsedMs(job,now)?.let { elapsed ->
         Text(stringResource(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(elapsed)), style = MaterialTheme.typography.bodySmall)
@@ -588,6 +640,29 @@ private fun TranscodeProgress(job: DownloadJobEntity) {
         eta!=null && eta>0 -> stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta))
         else -> stringResource(R.string.audio_transcode_eta_calculating)
     },style=MaterialTheme.typography.bodySmall)
+}
+
+/** Only observed changes of the transfer counters are measured. No rate
+ * is inferred from conversion progress, cached totals or wall-clock animation. */
+@Composable
+private fun TransferTiming(job: DownloadJobEntity) {
+    val latest by rememberUpdatedState(job)
+    val timing by produceState<TransferTimingSample?>(null,job.id,job.currentChapter,job.chaptersTotal) {
+        val estimator=TransferRateEstimator()
+        while(true) {
+            value=estimator.update(latest,android.os.SystemClock.elapsedRealtime())
+            delay(1000)
+        }
+    }
+    timing?.let { sample ->
+        Text(stringResource(R.string.download_rate_estimate,downloadSizeText(sample.bytesPerSecond)),
+            style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("download-rate"))
+        sample.remainingMs?.let {
+            Text(stringResource(if(sample.currentPart) R.string.download_part_eta else R.string.audio_transcode_eta,
+                DownloadPresentation.processingTime(it)),style=MaterialTheme.typography.bodySmall,
+                modifier=Modifier.testTag("download-eta"))
+        }
+    }
 }
 
 @Composable
@@ -692,7 +767,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     if (job.stage == "audio_transcode" && job.state == QueueStates.RUNNING) {
         if (chapters != null) Text(stringResource(transferredLabel,job.chaptersDone ?: 0,chapters),
             style = MaterialTheme.typography.bodySmall)
-        TranscodeProgress(job)
+        TranscodeProgress(job,queueCard)
         Text(downloadSizeText(job.bytesDownloaded),style = MaterialTheme.typography.bodySmall)
         return
     }
@@ -748,6 +823,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             if(fraction!=null) LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
             else if(job.state!=QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
+    }
+    if(queueCard && job.state==QueueStates.RUNNING && job.stage=="download") {
+        TransferTiming(job)
     }
     if (job.stage in setOf("audio_connect", "audio_network_retry", "audio_verify") && job.currentChapter != null && chapters != null) {
         Text(stringResource(if(singleAudioFile) R.string.audio_stage_file else R.string.audio_stage_chapter, stringResource(when(job.stage) {

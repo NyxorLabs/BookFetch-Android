@@ -84,6 +84,9 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
 EBOOK_TESTS |= LIBRARY_ACTION_TESTS
 EXPECTED |= LIBRARY_ACTION_TESTS
 DOWNLOAD_CARD_TESTS = {("ru.nyxor.bookfetch.DownloadCardTest", name) for name in (
+    "downloadListSelectorKeepsSettingsCompactAndCountsEveryRecord",
+    "transcodeCardUsesSameProgressTargetsAndMeasuredPercentages",
+    "transferRateUsesObservedCountersAndClearsOnIdleOrStageChange",
     "activeCardShowsMeasuredChapterAndOverallAndKeepsActions",
     "completedCardKeepsOpenShareAndRemovalInMenu",
     "unavailableSourceKeepsErrorAndAllowsOnlyRemoval",

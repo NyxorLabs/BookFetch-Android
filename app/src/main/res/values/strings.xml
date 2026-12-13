@@ -18,6 +18,11 @@
     <string name="saved_library_filters">Filters</string>
     <string name="saved_library_sort_recent">Recently added</string>
     <string name="library_history_note">Books saved by BookFetch, based on completed download records. Files kept after removing a record are not listed here.</string>
+    <string name="download_filter_label">Show</string>
+    <string name="download_extra_settings">Background work and notifications</string>
+    <string name="download_section_empty">No downloads in this group.</string>
+    <string name="download_rate_estimate">Approx. transfer rate: %1$s/s</string>
+    <string name="download_part_eta">Estimated remaining for current part: %1$s</string>
     <string name="download_section_active">In progress and queued</string>
     <string name="download_section_problems">Needs attention</string>
     <string name="download_section_ready">Completed</string>

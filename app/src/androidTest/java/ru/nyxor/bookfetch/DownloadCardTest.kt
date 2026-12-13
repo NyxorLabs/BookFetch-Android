@@ -46,6 +46,70 @@ class DownloadCardTest {
         "fixture","fixture-source","fixture-book","Fixture book",state=state,createdAt=1,
         bookKind=kind,exportAuthorized=true,ebookFormat=if(kind==BookKind.TEXT) "fb2" else null)
 
+    @Test fun downloadListSelectorKeepsSettingsCompactAndCountsEveryRecord() {
+        val rows=listOf(job(QueueStates.RUNNING).copy(id="active"),
+            job(QueueStates.QUEUED).copy(id="queued"),
+            job(QueueStates.FAILED).copy(id="failed"),
+            job(QueueStates.COMPLETED).copy(id="ready"))
+        val sections=downloadSections(rows)
+        assertEquals(4,sections.sumOf { it.second.size })
+        var selected by mutableStateOf(DownloadSectionFilter.ALL)
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp)) {
+                    DownloadListControls(sections,selected,1,1,onSelect={selected=it}) {
+                        androidx.compose.material3.Text("QA background settings")
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("QA background settings").assertDoesNotExist()
+        compose.onNodeWithTag("download-filter").performClick()
+        compose.onNodeWithTag("download-filter-PROBLEMS").performClick()
+        compose.runOnIdle {
+            assertEquals(DownloadSectionFilter.PROBLEMS,selected)
+            assertEquals(listOf("failed"),sections.filter { selected.matches(it.first) }.flatMap { it.second }.map { it.id })
+        }
+        compose.onNodeWithTag("download-filter").assertTextContains(app.getString(R.string.search_category_count,
+            app.getString(R.string.download_section_problems),1))
+        compose.onNodeWithTag("download-extra-settings").performClick()
+        compose.onNodeWithText("QA background settings").assertIsDisplayed()
+        compose.onNodeWithTag("download-extra-settings").performClick()
+        compose.onNodeWithText("QA background settings").assertDoesNotExist()
+        assertTrue(actions.isEmpty())
+    }
+
+    @Test fun transcodeCardUsesSameProgressTargetsAndMeasuredPercentages() {
+        show(job(QueueStates.RUNNING,BookKind.AUDIO).copy(stage="audio_transcode",
+            chaptersTotal=4,chaptersDone=4,currentChapter=2,chapterBytes=1500,chapterTotalBytes=4000,
+            transcodeChapterPermille=500,transcodeReusedChapters=0))
+        compose.onNodeWithTag("download-card-progress-chapter").assertIsDisplayed()
+        compose.onNodeWithTag("download-card-progress-overall").assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.audio_transcode_chapter_percent,50)).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.audio_transcode_overall,37)).assertIsDisplayed()
+        compose.onNodeWithTag("download-rate").assertDoesNotExist()
+    }
+
+    @Test fun transferRateUsesObservedCountersAndClearsOnIdleOrStageChange() {
+        val estimator=TransferRateEstimator()
+        val row=job(QueueStates.RUNNING).copy(stage="download",bytesDownloaded=1000,totalBytes=10000)
+        assertNull(estimator.update(row,0))
+        assertEquals(TransferTimingSample(1000,7000,false),
+            estimator.update(row.copy(bytesDownloaded=3000),2000))
+        assertNull(estimator.update(row.copy(bytesDownloaded=3000),4000))
+        assertEquals(TransferTimingSample(1000,5000,false),
+            estimator.update(row.copy(bytesDownloaded=5000),6000))
+        assertNull(estimator.update(row.copy(stage="save"),7000))
+        val part=row.copy(chaptersTotal=3,currentChapter=1,chapterBytes=1000,chapterTotalBytes=5000)
+        assertNull(estimator.update(part,8000))
+        assertEquals(TransferTimingSample(1000,2000,true),estimator.update(part.copy(chapterBytes=3000),10000))
+        assertNull(estimator.update(part.copy(currentChapter=2,chapterBytes=0),11000))
+        assertNull(estimator.update(part.copy(state=QueueStates.PAUSED),12000))
+        val unknown=row.copy(totalBytes=null)
+        assertNull(estimator.update(unknown,13000))
+        assertEquals(TransferTimingSample(1000,null,false),estimator.update(unknown.copy(bytesDownloaded=3000),15000))
+    }
+
     @Test fun activeCardShowsMeasuredChapterAndOverallAndKeepsActions() {
         show(job(QueueStates.RUNNING,BookKind.AUDIO).copy(stage="download",chaptersDone=1,
             chaptersTotal=4,currentChapter=2,chapterBytes=50,chapterTotalBytes=100,bytesDownloaded=150))

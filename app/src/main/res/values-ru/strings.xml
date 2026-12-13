@@ -18,6 +18,11 @@
     <string name="saved_library_filters">Фильтры</string>
     <string name="saved_library_sort_recent">Недавно добавленные</string>
     <string name="library_history_note">Книги, сохранённые BookFetch, по записям завершённых загрузок. Файлы, оставленные после удаления записи, здесь не отображаются.</string>
+    <string name="download_filter_label">Показать</string>
+    <string name="download_extra_settings">Фоновая работа и уведомления</string>
+    <string name="download_section_empty">В этой группе нет загрузок.</string>
+    <string name="download_rate_estimate">Примерная скорость: %1$s/с</string>
+    <string name="download_part_eta">Осталось для текущей части: %1$s (оценка)</string>
     <string name="download_section_active">В работе и в очереди</string>
     <string name="download_section_problems">Требуют внимания</string>
     <string name="download_section_ready">Завершённые</string>
