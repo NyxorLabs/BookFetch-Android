@@ -506,6 +506,8 @@
     <string name="series_browse_back">Назад</string>
     <string name="search_local_sources">Фильтр загруженных страниц: %1$s.</string>
     <string name="search_multi_shown">Показано: %1$d</string>
+    <string name="search_types_all">Все типы</string>
+    <string name="search_types_less">Свернуть</string>
     <string name="search_choose_category">Искать по категории</string>
     <string name="search_result_filters">Фильтры результатов</string>
     <string name="search_refine_note">Фильтры уточняют всю выдачу.</string>
