@@ -93,16 +93,16 @@ private fun CompactSettingRow(title: String,value: String?,enabled: Boolean,expa
             Row(Modifier.fillMaxWidth().align(Alignment.Center),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(title,style=titleStyle,color=color)
-                    if(value!=null) Text(value,style=valueStyle,color=secondary)
+                    Text(title,Modifier.fillMaxWidth(),style=titleStyle,color=color)
+                    if(value!=null) Text(value,Modifier.fillMaxWidth(),style=valueStyle,color=secondary)
                 }
                 Icon(Icons.Default.ArrowDropDown,contentDescription=null,
                     modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },tint=secondary)
             }
         } else {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                Text(title,style=titleStyle,color=color)
-                if(value!=null) Text(value,style=valueStyle,color=secondary)
+                Text(title,Modifier.fillMaxWidth(),style=titleStyle,color=color)
+                if(value!=null) Text(value,Modifier.fillMaxWidth(),style=valueStyle,color=secondary)
                 Icon(Icons.Default.ArrowDropDown,contentDescription=null,
                     modifier=Modifier.align(Alignment.End).graphicsLayer { rotationZ=if(expanded) 180f else 0f },tint=secondary)
             }
