@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 
 /** One full-width target, at least 48 dp. Long labels can wrap without clipping. */
 @Composable
@@ -65,25 +67,46 @@ internal fun CompactSettingDisclosure(title: String,value: String?,expanded: Boo
 private fun CompactSettingRow(title: String,value: String?,enabled: Boolean,expanded: Boolean,
     inline: Boolean,onClick: ()->Unit,modifier: Modifier=Modifier) {
     val state=stringResource(if(expanded) R.string.settings_expanded else R.string.settings_collapsed)
-    Row(modifier.fillMaxWidth().heightIn(min=48.dp)
+    val color=MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled) 1f else 0.38f)
+    val secondary=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=if(enabled) 1f else 0.38f)
+    val titleStyle=MaterialTheme.typography.bodyMedium
+    val valueStyle=MaterialTheme.typography.bodySmall
+    val density=LocalDensity.current
+    val measurer=rememberTextMeasurer()
+    val titleWidth=with(density) { measurer.measure(title,style=titleStyle).size.width.toDp() }
+    val valueWidth=with(density) { measurer.measure(value.orEmpty(),style=valueStyle).size.width.toDp() }
+    BoxWithConstraints(modifier.fillMaxWidth().heightIn(min=48.dp)
         .semantics { stateDescription=state }
         .clickable(enabled=enabled,role=Role.Button,onClick=onClick)
-        .padding(vertical=6.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        val color=MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled) 1f else 0.38f)
-        val secondary=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=if(enabled) 1f else 0.38f)
-        if(inline && value!=null) {
-            Text(title,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,color=color)
-            Text(value,modifier=Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,
-                color=secondary,textAlign=androidx.compose.ui.text.style.TextAlign.End)
+        .padding(vertical=6.dp)) {
+        val inlineFits=inline && value!=null && maxWidth>=maxOf(titleWidth,valueWidth)*2+44.dp
+        if(inlineFits) {
+            Row(Modifier.fillMaxWidth().align(Alignment.Center),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(title,Modifier.weight(1f),style=titleStyle,color=color)
+                Text(value.orEmpty(),Modifier.weight(1f),style=valueStyle,color=secondary,
+                    textAlign=androidx.compose.ui.text.style.TextAlign.End)
+                Icon(Icons.Default.ArrowDropDown,contentDescription=null,
+                    modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },tint=secondary)
+            }
+        } else if(maxWidth>=titleWidth+36.dp && density.fontScale<1.8f) {
+            Row(Modifier.fillMaxWidth().align(Alignment.Center),verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(title,style=titleStyle,color=color)
+                    if(value!=null) Text(value,style=valueStyle,color=secondary)
+                }
+                Icon(Icons.Default.ArrowDropDown,contentDescription=null,
+                    modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },tint=secondary)
+            }
         } else {
-            Column(Modifier.weight(1f)) {
-                Text(title,style=MaterialTheme.typography.bodyMedium,color=color)
-                if(value!=null) Text(value,style=MaterialTheme.typography.bodySmall,color=secondary)
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(title,style=titleStyle,color=color)
+                if(value!=null) Text(value,style=valueStyle,color=secondary)
+                Icon(Icons.Default.ArrowDropDown,contentDescription=null,
+                    modifier=Modifier.align(Alignment.End).graphicsLayer { rotationZ=if(expanded) 180f else 0f },tint=secondary)
             }
         }
-        Icon(Icons.Default.ArrowDropDown,contentDescription=null,
-            modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },tint=secondary)
     }
 }
 
@@ -97,19 +120,38 @@ internal fun SettingsSection(id: String,title: String,summary: String,icon: Imag
     val state=stringResource(if(expanded) R.string.settings_expanded else R.string.settings_collapsed)
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column {
-            Row(Modifier.fillMaxWidth().heightIn(min=64.dp)
+            val density=LocalDensity.current
+            val measurer=rememberTextMeasurer()
+            val titleStyle=MaterialTheme.typography.titleMedium
+            val titleWidth=with(density) { measurer.measure(title,style=titleStyle).size.width.toDp() }
+            BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min=64.dp)
                 .testTag("settings-section-"+id).semantics { stateDescription=state }
                 .clickable(role=Role.Button,onClick={expanded=!expanded})
-                .padding(horizontal=12.dp,vertical=10.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Icon(icon,contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(24.dp))
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                    Text(title,style=MaterialTheme.typography.titleMedium)
-                    Text(summary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                .padding(horizontal=12.dp,vertical=10.dp)) {
+                if(maxWidth>=titleWidth+76.dp && density.fontScale<1.8f) {
+                    Row(Modifier.fillMaxWidth().align(Alignment.Center),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Icon(icon,contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(24.dp))
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            Text(title,style=titleStyle)
+                            Text(summary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Default.ArrowDropDown,contentDescription=null,
+                            modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },
+                            tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                            Icon(icon,contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(24.dp))
+                            Icon(Icons.Default.ArrowDropDown,contentDescription=null,
+                                modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },
+                                tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(title,style=titleStyle)
+                        Text(summary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                Icon(Icons.Default.ArrowDropDown,contentDescription=null,
-                    modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },
-                    tint=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if(expanded) {
                 HorizontalDivider()
