@@ -122,14 +122,16 @@ internal fun SettingsSection(id: String,title: String,summary: String,icon: Imag
         Column {
             val density=LocalDensity.current
             val measurer=rememberTextMeasurer()
-            val titleStyle=MaterialTheme.typography.titleMedium
-            val titleWidth=with(density) { measurer.measure(title,style=titleStyle).size.width.toDp() }
+            val normalTitleStyle=MaterialTheme.typography.titleMedium
+            // At accessibility sizes use the same body-sized heading as a
+            // setting caption, but retain its weight and the user's font scale.
+            val titleStyle=if(density.fontScale>=1.8f) MaterialTheme.typography.titleSmall else normalTitleStyle
+            val titleWidth=with(density) { measurer.measure(title,style=titleStyle,softWrap=false).size.width.toDp() }
             BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min=64.dp)
                 .testTag("settings-section-"+id).semantics { stateDescription=state }
-                .clickable(role=Role.Button,onClick={expanded=!expanded})
-                .padding(horizontal=12.dp,vertical=10.dp)) {
-                if(maxWidth>=titleWidth+76.dp && density.fontScale<1.8f) {
-                    Row(Modifier.fillMaxWidth().align(Alignment.Center),
+                .clickable(role=Role.Button,onClick={expanded=!expanded})) {
+                if(maxWidth>=titleWidth+100.dp && density.fontScale<1.8f) {
+                    Row(Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal=12.dp,vertical=10.dp),
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Icon(icon,contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(24.dp))
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -141,21 +143,26 @@ internal fun SettingsSection(id: String,title: String,summary: String,icon: Imag
                             tint=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    // Keep the entire label width; decorative icons are on a
+                    // separate line and padding yields before text does.
+                    val sidePadding=((maxWidth-titleWidth-4.dp)/2).coerceIn(0.dp,12.dp)
+                    Column(Modifier.fillMaxWidth().padding(horizontal=sidePadding,vertical=10.dp),
+                        verticalArrangement=Arrangement.spacedBy(2.dp)) {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                             Icon(icon,contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(24.dp))
                             Icon(Icons.Default.ArrowDropDown,contentDescription=null,
                                 modifier=Modifier.graphicsLayer { rotationZ=if(expanded) 180f else 0f },
                                 tint=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(title,style=titleStyle)
-                        Text(summary,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(title,Modifier.fillMaxWidth(),style=titleStyle)
+                        Text(summary,Modifier.fillMaxWidth(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
             if(expanded) {
                 HorizontalDivider()
-                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
+                Column(Modifier.fillMaxWidth().padding(horizontal=if(density.fontScale>=1.8f) 4.dp else 12.dp,vertical=12.dp),
+                    verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
             }
         }
     }
