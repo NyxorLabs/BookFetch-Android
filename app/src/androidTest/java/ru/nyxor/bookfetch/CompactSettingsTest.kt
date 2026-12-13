@@ -31,17 +31,28 @@ class CompactSettingsTest {
     @get:Rule val compose=createComposeRule()
 
     @Test fun shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val destinations = listOf(
+            "SEARCH" to R.string.search, "CATALOGS" to R.string.catalogs,
+            "DOWNLOADS" to R.string.downloads, "LIBRARY" to R.string.library,
+            "SETTINGS" to R.string.settings
+        )
         compose.setContent {
             MaterialTheme {
-                var selected by remember { mutableStateOf("SEARCH") }
-                Box(Modifier.height(280.dp)) {
-                    CompactLandscapeNavigation(selected) { selected=it }
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                    var selected by remember { mutableStateOf("SEARCH") }
+                    Box(Modifier.height(280.dp)) {
+                        CompactLandscapeNavigation(selected) { selected=it }
+                    }
                 }
             }
         }
-        for(route in listOf("SEARCH","CATALOGS","DOWNLOADS","LIBRARY","SETTINGS")) {
+        for ((route, label) in destinations) {
             val node=compose.onNodeWithTag("nav-"+route)
-            node.assertIsDisplayed().performClick().assertIsSelected()
+            node.performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
+            node.performClick().assertIsSelected()
         }
         compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
     }
