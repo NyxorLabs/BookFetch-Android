@@ -110,6 +110,10 @@ SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
 EBOOK_TESTS |= SETTINGS_TESTS
 EXPECTED |= SETTINGS_TESTS
 
+D07_TEST = {("ru.nyxor.bookfetch.UnifiedSearchD07Test", "delayedSearchCancellationRetryAndPagingKeepFrozenCyrillicQuery")}
+EBOOK_TESTS |= D07_TEST
+EXPECTED |= D07_TEST
+
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST
 EXPECTED |= {("ru.nyxor.bookfetch.SearchCategoryIntegrationTest", name) for name in (
