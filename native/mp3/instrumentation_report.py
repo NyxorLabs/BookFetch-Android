@@ -102,6 +102,7 @@ EXPECTED |= PRESENCE_TESTS
 SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
     "shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection",
     "compactBottomNavigationKeepsAllLabelsAtLargeFont",
+    "compactSearchTypesExposeAllChoicesAndKeepSelectionVisible",
     "choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable",
     "groupedSettingsExposeExistingControlsAndSourceShortcuts",
     "settingsSectionExpandsAndFitsLargeFont",
