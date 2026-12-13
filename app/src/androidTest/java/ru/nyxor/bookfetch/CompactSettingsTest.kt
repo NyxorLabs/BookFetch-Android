@@ -45,8 +45,11 @@ class CompactSettingsTest {
             assertTrue(action(layouts))
             assertTrue(layouts.isNotEmpty())
             layouts.forEach {
-                assertFalse("Label overflows: " + label, it.hasVisualOverflow)
-                if (singleLine) assertEquals("Label splits: " + label, 1, it.lineCount)
+                val details = "$label; layout=${it.size}; constraints=${it.layoutInput.constraints}; " +
+                    "font=${it.layoutInput.style.fontSize}; scale=${it.layoutInput.density.fontScale}; " +
+                    "lines=${it.lineCount}; overflowWidth=${it.didOverflowWidth}; overflowHeight=${it.didOverflowHeight}"
+                assertFalse("Label overflows: " + details, it.hasVisualOverflow)
+                if (singleLine) assertEquals("Label splits: " + details, 1, it.lineCount)
                 assertTrue("Label is vertically clipped: " + label,
                     bounds.height >= it.size.height - 1f)
             }
