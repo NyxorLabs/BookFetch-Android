@@ -77,6 +77,7 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
     "sourceSwitchRestoresIndependentFilterSortQueryAndScrollAfterReload",
     "leavingLibraryRestoresSelectedSourceAndScroll",
     "followedSeriesViewAndScrollSurviveSourceSwitch",
+    "localLibraryFiltersCompletedRecordsAndRestoresSelectionAcrossSources",
     "libraryFiltersUseTwoAlignedRowsOnNormalPhone",
     "libraryFiltersStackAtLargeFontAndRemainSelectable",
 )}

@@ -20,6 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Clear
+import java.text.Collator
+import java.util.Locale
 import androidx.compose.material.icons.filled.MoreVert
 import coil.ImageLoader
 import ru.nyxor.bookfetch.provider.ProviderRegistry
@@ -333,30 +336,135 @@ internal fun downloadSections(jobs: List<DownloadJobEntity>): List<Pair<Int,List
     )
 }
 
+internal enum class SavedLibraryKind(val label: Int) {
+    ALL(R.string.search_category_all),
+    TEXT(R.string.search_category_short_books),
+    AUDIO(R.string.search_category_audio),
+    COMIC(R.string.search_category_comic),
+    SERIAL(R.string.search_category_short_serial);
+    fun matches(job: DownloadJobEntity): Boolean = when(this) {
+        ALL -> true
+        TEXT -> job.bookKind == ru.nyxor.bookfetch.provider.BookKind.TEXT
+        AUDIO -> job.isAudio
+        COMIC -> job.isComic
+        SERIAL -> job.isSerial
+    }
+    companion object {
+        fun fromStored(value: String) = entries.firstOrNull { it.name == value } ?: ALL
+    }
+}
+
+internal enum class SavedLibrarySort(val label: Int) {
+    RECENT(R.string.saved_library_sort_recent),
+    TITLE_ASC(R.string.account_library_sort_alphabet),
+    TITLE_DESC(R.string.account_library_sort_descending);
+    companion object {
+        fun fromStored(value: String) = entries.firstOrNull { it.name == value } ?: RECENT
+    }
+}
+
+/** Only completed records belong to the local library. Filtering and sorting
+ * are presentation operations; no record, output URI or identity is modified. */
+internal fun filterSavedLibraryJobs(jobs: List<DownloadJobEntity>, kind: SavedLibraryKind,
+    query: String, sort: SavedLibrarySort, locale: Locale): List<DownloadJobEntity> {
+    val term = query.trim()
+    val shown = jobs.filter { it.state == QueueStates.COMPLETED &&
+        kind.matches(it) && it.title.contains(term, ignoreCase = true) }
+    if (sort == SavedLibrarySort.RECENT)
+        return shown.sortedWith(compareByDescending<DownloadJobEntity> { it.createdAt }.thenBy { it.id })
+    val collator = Collator.getInstance(locale)
+    return shown.sortedWith(Comparator { a, b ->
+        val title = if (sort == SavedLibrarySort.TITLE_DESC) collator.compare(b.title, a.title)
+            else collator.compare(a.title, b.title)
+        if (title != 0) title else a.id.compareTo(b.id)
+    })
+}
+
+@Composable
+private fun SavedLibraryControls(completed: List<DownloadJobEntity>, kind: SavedLibraryKind,
+    sort: SavedLibrarySort, query: String, shown: Int, onKind: (SavedLibraryKind) -> Unit,
+    onSort: (SavedLibrarySort) -> Unit, onQuery: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(value = query, onValueChange = { onQuery(it.take(200)) },
+            singleLine = true, label = { Text(stringResource(R.string.saved_library_search_title)) },
+            trailingIcon = {
+                if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) {
+                    Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.search_clear))
+                }
+            }, modifier = Modifier.fillMaxWidth().testTag("saved-library-search"))
+        CompactSettingDisclosure(stringResource(R.string.saved_library_filters),
+            stringResource(kind.label) + " · " + stringResource(sort.label), expanded,
+            onToggle = { expanded = !expanded }, modifier = Modifier.testTag("saved-library-filters"))
+        if (expanded) {
+            CompactSettingMenu(stringResource(R.string.search_category), stringResource(kind.label), true,
+                modifier = Modifier.testTag("saved-library-kind")) { close ->
+                SavedLibraryKind.entries.forEach { option ->
+                    val count = completed.count(option::matches)
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.search_category_count,
+                            stringResource(option.label), count)) },
+                        modifier = Modifier.testTag("saved-library-kind-" + option.name),
+                        onClick = { close(); onKind(option) })
+                }
+            }
+            CompactSettingMenu(stringResource(R.string.account_library_sort), stringResource(sort.label), true,
+                modifier = Modifier.testTag("saved-library-sort")) { close ->
+                SavedLibrarySort.entries.forEach { option ->
+                    DropdownMenuItem(text = { Text(stringResource(option.label)) },
+                        modifier = Modifier.testTag("saved-library-sort-" + option.name),
+                        onClick = { close(); onSort(option) })
+                }
+            }
+        }
+        Text(stringResource(R.string.account_library_shown, shown, completed.size),
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("saved-library-count"))
+    }
+}
+
 @Composable
 internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
     scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry(),onDownloads: ()->Unit) {
     val completed=remember(jobs) { jobs.filter { it.state==QueueStates.COMPLETED } }
-    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(20.dp),
-        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var kindName by rememberSaveable { mutableStateOf(SavedLibraryKind.ALL.name) }
+    var sortName by rememberSaveable { mutableStateOf(SavedLibrarySort.RECENT.name) }
+    val kind=SavedLibraryKind.fromStored(kindName)
+    val sort=SavedLibrarySort.fromStored(sortName)
+    val locale=LocalConfiguration.current.locales[0]
+    val language=locale.language
+    val shown=remember(jobs,kind,query,sort,locale) { filterSavedLibraryJobs(jobs,kind,query,sort,locale) }
+    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
+        verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item(key="library-header",contentType="header") {
-            Column(verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.library),style=MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.library_history_note),style=MaterialTheme.typography.bodySmall)
                 if(completed.isEmpty()) Text(stringResource(R.string.library_empty))
+                else {
+                    SavedLibraryControls(completed,kind,sort,query,shown.size,
+                        onKind={ if(kind!=it) { kindName=it.name; scroll.requestScrollToItem(0) } },
+                        onSort={ if(sort!=it) { sortName=it.name; scroll.requestScrollToItem(0) } },
+                        onQuery={ if(query!=it) { query=it; scroll.requestScrollToItem(0) } })
+                    if(shown.isEmpty()) {
+                        Text(stringResource(R.string.catalog_filter_empty))
+                        TextButton(onClick={query="";kindName=SavedLibraryKind.ALL.name;scroll.requestScrollToItem(0)},
+                            modifier=Modifier.testTag("saved-library-reset")) {
+                            Text(stringResource(R.string.search_options_reset))
+                        }
+                    }
+                }
             }
         }
-        items(completed,key={"saved-"+it.id},contentType={"saved"}) { job ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        items(shown,key={"saved-"+it.id},contentType={"saved"}) { job ->
+            Card(Modifier.fillMaxWidth().testTag("saved-card-"+job.id)) {
+                Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         DownloadCover(job,imageLoader,providers)
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
                             Text(job.title,style=MaterialTheme.typography.titleMedium)
-                            Text(stringResource(savedKindLabel(job)),style=MaterialTheme.typography.bodySmall)
-                            val language=LocalConfiguration.current.locales[0].language
-                            Text(providers.get(job.providerId)?.displayName(language) ?: job.providerId,
-                                style=MaterialTheme.typography.labelSmall)
+                            val source=providers.get(job.providerId)?.displayName(language) ?: job.providerId
+                            Text(source+" · "+stringResource(savedKindLabel(job)),
+                                style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
                             if(job.isAudio) {
                                 if(job.providerId=="litres") audioSourceVariantLabel(job.audioQuality)?.let {
                                     Text(it,style=MaterialTheme.typography.bodySmall)
@@ -364,7 +472,7 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
                                 Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer))),
                                     style=MaterialTheme.typography.bodySmall)
                                 if(job.audioContainer=="mp3") job.audioEncoding?.let {
-                                    Text(it.uppercase(java.util.Locale.ROOT),style=MaterialTheme.typography.bodySmall)
+                                    Text(it.uppercase(Locale.ROOT),style=MaterialTheme.typography.bodySmall)
                                 }
                             } else Text(if(job.isComic) comicFormatLabel(job) else
                                 ru.nyxor.bookfetch.provider.EbookFormat.fromId(job.ebookFormat ?: "epub")?.let(::ebookFormatLabel) ?: "EPUB",
@@ -377,7 +485,10 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
             }
         }
         item(key="library-footer",contentType="footer") {
-            OutlinedButton(onClick=onDownloads,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.queue_open)) }
+            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.library_history_note),style=MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick=onDownloads,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.queue_open)) }
+            }
         }
     }
 }

@@ -325,6 +325,58 @@ class LibraryDownloadActionsTest {
         }
     }
 
+    @Test fun localLibraryFiltersCompletedRecordsAndRestoresSelectionAcrossSources() {
+        val source = Fixture(false, BookKind.TEXT)
+        val a = DownloadJobEntity("local-a", "yandex", "TextBook:local-a", "Night Alpha",
+            state = QueueStates.COMPLETED, createdAt = 1L)
+        val b = DownloadJobEntity("local-b", "litres", "local-b", "Night Beta",
+            state = QueueStates.COMPLETED, createdAt = 2L, bookKind = BookKind.AUDIO)
+        val c = DownloadJobEntity("local-c", "litres", "local-c", "Day Comic",
+            state = QueueStates.COMPLETED, createdAt = 3L, bookKind = BookKind.COMIC)
+        val active = a.copy(id = "active", title = "Night Active", state = QueueStates.QUEUED)
+        val jobs = listOf(a,b,c,active)
+        val locale = java.util.Locale.ENGLISH
+        assertEquals(listOf(c,b,a),filterSavedLibraryJobs(jobs,SavedLibraryKind.ALL,"",SavedLibrarySort.RECENT,locale))
+        assertEquals(listOf(a,b),filterSavedLibraryJobs(jobs,SavedLibraryKind.ALL," NIGHT ",SavedLibrarySort.TITLE_ASC,locale))
+        assertEquals(listOf(b,a),filterSavedLibraryJobs(jobs,SavedLibraryKind.ALL,"night",SavedLibrarySort.TITLE_DESC,locale))
+        assertEquals(listOf(b),filterSavedLibraryJobs(jobs,SavedLibraryKind.AUDIO,"night",SavedLibrarySort.TITLE_ASC,locale))
+        assertTrue(filterSavedLibraryJobs(jobs,SavedLibraryKind.COMIC,"night",SavedLibrarySort.RECENT,locale).isEmpty())
+        val queue = fixtureQueue(jobs)
+        val registry = ProviderRegistry(listOf(source))
+        compose.setContent {
+            MaterialTheme {
+                val scope = rememberCoroutineScope()
+                MyBooksScreen(jobs,app.coverLoader,rememberLazyListState(),
+                    Modifier.fillMaxSize().testTag("qa-local-library"),registry,listOf(source),
+                    queue,AppSettings(),scope,{}, {})
+            }
+        }
+        fun header(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("qa-local-library").performScrollToKey("library-header")
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        header("saved-library-count").assertTextContains(app.getString(R.string.account_library_shown,3,3))
+        header("saved-library-search").performTextReplacement("Night")
+        header("saved-library-count").assertTextContains(app.getString(R.string.account_library_shown,2,3))
+        header("saved-library-filters").performClick()
+        header("saved-library-kind").performClick()
+        compose.onNodeWithTag("saved-library-kind-AUDIO").performClick()
+        header("saved-library-sort").performClick()
+        compose.onNodeWithTag("saved-library-sort-TITLE_ASC").performClick()
+        header("saved-library-count").assertTextContains(app.getString(R.string.account_library_shown,1,3))
+        compose.onNodeWithTag("library-source-"+source.id).performClick()
+        compose.onNodeWithTag("library-local").performClick()
+        header("saved-library-search").assertTextContains("Night")
+        header("saved-library-count").assertTextContains(app.getString(R.string.account_library_shown,1,3))
+        header("saved-library-sort").assertTextContains(app.getString(R.string.account_library_sort_alphabet))
+        compose.onNodeWithTag("qa-local-library").performScrollToKey("saved-local-b")
+        compose.onNodeWithTag("saved-card-local-b").assertIsDisplayed()
+        header("saved-library-search").performTextReplacement("no match")
+        header("saved-library-reset").performClick()
+        header("saved-library-count").assertTextContains(app.getString(R.string.account_library_shown,3,3))
+        assertEquals(0,writes.get())
+    }
+
     @Test fun libraryFiltersUseTwoAlignedRowsOnNormalPhone() {
         showFilterControls(320,1f,R.string.search_category_comic_pdf)
         val tags=listOf("ALL",BookKind.TEXT,BookKind.AUDIO,BookKind.COMIC)

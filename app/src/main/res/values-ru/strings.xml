@@ -14,6 +14,9 @@
     <string name="search_empty">В этой сборке источники книг ещё не подключены.</string>
     <string name="catalogs_empty">Каталоги OPDS появятся в следующем этапе разработки.</string>
     <string name="downloads_empty">Нет загрузок. Движок загрузок пока не реализован.</string>
+    <string name="saved_library_search_title">Поиск по названию</string>
+    <string name="saved_library_filters">Фильтры</string>
+    <string name="saved_library_sort_recent">Недавно добавленные</string>
     <string name="library_history_note">Книги, сохранённые BookFetch, по записям завершённых загрузок. Файлы, оставленные после удаления записи, здесь не отображаются.</string>
     <string name="download_section_active">В работе и в очереди</string>
     <string name="download_section_problems">Требуют внимания</string>

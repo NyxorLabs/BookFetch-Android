@@ -40,7 +40,9 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
             }
         }
         val content=modifier.weight(1f).fillMaxWidth()
-        if(source==null) SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads)
+        if(source==null) sourceStates.SaveableStateProvider("saved-local-library") {
+            SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads)
+        }
         else sourceStates.SaveableStateProvider(source.id) {
             if(source.accountLibraryViews.isNotEmpty())
                 PagedAccountLibraryScreen(source,jobs,imageLoader,queue,settings,scope,content,

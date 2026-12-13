@@ -14,6 +14,9 @@
     <string name="search_empty">Book sources are not connected in this build.</string>
     <string name="catalogs_empty">OPDS catalogs will be available in a later build.</string>
     <string name="downloads_empty">No downloads. The download engine is not implemented yet.</string>
+    <string name="saved_library_search_title">Search by title</string>
+    <string name="saved_library_filters">Filters</string>
+    <string name="saved_library_sort_recent">Recently added</string>
     <string name="library_history_note">Books saved by BookFetch, based on completed download records. Files kept after removing a record are not listed here.</string>
     <string name="download_section_active">In progress and queued</string>
     <string name="download_section_problems">Needs attention</string>

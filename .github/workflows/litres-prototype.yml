@@ -1,10 +1,13 @@
 name: LitRes prototype CI
 on:
   push:
-    branches: [feature/litres-001, qa/ui-alpha70-5, qa/ui-alpha70-6, qa/ui-alpha70-7, qa/ui-alpha70-8, qa/ui-alpha70-9, qa/ui-alpha70-10, qa/ui-alpha70-11]
+    branches: [feature/litres-001, qa/ui-alpha70-5, qa/ui-alpha70-6, qa/ui-alpha70-7, qa/ui-alpha70-8, qa/ui-alpha70-9, qa/ui-alpha70-10, qa/ui-alpha70-11, qa/ui-alpha71]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   auth:
     runs-on: ubuntu-24.04
