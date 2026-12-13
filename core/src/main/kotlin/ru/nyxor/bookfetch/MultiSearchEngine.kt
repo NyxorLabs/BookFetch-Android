@@ -46,10 +46,11 @@ data class MultiSearchState internal constructor(
             it.category!=request.category
         } == true
 
-    /** Stable provider order, retaining distinct editions across different sources.
-     * Local providers retain every loaded item for correct cursor and limit handling. */
+    /** Rank loaded results across sources against the frozen submitted query.
+     * Keep each source's original order within equal relevance tiers and retain
+     * distinct editions, raw pages, and independent cursors. */
     fun visible(providerId: String? = null): List<BookReference> =
-        if (providerId == null) sources.keys.flatMap { visible(it) }
+        if (providerId == null) UnifiedResultRanking.merge(request.query, sources.keys.map { visible(it) })
         else sources[providerId]?.results?.books.orEmpty().let { books ->
             if (isLocalProjection(providerId)) books.filter(request.category::matches) else books
         }
