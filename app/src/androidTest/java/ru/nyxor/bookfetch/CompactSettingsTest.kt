@@ -1,6 +1,9 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
@@ -33,6 +36,23 @@ import org.junit.runner.RunWith
 class CompactSettingsTest {
     @get:Rule val compose=createComposeRule()
 
+    private fun assertFullLabel(label: String, singleLine: Boolean = true) {
+        val node = compose.onNodeWithText(label, useUnmergedTree = true)
+        node.assertIsDisplayed()
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            assertTrue(action(layouts))
+            assertTrue(layouts.isNotEmpty())
+            layouts.forEach {
+                assertFalse("Label overflows: " + label, it.hasVisualOverflow)
+                if (singleLine) assertEquals("Label splits: " + label, 1, it.lineCount)
+                assertTrue("Label is vertically clipped: " + label,
+                    bounds.height >= it.size.height - 1f)
+            }
+        }
+    }
+
     @Test fun shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val destinations = listOf(
@@ -54,7 +74,7 @@ class CompactSettingsTest {
         for ((route, label) in destinations) {
             val node=compose.onNodeWithTag("nav-"+route)
             node.performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
+            assertFullLabel(context.getString(label))
             node.performClick().assertIsSelected()
         }
         compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
@@ -79,12 +99,12 @@ class CompactSettingsTest {
             }
         }
         for ((route, label) in destinations) {
-            compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
+            assertFullLabel(context.getString(label))
             compose.onNodeWithTag("nav-" + route).assertIsDisplayed().performClick().assertIsSelected()
         }
         compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
         for ((_, label) in destinations) {
-            compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
+            assertFullLabel(context.getString(label))
         }
     }
 
@@ -100,29 +120,55 @@ class CompactSettingsTest {
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density, 2.0f)) {
                     var selected by remember { mutableStateOf("SEARCH") }
-                    Box(Modifier.width(320.dp)) {
-                        CompactBottomNavigation(selected) { selected = it }
+                    Box(Modifier.width(300.dp).height(600.dp)) {
+                        Scaffold(bottomBar = { CompactBottomNavigation(selected) { selected = it } }) { padding ->
+                            Box(Modifier.fillMaxSize().padding(padding)) { Text("QA content") }
+                        }
                     }
                 }
             }
         }
+        // All labels must be fully visible without first scrolling the navigation.
         for ((route, label) in destinations) {
-            val node = compose.onNodeWithTag("nav-" + route)
-            node.performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText(context.getString(label), useUnmergedTree = true)
-                .performScrollTo().assertIsDisplayed()
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
-                    val layouts = mutableListOf<TextLayoutResult>()
-                    assertTrue(action(layouts))
-                    assertTrue(layouts.isNotEmpty())
-                    layouts.forEach {
-                        assertFalse("Navigation label must not overflow", it.hasVisualOverflow)
-                        assertEquals("Navigation label must not split at this width", 1, it.lineCount)
-                    }
-                }
-            node.performClick().assertIsSelected()
+            assertFullLabel(context.getString(label))
+            compose.onNodeWithTag("nav-" + route).assertIsDisplayed().performClick().assertIsSelected()
         }
         compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
+        compose.onNodeWithText("QA content").assertIsDisplayed()
+    }
+
+    @Test fun narrowExtremeFontSettingsKeepCaptionsWhole() {
+        compose.setContent {
+            MaterialTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2.0f)) {
+                    Column(Modifier.width(276.dp).verticalScroll(rememberScrollState())) {
+                        SettingsSection("fixture", "Оформление", "System default", Icons.Default.Settings) {
+                            CompactSettingChoice("Appearance", "system",
+                                listOf("system" to R.string.system_default, "dark" to R.string.dark), true,
+                                Modifier.testTag("qa-appearance")) {}
+                            CompactSettingChoice("Оформление", "system",
+                                listOf("system" to R.string.system_default), true,
+                                Modifier.testTag("qa-russian")) {}
+                        }
+                    }
+                }
+            }
+        }
+        assertFullLabel("Оформление")
+        compose.onNodeWithTag("settings-section-fixture").performClick()
+        compose.onNodeWithTag("qa-appearance").performScrollTo().assertIsDisplayed()
+        assertFullLabel("Appearance")
+        compose.onNodeWithTag("qa-russian").performScrollTo().assertIsDisplayed()
+        val captions = compose.onAllNodesWithText("Оформление", useUnmergedTree = true)
+        captions.assertCountEquals(2)
+        captions[1].performScrollTo().assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                assertTrue(action(layouts))
+                assertTrue(layouts.isNotEmpty())
+                layouts.forEach { assertFalse(it.hasVisualOverflow); assertEquals(1, it.lineCount) }
+            }
     }
 
     @Test fun compactSearchTypesExposeAllChoicesAndKeepSelectionVisible() {
