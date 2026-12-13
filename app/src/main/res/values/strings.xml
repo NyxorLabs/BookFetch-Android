@@ -539,6 +539,7 @@
     <string name="person_open_narrator_search">Find narrated audiobooks</string>
     <string name="person_search_works_note">Search matched by person ID. The list may be incomplete.</string>
     <string name="person_search_empty_page">No matching editions on this page. More search results are available.</string>
+    <string name="book_card_rating_only">Rating: %1$.2f/5</string>
     <string name="book_details_rating">Rating: %1$.2f/5 · %2$d ratings</string>
     <string name="book_details_written_year">Year written: %1$d</string>
     <string name="book_details_paper_pages">Print pages: %1$d</string>
