@@ -506,6 +506,8 @@
     <string name="series_browse_back">Back</string>
     <string name="search_local_sources">Filter loaded pages: %1$s.</string>
     <string name="search_multi_shown">Shown: %1$d</string>
+    <string name="search_types_all">All types</string>
+    <string name="search_types_less">Fewer types</string>
     <string name="search_choose_category">Search category</string>
     <string name="search_result_filters">Filter results</string>
     <string name="search_refine_note">Filters refine the full search.</string>
