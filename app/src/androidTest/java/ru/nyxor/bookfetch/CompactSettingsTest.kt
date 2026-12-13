@@ -22,6 +22,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import ru.nyxor.bookfetch.provider.SearchType
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,6 +84,36 @@ class CompactSettingsTest {
         for ((_, label) in destinations) {
             compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
         }
+    }
+
+    @Test fun compactSearchTypesExposeAllChoicesAndKeepSelectionVisible() {
+        val categories = setOf(SearchType.ALL, SearchType.TEXT, SearchType.AUDIO, SearchType.COMIC,
+            SearchType.SERIAL, SearchType.SERIES, SearchType.AUTHOR, SearchType.NARRATOR,
+            SearchType.PERSON, SearchType.TEXT_ALL)
+        var selected by mutableStateOf(SearchType.ALL)
+        compose.setContent {
+            MaterialTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 1.3f)) {
+                    Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
+                        CompactSearchCategoryChips(categories, selected, emptyMap(), true) { selected = it }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("multi-category-ALL").assertIsSelected()
+        compose.onNodeWithTag("multi-category-AUDIO").assertIsDisplayed()
+        compose.onNodeWithTag("multi-category-SERIES").assertDoesNotExist()
+        compose.onNodeWithTag("search-types-toggle").performScrollTo().performClick()
+        for (type in categories) {
+            compose.onNodeWithTag("multi-category-" + type.name).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithTag("multi-category-SERIES").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("search-types-toggle").performScrollTo().performClick()
+        compose.onNodeWithTag("multi-category-SERIES").performScrollTo().assertIsDisplayed().assertIsSelected()
+        compose.onNodeWithTag("multi-category-NARRATOR").assertDoesNotExist()
+        compose.onNodeWithTag("multi-category-ALL").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("multi-category-SERIES").assertDoesNotExist()
     }
 
     @Test fun choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable() {
