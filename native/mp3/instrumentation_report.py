@@ -103,6 +103,7 @@ SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
     "shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection",
     "compactBottomNavigationKeepsAllLabelsAtLargeFont",
     "extremeFontNavigationKeepsFullLabelsAndReachableDestinations",
+    "narrowExtremeFontSettingsKeepCaptionsWhole",
     "compactSearchTypesExposeAllChoicesAndKeepSelectionVisible",
     "sharedCardKeepsEditionIdentityAndSeparateQuickActionAtLargeFont",
     "choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable",
