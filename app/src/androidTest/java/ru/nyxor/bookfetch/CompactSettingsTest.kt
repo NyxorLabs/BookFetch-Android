@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
@@ -84,6 +86,43 @@ class CompactSettingsTest {
         for ((_, label) in destinations) {
             compose.onNodeWithText(context.getString(label), useUnmergedTree = true).assertIsDisplayed()
         }
+    }
+
+    @Test fun extremeFontNavigationKeepsFullLabelsAndReachableDestinations() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val destinations = listOf(
+            "SEARCH" to R.string.search, "CATALOGS" to R.string.catalogs,
+            "DOWNLOADS" to R.string.downloads, "LIBRARY" to R.string.library,
+            "SETTINGS" to R.string.settings
+        )
+        compose.setContent {
+            MaterialTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2.0f)) {
+                    var selected by remember { mutableStateOf("SEARCH") }
+                    Box(Modifier.width(320.dp)) {
+                        CompactBottomNavigation(selected) { selected = it }
+                    }
+                }
+            }
+        }
+        for ((route, label) in destinations) {
+            val node = compose.onNodeWithTag("nav-" + route)
+            node.performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(context.getString(label), useUnmergedTree = true)
+                .performScrollTo().assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    assertTrue(action(layouts))
+                    assertTrue(layouts.isNotEmpty())
+                    layouts.forEach {
+                        assertFalse("Navigation label must not overflow", it.hasVisualOverflow)
+                        assertEquals("Navigation label must not split at this width", 1, it.lineCount)
+                    }
+                }
+            node.performClick().assertIsSelected()
+        }
+        compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
     }
 
     @Test fun compactSearchTypesExposeAllChoicesAndKeepSelectionVisible() {
