@@ -539,6 +539,7 @@
     <string name="person_open_narrator_search">Найти аудиокниги диктора</string>
     <string name="person_search_works_note">Поиск по ID персоны. Список может быть неполным.</string>
     <string name="person_search_empty_page">На этой странице нет подходящих изданий. Можно продолжить поиск.</string>
+    <string name="book_card_rating_only">Рейтинг: %1$.2f/5</string>
     <string name="book_details_rating">Рейтинг: %1$.2f/5 · оценок: %2$d</string>
     <string name="book_details_written_year">Год написания: %1$d</string>
     <string name="book_details_paper_pages">Страниц в печатном издании: %1$d</string>
