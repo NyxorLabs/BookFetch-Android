@@ -94,85 +94,76 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
     SETTINGS(R.string.settings, Icons.Default.Settings, R.string.settings_empty)
 }
 
-// At narrow widths or larger font scales, allow the bar to grow with wrapped
-// labels rather than hiding destinations or shrinking the user's text.
+/** Fit labels to the actual font metrics instead of assuming that five
+ * fixed slots are wide enough. Ordinary phones keep the usual five tabs. */
 @Composable
 internal fun CompactBottomNavigation(selectedName: String, onSelect: (String) -> Unit) {
-    if (LocalDensity.current.fontScale >= 1.8f) {
-        AccessibleBottomNavigation(selectedName, onSelect)
-        return
-    }
-    Surface(color = NavigationBarDefaults.containerColor) {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(IntrinsicSize.Min).selectableGroup(),
-            verticalAlignment = Alignment.Top
-        ) {
-            Page.entries.forEach { item ->
-                val selected = selectedName == item.name
-                val label = stringResource(item.title)
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().heightIn(min = 80.dp)
-                        .testTag("nav-" + item.name)
-                        .selectable(selected = selected, onClick = { onSelect(item.name) }, role = Role.Tab)
-                        .padding(horizontal = 2.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(percent = 50),
-                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
-                    ) {
-                        Box(Modifier.widthIn(max = 56.dp).fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
-                            Icon(item.icon, contentDescription = null,
-                                tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                                    else MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-/** At very large text sizes, measure full labels before choosing a column count.
- * Horizontal icon/label rows avoid splitting words into the five narrow slots.
- * Exceptional short windows can scroll the panel without hiding destinations. */
-@Composable
-private fun AccessibleBottomNavigation(selectedName: String, onSelect: (String) -> Unit) {
     val labels = Page.entries.map { stringResource(it.title) }
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val longest = labels.maxOf { measurer.measure(it, style = style).size.width }
-    val requiredWidth = with(density) { longest.toDp() } + 56.dp
+    val labelWidth = with(density) { longest.toDp() }
     Surface(color = NavigationBarDefaults.containerColor) {
-        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(4.dp)) {
-            val columns = (maxWidth / requiredWidth).toInt().coerceIn(1, 3)
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 240.dp)
-                    .verticalScroll(rememberScrollState()).selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Page.entries.chunked(columns).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEach { item ->
-                            val active = item.name == selectedName
+        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            val fiveFit = maxWidth >= (labelWidth + 8.dp) * 5
+            if (fiveFit && density.fontScale < 1.8f) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
+                    verticalAlignment = Alignment.Top) {
+                    Page.entries.forEach { item ->
+                        val active = item.name == selectedName
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 80.dp)
+                                .testTag("nav-" + item.name)
+                                .selectable(selected = active, onClick = { onSelect(item.name) }, role = Role.Tab)
+                                .padding(horizontal = 2.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Surface(
-                                color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                                    .testTag("nav-" + item.name)
-                                    .selectable(selected = active, onClick = { onSelect(item.name) }, role = Role.Tab)
+                                shape = RoundedCornerShape(percent = 50),
+                                color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
                             ) {
-                                val foreground = if (active) MaterialTheme.colorScheme.onSecondaryContainer
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(item.icon, contentDescription = null, tint = foreground)
-                                    Text(labels[item.ordinal], Modifier.weight(1f), style = style, color = foreground)
+                                Box(Modifier.widthIn(max = 56.dp).fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
+                                    Icon(item.icon, contentDescription = null,
+                                        tint = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(labels[item.ordinal], style = style, textAlign = TextAlign.Center,
+                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            } else {
+                val requiredWidth = labelWidth + 56.dp
+                val columns = ((maxWidth - 4.dp) / (requiredWidth + 4.dp)).toInt().coerceIn(1, 3)
+                // Measure the full content height. Do not truncate a five-row
+                // panel at an arbitrary 240 dp (five 48 dp targets need gaps too).
+                // If the actual parent is shorter, scrolling keeps it reachable.
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(4.dp).selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Page.entries.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            row.forEach { item ->
+                                val active = item.name == selectedName
+                                Surface(
+                                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .testTag("nav-" + item.name)
+                                        .selectable(selected = active, onClick = { onSelect(item.name) }, role = Role.Tab)
+                                ) {
+                                    val foreground = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(item.icon, contentDescription = null, tint = foreground)
+                                        Text(labels[item.ordinal], Modifier.weight(1f), style = style, color = foreground)
+                                    }
                                 }
                             }
                         }
@@ -224,7 +215,13 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide=maxWidth>=600.dp
         val shortWide=wide && maxHeight<480.dp
-        val compactLabels=maxWidth<360.dp || LocalDensity.current.fontScale>=1.3f
+        val navLabels = Page.entries.map { stringResource(it.title) }
+        val navStyle = MaterialTheme.typography.labelMedium
+        val navMeasurer = rememberTextMeasurer()
+        val navDensity = LocalDensity.current
+        val navLabelWidth = with(navDensity) { navLabels.maxOf { navMeasurer.measure(it, style = navStyle).size.width }.toDp() }
+        val compactLabels=maxWidth<360.dp || navDensity.fontScale>=1.3f ||
+            maxWidth < (navLabelWidth + 12.dp) * 5
         Scaffold(
             // The route already has a heading. On short landscape windows,
             // reclaim the redundant app bar and let Scaffold apply safe insets.
@@ -317,7 +314,14 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
  * Keep at least 48 dp targets and allow localized labels to wrap at large font scales. */
 @Composable
 internal fun CompactLandscapeNavigation(selected: String,onSelect: (String)->Unit) {
-    Surface(color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.width(144.dp).fillMaxHeight()) {
+    val labels = Page.entries.map { stringResource(it.title) }
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val longest = labels.maxOf { measurer.measure(it, style = style).size.width }
+    // Outer 8 dp + inner 16 dp + icon 24 dp + spacing 8 dp + rounding margin.
+    val railWidth = maxOf(144.dp, with(density) { longest.toDp() } + 60.dp)
+    Surface(color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.width(railWidth).fillMaxHeight()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup().padding(horizontal=4.dp,vertical=4.dp),
             verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Page.entries.forEach { item ->
