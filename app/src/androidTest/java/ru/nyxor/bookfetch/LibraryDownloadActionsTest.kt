@@ -333,9 +333,21 @@ class LibraryDownloadActionsTest {
             state = QueueStates.COMPLETED, createdAt = 2L, bookKind = BookKind.AUDIO)
         val c = DownloadJobEntity("local-c", "litres", "local-c", "Day Comic",
             state = QueueStates.COMPLETED, createdAt = 3L, bookKind = BookKind.COMIC)
-        val active = a.copy(id = "active", title = "Night Active", state = QueueStates.QUEUED)
+        // Exercise non-completed records without triggering unrelated startup
+        // recovery: this fixture queue deliberately has no transfer handlers.
+        // QUEUED rows without a handler are correctly paused on initialization.
+        val active = a.copy(id = "active", title = "Night Active", state = QueueStates.PAUSED)
         val jobs = listOf(a,b,c,active)
         val locale = java.util.Locale.ENGLISH
+        // Keep explicit coverage of QUEUED and other non-completed states in
+        // the pure projection, separately from the no-write UI fixture.
+        for (state in listOf(QueueStates.QUEUED, QueueStates.RUNNING, QueueStates.PAUSED,
+            QueueStates.PAUSING, QueueStates.CANCELLING, QueueStates.INTERRUPTED,
+            QueueStates.FAILED, QueueStates.CANCELED)) {
+            assertEquals(listOf(c,b,a), filterSavedLibraryJobs(
+                listOf(a,b,c,active.copy(state=state)), SavedLibraryKind.ALL, "",
+                SavedLibrarySort.RECENT, locale))
+        }
         assertEquals(listOf(c,b,a),filterSavedLibraryJobs(jobs,SavedLibraryKind.ALL,"",SavedLibrarySort.RECENT,locale))
         assertEquals(listOf(a,b),filterSavedLibraryJobs(jobs,SavedLibraryKind.ALL," NIGHT ",SavedLibrarySort.TITLE_ASC,locale))
         assertEquals(listOf(b,a),filterSavedLibraryJobs(jobs,SavedLibraryKind.ALL,"night",SavedLibrarySort.TITLE_DESC,locale))
