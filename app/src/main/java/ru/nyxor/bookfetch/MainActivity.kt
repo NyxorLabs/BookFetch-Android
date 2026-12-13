@@ -261,26 +261,26 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     }
 }
 
-/** All five routes fit a normal phone landscape window; exceptionally
- * short windows can scroll the rail independently. Keep 48 dp targets and
- * the localized accessibility labels even without visible text. */
+/** Short landscape windows use a labeled, independently scrollable rail.
+ * Keep at least 48 dp targets and allow localized labels to wrap at large font scales. */
 @Composable
 internal fun CompactLandscapeNavigation(selected: String,onSelect: (String)->Unit) {
-    Surface(color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.width(64.dp).fillMaxHeight()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup().padding(vertical=4.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,
+    Surface(color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.width(144.dp).fillMaxHeight()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup().padding(horizontal=4.dp,vertical=4.dp),
             verticalArrangement=Arrangement.spacedBy(4.dp)) {
             Page.entries.forEach { item ->
                 val active=selected==item.name
                 val label=stringResource(item.title)
+                val foreground=if(active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                 Surface(color=if(active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                     shape=MaterialTheme.shapes.large,
-                    modifier=Modifier.size(48.dp).testTag("nav-"+item.name)
-                        .selectable(selected=active,role=Role.Tab,onClick={onSelect(item.name)})
-                        .semantics { contentDescription=label }) {
-                    Box(contentAlignment=Alignment.Center) {
-                        Icon(item.icon,contentDescription=null,
-                            tint=if(active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                    modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("nav-"+item.name)
+                        .selectable(selected=active,role=Role.Tab,onClick={onSelect(item.name)})) {
+                    Row(Modifier.padding(horizontal=8.dp,vertical=4.dp),
+                        verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Icon(item.icon,contentDescription=null,tint=foreground)
+                        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.labelLarge,color=foreground)
                     }
                 }
             }
