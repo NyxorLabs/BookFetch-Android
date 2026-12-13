@@ -12,6 +12,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -97,6 +98,10 @@ private enum class Page(val title: Int, val icon: ImageVector, val message: Int)
 // labels rather than hiding destinations or shrinking the user's text.
 @Composable
 internal fun CompactBottomNavigation(selectedName: String, onSelect: (String) -> Unit) {
+    if (LocalDensity.current.fontScale >= 1.8f) {
+        AccessibleBottomNavigation(selectedName, onSelect)
+        return
+    }
     Surface(color = NavigationBarDefaults.containerColor) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().height(IntrinsicSize.Min).selectableGroup(),
@@ -125,6 +130,53 @@ internal fun CompactBottomNavigation(selectedName: String, onSelect: (String) ->
                     Spacer(Modifier.height(4.dp))
                     Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
                         color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** At very large text sizes, measure full labels before choosing a column count.
+ * Horizontal icon/label rows avoid splitting words into the five narrow slots.
+ * Exceptional short windows can scroll the panel without hiding destinations. */
+@Composable
+private fun AccessibleBottomNavigation(selectedName: String, onSelect: (String) -> Unit) {
+    val labels = Page.entries.map { stringResource(it.title) }
+    val style = MaterialTheme.typography.labelMedium
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val longest = labels.maxOf { measurer.measure(it, style = style).size.width }
+    val requiredWidth = with(density) { longest.toDp() } + 56.dp
+    Surface(color = NavigationBarDefaults.containerColor) {
+        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding().padding(4.dp)) {
+            val columns = (maxWidth / requiredWidth).toInt().coerceIn(1, 3)
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 240.dp)
+                    .verticalScroll(rememberScrollState()).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Page.entries.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { item ->
+                            val active = item.name == selectedName
+                            Surface(
+                                color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    .testTag("nav-" + item.name)
+                                    .selectable(selected = active, onClick = { onSelect(item.name) }, role = Role.Tab)
+                            ) {
+                                val foreground = if (active) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(item.icon, contentDescription = null, tint = foreground)
+                                    Text(labels[item.ordinal], Modifier.weight(1f), style = style, color = foreground)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
