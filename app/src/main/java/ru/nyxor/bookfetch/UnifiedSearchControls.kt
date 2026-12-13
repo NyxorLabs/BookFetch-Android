@@ -8,9 +8,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -42,7 +46,8 @@ internal fun unifiedCategoryLabel(type: SearchType): Int = when(type) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SearchCategoryChips(categories: Set<SearchType>, selected: SearchType,
-    counts: Map<SearchType,Int>, enabled: Boolean, onSelect: (SearchType)->Unit) {
+    counts: Map<SearchType,Int>, enabled: Boolean,
+    extra: (@Composable () -> Unit)? = null, onSelect: (SearchType)->Unit) {
     val order=listOf(SearchType.ALL,SearchType.TEXT,SearchType.AUDIO,SearchType.COMIC,
         SearchType.SERIAL,SearchType.SERIES,SearchType.AUTHOR,SearchType.NARRATOR,
         SearchType.PERSON,SearchType.TEXT_ALL)
@@ -57,7 +62,28 @@ internal fun SearchCategoryChips(categories: Set<SearchType>, selected: SearchTy
                     modifier=Modifier.testTag("multi-category-"+type.name))
             }
         }
+        extra?.invoke()
     }
+}
+
+/** Keep frequent types and the current selection visible; never drop a supported type. */
+@Composable
+internal fun CompactSearchCategoryChips(categories: Set<SearchType>, selected: SearchType,
+    counts: Map<SearchType,Int>, enabled: Boolean, onSelect: (SearchType)->Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val quick = setOf(SearchType.ALL, SearchType.TEXT, SearchType.AUDIO, SearchType.COMIC, selected)
+    val hasAdditional = categories.any { it !in quick }
+    val visible = if (expanded) categories else categories.intersect(quick)
+    SearchCategoryChips(visible, selected, counts, enabled,
+        extra = if (hasAdditional) {
+            {
+                AssistChip(onClick = { expanded = !expanded }, enabled = enabled,
+                    label = { Text(stringResource(if (expanded) R.string.search_types_less else R.string.search_types_all)) },
+                    trailingIcon = { Icon(if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = null) },
+                    modifier = Modifier.testTag("search-types-toggle"))
+            }
+        } else null, onSelect = onSelect)
 }
 
 @Composable
@@ -137,16 +163,34 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
             Text(stringResource(R.string.search_sources_title)+": "+selected.joinToString(", ") { it.displayName(language) })
             Icon(Icons.Default.KeyboardArrowDown,contentDescription=null)
         }
-        OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
-            label={Text(stringResource(R.string.search_hint))},modifier=Modifier.fillMaxWidth().testTag("search-query"),
-            singleLine=true,enabled=!disabled,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
-            keyboardActions=KeyboardActions(onSearch={submit()}),trailingIcon={
-                if(query.isNotEmpty() || snapshot!=null) IconButton(enabled=!disabled,onClick={
-                    onQueryChange("");session.clear();onReset()
-                }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
-            })
-        Text(stringResource(R.string.search_choose_category),style=MaterialTheme.typography.labelMedium)
-        SearchCategoryChips(categories,session.category,
+        val canSubmit = !disabled && query.isNotBlank() && supported.isNotEmpty()
+        val field: @Composable (Modifier) -> Unit = { fieldModifier ->
+            OutlinedTextField(value=query,onValueChange={onQueryChange(it.take(200))},
+                label={Text(stringResource(R.string.search_hint))},modifier=fieldModifier.testTag("search-query"),
+                singleLine=true,enabled=!disabled,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
+                keyboardActions=KeyboardActions(onSearch={submit()}),trailingIcon={
+                    if(query.isNotEmpty() || snapshot!=null) IconButton(enabled=!disabled,onClick={
+                        onQueryChange("");session.clear();onReset()
+                    }) { Icon(Icons.Default.Clear,contentDescription=stringResource(R.string.search_clear)) }
+                })
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 340.dp && LocalDensity.current.fontScale < 1.3f) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    field(Modifier.weight(1f))
+                    FilledIconButton(onClick={submit()},enabled=canSubmit,
+                        modifier=Modifier.size(48.dp).testTag("search-submit")) {
+                        Icon(Icons.Default.Search,contentDescription=stringResource(R.string.search))
+                    }
+                }
+            } else Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                field(Modifier.fillMaxWidth())
+                Button(onClick={submit()},enabled=canSubmit,
+                    modifier=Modifier.testTag("search-submit")) { Text(stringResource(R.string.search)) }
+            }
+        }
+        CompactSearchCategoryChips(categories,session.category,
             unifiedCategoryCounts(snapshot,query,selectedIds),!disabled) { session.category=it }
         if(localSources.isNotEmpty()) Text(stringResource(R.string.search_local_sources,
             localSources.joinToString(", ") { it.displayName(language) }),style=MaterialTheme.typography.bodySmall)
@@ -158,11 +202,7 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                 session.category=SearchType.ALL
             }) { Text(stringResource(R.string.search_options_reset)) }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick={submit()},enabled=!disabled && query.isNotBlank() && supported.isNotEmpty(),
-                modifier=Modifier.testTag("search-submit")) { Text(stringResource(R.string.search)) }
-            if (session.busy) OutlinedButton(onClick={session.cancel()}) { Text(stringResource(R.string.search_cancel_action)) }
-        }
+        if (session.busy) OutlinedButton(onClick={session.cancel()}) { Text(stringResource(R.string.search_cancel_action)) }
         if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (session.settingsError) Text(stringResource(R.string.settings_error),color=MaterialTheme.colorScheme.error)
         if (sourceOpenError || session.failure!=null) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
