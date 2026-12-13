@@ -7,6 +7,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import android.content.res.Configuration
+import java.util.Locale
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -121,6 +125,57 @@ class DownloadCardTest {
         compose.onNodeWithTag("cancel-job-fixture").performClick()
         compose.onNodeWithTag("download-more-fixture").assertDoesNotExist()
         assertEquals(listOf("pause","cancel"),actions)
+    }
+
+    @Test fun savedActionsStackFullRussianLabelsAtNarrowExtremeFont() {
+        val config=Configuration(app.resources.configuration).apply { setLocale(Locale("ru")) }
+        val ru=app.createConfigurationContext(config)
+        val open=ru.getString(R.string.saved_open)
+        val share=ru.getString(R.string.saved_share)
+        assertEquals("Открыть",open)
+        assertEquals("Поделиться",share)
+        var font by mutableFloatStateOf(1f)
+        var enabled by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,font)) {
+                    Box(Modifier.width(256.dp)) {
+                        SavedActionButtons(open,share,enabled,
+                            onOpen={actions.add("open")},onShare={actions.add("share")})
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("saved-action-open").assertIsDisplayed()
+        compose.onNodeWithTag("saved-action-share").assertIsDisplayed()
+        compose.runOnIdle { font=2f }
+        val openButton=compose.onNodeWithTag("saved-action-open").assertIsDisplayed().assertIsEnabled()
+        val shareButton=compose.onNodeWithTag("saved-action-share").assertIsDisplayed().assertIsEnabled()
+        val a=openButton.fetchSemanticsNode().boundsInRoot
+        val b=shareButton.fetchSemanticsNode().boundsInRoot
+        assertTrue("Targets must stack without overlap",b.top>=a.bottom-1f)
+        assertEquals(a.width,b.width,1f)
+        for(label in listOf(open,share)) {
+            val node=compose.onNodeWithText(label,useUnmergedTree=true).assertIsDisplayed()
+            val bounds=node.fetchSemanticsNode().boundsInRoot
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val layouts=mutableListOf<TextLayoutResult>()
+                assertTrue(action(layouts))
+                assertTrue(layouts.isNotEmpty())
+                layouts.forEach {
+                    assertFalse("Label overflows: "+label,it.hasVisualOverflow)
+                    assertEquals("Label splits: "+label,1,it.lineCount)
+                    assertTrue("Label is vertically clipped: "+label,bounds.height>=it.size.height-1f)
+                }
+            }
+        }
+        openButton.performClick()
+        shareButton.performClick()
+        compose.runOnIdle { enabled=false }
+        openButton.assertIsNotEnabled()
+        shareButton.assertIsNotEnabled()
+        assertEquals(listOf("open","share"),actions)
     }
 
     @Test fun completedCardKeepsOpenShareAndRemovalInMenu() {

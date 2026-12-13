@@ -8,6 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -51,14 +55,10 @@ internal fun SavedBookActions(job: DownloadJobEntity) {
         }
     }
     if(!job.outputUri.isNullOrBlank()) {
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
-            OutlinedButton(enabled=!busy,onClick={select(false)},modifier=Modifier.weight(1f)) {
-                Text(stringResource(if(busy && !sharing) R.string.saved_loading else R.string.saved_open))
-            }
-            OutlinedButton(enabled=!busy,onClick={select(true)},modifier=Modifier.weight(1f)) {
-                Text(stringResource(if(busy && sharing) R.string.saved_loading else R.string.saved_share))
-            }
-        }
+        SavedActionButtons(
+            openLabel=stringResource(if(busy && !sharing) R.string.saved_loading else R.string.saved_open),
+            shareLabel=stringResource(if(busy && sharing) R.string.saved_loading else R.string.saved_share),
+            enabled=!busy,onOpen={select(false)},onShare={select(true)})
     } else Text(stringResource(R.string.queue_delete_no_file),style=MaterialTheme.typography.bodySmall)
     if(members==null) error?.let { Text(stringResource(it),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
     members?.let { result ->
@@ -87,5 +87,44 @@ internal fun SavedBookActions(job: DownloadJobEntity) {
             confirmButton={TextButton(enabled=!busy,onClick={members=null;error=null}) {
                 Text(stringResource(R.string.serial_close))
             }})
+    }
+}
+
+/** Both the local library and completed queue cards use these same targets.
+ * At accessibility sizes, or when localized labels do not fit, stack full
+ * width buttons rather than splitting a word across two narrow targets. */
+@Composable
+internal fun SavedActionButtons(openLabel: String,shareLabel: String,enabled: Boolean,
+    onOpen: ()->Unit,onShare: ()->Unit) {
+    val density=LocalDensity.current
+    val style=MaterialTheme.typography.labelLarge
+    val measurer=rememberTextMeasurer()
+    val widest=maxOf(measurer.measure(openLabel,style=style,softWrap=false).size.width,
+        measurer.measure(shareLabel,style=style,softWrap=false).size.width)
+    val requiredWidth=with(density) { widest.toDp() }+36.dp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked=density.fontScale>=1.8f || maxWidth<requiredWidth*2+8.dp
+        if(stacked) {
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                SavedActionButton(openLabel,enabled,onOpen,Modifier.fillMaxWidth(),"saved-action-open")
+                SavedActionButton(shareLabel,enabled,onShare,Modifier.fillMaxWidth(),"saved-action-share")
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                SavedActionButton(openLabel,enabled,onOpen,Modifier.weight(1f),"saved-action-open")
+                SavedActionButton(shareLabel,enabled,onShare,Modifier.weight(1f),"saved-action-share")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedActionButton(label: String,enabled: Boolean,onClick: ()->Unit,
+    modifier: Modifier,tag: String) {
+    OutlinedButton(enabled=enabled,onClick=onClick,
+        modifier=modifier.heightIn(min=48.dp).testTag(tag),
+        contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp)) {
+        Text(label,Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelLarge,
+            textAlign=TextAlign.Center)
     }
 }
