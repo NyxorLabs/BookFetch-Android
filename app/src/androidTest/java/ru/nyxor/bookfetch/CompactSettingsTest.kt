@@ -22,7 +22,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import ru.nyxor.bookfetch.provider.SearchType
+import ru.nyxor.bookfetch.provider.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,6 +114,60 @@ class CompactSettingsTest {
         compose.onNodeWithTag("multi-category-NARRATOR").assertDoesNotExist()
         compose.onNodeWithTag("multi-category-ALL").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithTag("multi-category-SERIES").assertDoesNotExist()
+    }
+
+    @Test fun sharedCardKeepsEditionIdentityAndSeparateQuickActionAtLargeFont() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
+        val provider = object : BookProvider {
+            override val id = "fixture"
+            override val downloadKinds = setOf(BookKind.AUDIO)
+            override fun displayName(language: String) = "Fixture"
+            override suspend fun search(query: String, cursor: String?): SearchPage =
+                error("Unexpected search")
+            override suspend fun acquisitions(bookId: String): List<Acquisition> =
+                error("Unexpected acquisition")
+        }
+        val book = BookReference(provider.id, "edition-1",
+            "A long title with a distinct edition", authors = listOf("Fixture author"),
+            kind = BookKind.AUDIO, narrators = listOf("Fixture narrator"),
+            metadata = BookMetadata(ratingAverage = 4.5))
+        val person = BookReference(provider.id, "person-1", "Fixture person", kind = BookKind.PERSON,
+            personRoles = setOf(PersonRole.AUTHOR))
+        var opened = 0
+        var quick = 0
+        compose.setContent {
+            MaterialTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                    Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
+                        CompactSearchBookCard(provider, book, app.coverLoader, "en",
+                            duplicateEdition = true, queued = false, adding = false, message = null,
+                            modifier = Modifier.testTag("qa-card"), onQuickAction = { quick++ }) { opened++ }
+                        CompactSearchBookCard(provider, person, app.coverLoader, "en",
+                            duplicateEdition = false, queued = false, adding = false, message = null,
+                            modifier = Modifier.testTag("qa-person")) {}
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("book-artwork-" + unifiedBookKey(book), useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(book.title, useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Fixture · " + app.getString(R.string.kind_audio), useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.edition_identifier, book.id), useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.book_card_rating_only, 4.5), useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.book_details_rating, 4.5, 0), useUnmergedTree = true)
+            .assertDoesNotExist()
+        val quickButton = compose.onNodeWithTag("book-quick-" + unifiedBookKey(book))
+        quickButton.performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, quick); assertEquals(0, opened) }
+        compose.onNodeWithTag("qa-card").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, quick); assertEquals(1, opened) }
+        compose.onNodeWithTag("qa-person").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("book-quick-" + unifiedBookKey(person)).assertDoesNotExist()
     }
 
     @Test fun choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable() {
