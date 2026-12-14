@@ -78,7 +78,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     }
     AlertDialog(onDismissRequest=onClose,title={ Text(stringResource(R.string.queue_add)) },
         text={
-            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 DownloadConfirmationIdentity(book.title,R.string.kind_audio,null,book.authors)
                 BookEditionDetails(book)
                 if (busy) {
@@ -114,7 +114,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                     Column(Modifier.selectableGroup()) {
                         for (option in options) {
                             Row(Modifier.fillMaxWidth().selectable(selected==option.id,role=Role.RadioButton,
-                                onClick={ selected=option.id }).testTag("audio-source-"+option.id).padding(vertical=8.dp),
+                                onClick={ selected=option.id }).testTag("audio-source-"+option.id).heightIn(min=48.dp).padding(vertical=4.dp),
                                 verticalAlignment=Alignment.CenterVertically) {
                                 RadioButton(selected==option.id,onClick=null)
                                 Spacer(Modifier.width(8.dp))
@@ -162,12 +162,11 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                 }
             }
         },
-        confirmButton={ TextButton(enabled=!busy && failure==null && options.any { it.id==selected },
-            onClick={ selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,when (it) {
+        confirmButton={ ExportDialogActions(stringResource(bookDownloadActionLabel(book.kind)),
+            confirmEnabled=!busy && failure==null && options.any { it.id==selected },
+            onConfirm={ if(!busy && failure==null) selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,when (it) {
                 "zip_with_mp3" -> AudioSelection()
                 "mobile_version_mp4" -> m4bSelection
                 else -> effectiveMp3Profile.selection
-            }) } },
-            modifier=Modifier.testTag("audio-source-confirm")) { Text(stringResource(bookDownloadActionLabel(book.kind))) } },
-        dismissButton={TextButton(onClick=onClose){Text(stringResource(R.string.search_cancel_action))}})
+            }) } },onDismiss=onClose,confirmTag="audio-source-confirm") })
 }

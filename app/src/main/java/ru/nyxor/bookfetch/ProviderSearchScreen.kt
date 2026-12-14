@@ -369,13 +369,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     }
                 }
             },
-            confirmButton={if (!individual) TextButton(enabled=selection.isNotEmpty() && !batchBusy && !seriesBusy,
-                onClick={enqueueSeries(selection,selectedProfile.selection,selectedQuality,selectedComicFormat)}) {
-                Text(stringResource(R.string.series_download_selected,selection.size))
-            }},
-            dismissButton={TextButton(enabled=!batchBusy,onClick={seriesJob?.cancel();seriesBook=null},modifier=Modifier.testTag("search-series-close")) {
-                Text(stringResource(R.string.search_cancel_action))
-            }})
+            confirmButton={ExportDialogActions(
+                if(individual) null else stringResource(R.string.series_download_selected,selection.size),
+                confirmEnabled=selection.isNotEmpty() && !batchBusy && !seriesBusy,
+                dismissEnabled=!batchBusy,
+                onConfirm={enqueueSeries(selection,selectedProfile.selection,selectedQuality,selectedComicFormat)},
+                onDismiss={seriesJob?.cancel();seriesBook=null},dismissTag="search-series-close")})
     }
     fun push(route: CatalogDetailRoute) {
         detailRoutes=pushCatalogRoute(detailRoutes,route)
@@ -455,11 +454,10 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection(),
-                if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX, selectedComicFormat) }) {
-                Text(stringResource(bookDownloadActionLabel(book.kind)))
-            } },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.search_cancel_action)) } })
+            confirmButton = { ExportDialogActions(stringResource(bookDownloadActionLabel(book.kind)),
+                onConfirm = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection(),
+                    if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX, selectedComicFormat) },
+                onDismiss = { pending = null }) })
     }
     when(val route=detailRoutes.lastOrNull()) {
         is CatalogDetailRoute.Book -> {

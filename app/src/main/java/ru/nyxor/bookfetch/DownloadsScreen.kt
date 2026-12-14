@@ -617,7 +617,7 @@ private fun TranscodeProgress(job: DownloadJobEntity,queueCard: Boolean) {
         Text(stringResource(R.string.audio_transcode_cache_check),style = MaterialTheme.typography.bodySmall)
     } else if (part != null) {
         Text(stringResource(R.string.audio_transcode_chapter_percent,(part*100).toInt()), style = MaterialTheme.typography.bodySmall)
-        LinearProgressIndicator(progress = { part }, modifier = Modifier.fillMaxWidth().then(
+        BookFetchProgress(progress = { part }, modifier = Modifier.fillMaxWidth().then(
             if(queueCard) Modifier.testTag("download-card-progress-chapter") else Modifier))
     } else {
         Text(stringResource(R.string.audio_transcode_unknown_duration), style = MaterialTheme.typography.bodySmall)
@@ -629,7 +629,7 @@ private fun TranscodeProgress(job: DownloadJobEntity,queueCard: Boolean) {
     if (overall != null) {
         Text(stringResource(R.string.audio_transcode_overall,(overall*100).toInt()),
             style = if(queueCard) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium)
-        LinearProgressIndicator(progress = { overall }, modifier = Modifier.fillMaxWidth().then(
+        BookFetchProgress(progress = { overall }, modifier = Modifier.fillMaxWidth().then(
             if(queueCard) Modifier.testTag("download-card-progress-overall") else Modifier))
     }
     DownloadPresentation.transcodeElapsedMs(job,now)?.let { elapsed ->
@@ -772,7 +772,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         return
     }
     if (job.stage in setOf("comic_pdf","comic_pdf_verify") && job.state in setOf(QueueStates.RUNNING,QueueStates.CANCELLING)) {
-        if(phaseFraction!=null) LinearProgressIndicator(progress={phaseFraction},modifier=Modifier.fillMaxWidth())
+        if(phaseFraction!=null) BookFetchProgress(progress={phaseFraction},modifier=Modifier.fillMaxWidth())
         else LinearProgressIndicator(Modifier.fillMaxWidth())
         if(chapters!=null && job.stage=="comic_pdf") Text(stringResource(R.string.comic_pdf_pages,job.chaptersDone ?: 0,chapters),style=MaterialTheme.typography.bodySmall)
         Text(downloadSizeText(job.bytesDownloaded),style=MaterialTheme.typography.bodySmall)
@@ -786,7 +786,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
                 else stringResource(if(singleAudioFile) R.string.audio_files_unknown else R.string.audio_chapters_unknown), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val fraction=if(job.state==QueueStates.RUNNING) phaseFraction else retainedFraction
-        if(fraction!=null) LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
+        if(fraction!=null) BookFetchProgress(progress={fraction},modifier=Modifier.fillMaxWidth())
         else if(job.state==QueueStates.RUNNING || job.state==QueueStates.CANCELLING || job.state==QueueStates.PAUSING)
             LinearProgressIndicator(Modifier.fillMaxWidth())
         if (QueueStates.usesChapterCache(job)) {
@@ -807,20 +807,20 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             val current=notificationChapterPercent(job)
             if(current!=null) {
                 Text(stringResource(R.string.audio_transcode_chapter_percent,current),style=MaterialTheme.typography.bodySmall)
-                LinearProgressIndicator(progress={current/100f},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-chapter"))
+                BookFetchProgress(progress={current/100f},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-chapter"))
             }
             if(phaseFraction!=null) {
                 Text(stringResource(R.string.download_notification_overall,(phaseFraction*100).toInt()),
                     style=MaterialTheme.typography.labelMedium)
-                LinearProgressIndicator(progress={phaseFraction},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-overall"))
+                BookFetchProgress(progress={phaseFraction},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-overall"))
             } else LinearProgressIndicator(Modifier.fillMaxWidth())
         } else if (merging) {
-            if (mergeFraction != null) LinearProgressIndicator(progress = { mergeFraction }, modifier = Modifier.fillMaxWidth())
+            if (mergeFraction != null) BookFetchProgress(progress = { mergeFraction }, modifier = Modifier.fillMaxWidth())
             else LinearProgressIndicator(Modifier.fillMaxWidth())
             Text(mergeProgressText(job,mergeFraction), style = MaterialTheme.typography.bodySmall)
         } else {
             val fraction=if(job.state==QueueStates.PAUSED) retainedFraction else phaseFraction
-            if(fraction!=null) LinearProgressIndicator(progress={fraction},modifier=Modifier.fillMaxWidth())
+            if(fraction!=null) BookFetchProgress(progress={fraction},modifier=Modifier.fillMaxWidth())
             else if(job.state!=QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }

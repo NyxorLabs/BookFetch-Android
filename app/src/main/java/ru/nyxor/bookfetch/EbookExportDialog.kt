@@ -1,6 +1,8 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
@@ -55,7 +57,7 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.queue_add)) },
         text = {
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 DownloadConfirmationIdentity(book.title,if (book.kind == BookKind.COMIC) R.string.kind_comic_pdf else R.string.kind_text,selected?.let(::ebookFormatLabel),book.authors)
                 if (busy) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -83,7 +85,7 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
                             for (format in offered.formats) {
                                 Row(Modifier.fillMaxWidth().selectable(selected==format,
                                     onClick={ selected=format },role=Role.RadioButton)
-                                    .testTag("ebook-format-"+format.id).padding(vertical=8.dp),
+                                    .testTag("ebook-format-"+format.id).heightIn(min=48.dp).padding(vertical=4.dp),
                                     verticalAlignment=Alignment.CenterVertically) {
                                     RadioButton(selected==format,onClick=null)
                                     Spacer(Modifier.width(8.dp))
@@ -97,14 +99,12 @@ internal fun EbookExportDialog(provider: BookProvider, book: BookReference,
             }
         },
         confirmButton = {
-            TextButton(enabled=!busy && failure==null && selected!=null &&
-                options?.select(selected?.id.orEmpty())!=null,
-                onClick={ selected?.let { format ->
+            ExportDialogActions(stringResource(bookDownloadActionLabel(book.kind)),
+                confirmEnabled=!busy && failure==null && selected!=null &&
+                    options?.select(selected?.id.orEmpty())!=null,
+                onConfirm={ selected?.let { format ->
                     if (!busy && failure==null && options?.select(format.id)==format) onConfirm(format)
-                } },modifier=Modifier.testTag("ebook-format-confirm")) {
-                Text(stringResource(bookDownloadActionLabel(book.kind)))
-            }
-        },
-        dismissButton={TextButton(onClick=onClose) {Text(stringResource(R.string.search_cancel_action))}}
+                } },onDismiss=onClose,confirmTag="ebook-format-confirm")
+        }
     )
 }

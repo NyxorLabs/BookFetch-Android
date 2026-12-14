@@ -63,6 +63,8 @@ EBOOK_TESTS = {("ru.nyxor.bookfetch.OriginalEbookIntegrationTest", name) for nam
     "savedAccessRequiresExactSelectedFormatAndRejectsGenericZip",
 )}
 EBOOK_TESTS |= {("ru.nyxor.bookfetch.EbookExportDialogTest", name) for name in (
+    "exportActionsStackAtExtremeFontAndRespectDisabledConfirm",
+    "determinateProgressKeepsExactAccessibleRangeAtEndpoints",
     "preferredEpubCanBeChangedToAnotherOfferedFormat",
     "singleFb2OfferNeedsNoRadioChoice",
     "emptyOffersDisableDownload",

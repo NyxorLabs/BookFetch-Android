@@ -1,6 +1,16 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import android.content.res.Configuration
+import java.util.Locale
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -37,6 +47,51 @@ class EbookExportDialogTest {
         compose.waitUntil(10000) {
             compose.onAllNodesWithTag("ebook-format-confirm").fetchSemanticsNodes()
                 .any { !it.config.contains(SemanticsProperties.Disabled) }
+        }
+    }
+
+    @Test fun exportActionsStackAtExtremeFontAndRespectDisabledConfirm() {
+        val ru=context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+            setLocale(Locale("ru"))
+        })
+        var allowed by mutableStateOf(false)
+        var confirmed=0
+        var dismissed=0
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,2f)) {
+                    Box(Modifier.width(256.dp)) {
+                        ExportDialogActions(ru.getString(R.string.audio_download),
+                            onConfirm={confirmed++},onDismiss={dismissed++},confirmEnabled=allowed)
+                    }
+                }
+            }
+        }
+        val confirm=compose.onNodeWithTag("export-confirm").assertIsDisplayed().assertIsNotEnabled()
+        val dismiss=compose.onNodeWithTag("export-dismiss").assertIsDisplayed().assertIsEnabled()
+        val a=confirm.fetchSemanticsNode().boundsInRoot
+        val b=dismiss.fetchSemanticsNode().boundsInRoot
+        assertTrue(b.top>=a.bottom-1f)
+        assertEquals(a.width,b.width,1f)
+        dismiss.performClick()
+        compose.runOnIdle { assertEquals(0,confirmed); assertEquals(1,dismissed); allowed=true }
+        confirm.assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1,confirmed) }
+    }
+
+    @Test fun determinateProgressKeepsExactAccessibleRangeAtEndpoints() {
+        var fraction by mutableFloatStateOf(0f)
+        compose.setContent {
+            MaterialTheme {
+                BookFetchProgress({fraction},Modifier.width(240.dp).testTag("qa-progress"))
+            }
+        }
+        for(value in listOf(0f,.5f,.99f,1f)) {
+            compose.runOnIdle { fraction=value }
+            compose.onNodeWithTag("qa-progress").assertIsDisplayed().assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo,
+                    ProgressBarRangeInfo(value,0f..1f)))
         }
     }
 
