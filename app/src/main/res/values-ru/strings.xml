@@ -183,6 +183,7 @@
     <string name="storage_default">Загрузки (по умолчанию)</string>
     <string name="storage_default_note">Файлы сохраняются в общей системной папке Download.</string>
     <string name="storage_reset">Использовать папку «Загрузки»</string>
+    <string name="storage_previous_folders_note">Смена папки влияет на новые загрузки. Доступ к ранее выбранным папкам сохраняется для сохранённых файлов; сами файлы не перемещаются. Если доступ был отозван, выберите прежнюю папку заново.</string>
     <string name="storage_probe">Проверить запись в папку</string>
     <string name="storage_probe_ok">Проверка записи прошла успешно. Временный файл удалён.</string>
     <string name="storage_probe_failed">Ошибка записи. Проверьте доступ к папке или свободное место.</string>

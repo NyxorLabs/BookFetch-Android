@@ -426,6 +426,8 @@ internal fun SettingsScreen(repository: SettingsRepository, storage: DownloadSto
             if(folder==null) stringResource(R.string.storage_default) else folderLabel,
             expanded=folderExpanded,onToggle={folderExpanded=!folderExpanded},modifier=Modifier.testTag("settings-folder"))
         if (folderExpanded && folder == null) Text(stringResource(R.string.storage_default_note), style = MaterialTheme.typography.bodySmall)
+        if (folderExpanded) Text(stringResource(R.string.storage_previous_folders_note),
+            style = MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         if (folder != null && !repository.hasFolderAccess(folder)) {
             Text(stringResource(R.string.folder_lost), color = MaterialTheme.colorScheme.error)
         }

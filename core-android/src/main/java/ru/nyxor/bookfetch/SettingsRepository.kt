@@ -79,29 +79,32 @@ class SettingsRepository(context: Context) {
     suspend fun selectFolder(uri: Uri) = withContext(Dispatchers.IO) {
         folderLock.withLock {
             val resolver = app.contentResolver
-            val hadAccess = hasFolderAccess(uri.toString())
-            resolver.takePersistableUriPermission(uri, flags)
-            var previous: String? = null
-            try {
-                store.edit {
-                    previous = it[folderKey]
-                    it[folderKey] = uri.toString()
+            val previousFlags = resolver.persistedUriPermissions
+                .filter { it.uri == uri }
+                .fold(0) { bits, permission ->
+                    bits or (if (permission.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                        (if (permission.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
                 }
+            resolver.takePersistableUriPermission(uri, flags)
+            try {
+                store.edit { it[folderKey] = uri.toString() }
             } catch (e: Exception) {
-                if (!hadAccess) runCatching { resolver.releasePersistableUriPermission(uri, flags) }
+                val newlyGranted = flags and previousFlags.inv()
+                if (newlyGranted != 0)
+                    runCatching { resolver.releasePersistableUriPermission(uri, newlyGranted) }
                 throw e
             }
-            previous?.takeIf { it != uri.toString() }?.let {
-                runCatching { resolver.releasePersistableUriPermission(Uri.parse(it), flags) }
-            }
+            // The folder preference controls future exports, not access to
+            // existing recorded document URIs. Keep previously selected
+            // tree grants so saved files remain openable and removable.
         }
     }
 
     suspend fun clearFolder() = withContext(Dispatchers.IO) {
         folderLock.withLock {
-            var previous: String? = null
-            store.edit { previous = it[folderKey]; it.remove(folderKey) }
-            previous?.let { runCatching { app.contentResolver.releasePersistableUriPermission(Uri.parse(it), flags) } }
+            // Reset the destination only. Revoking the old tree grant here
+            // would make previously published SAF outputs inaccessible.
+            store.edit { it.remove(folderKey) }
             Unit
         }
     }

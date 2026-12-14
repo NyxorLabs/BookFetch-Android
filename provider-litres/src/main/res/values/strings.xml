@@ -50,7 +50,7 @@
     <string name="litres_website_home">Home</string>
     <string name="litres_website_catalog">Catalog</string>
     <string name="litres_website_library">My books</string>
-    <string name="litres_foundation_description">Native sign-in, personal library and public search QA. Downloads are not enabled yet.</string>
+    <string name="litres_foundation_description">Native sign-in, personal library, public search and export of available formats when permitted.</string>
     <string name="litres_foundation_verified">Account verified; session saved</string>
     <string name="litres_foundation_check">Check saved session</string>
     <string name="litres_foundation_challenge">LitRes requires additional verification. Stop this test.</string>

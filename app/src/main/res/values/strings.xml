@@ -183,6 +183,7 @@
     <string name="storage_default">Downloads (default)</string>
     <string name="storage_default_note">Files are saved in the public Downloads folder.</string>
     <string name="storage_reset">Use Downloads folder</string>
+    <string name="storage_previous_folders_note">Changing the download folder affects new exports. Access to previously selected folders is retained for saved files; files are not moved. If access was revoked, select the old folder again.</string>
     <string name="storage_probe">Check write access</string>
     <string name="storage_probe_ok">Write test passed. Temporary file removed.</string>
     <string name="storage_probe_failed">Write test failed. Check folder permissions or free space.</string>
