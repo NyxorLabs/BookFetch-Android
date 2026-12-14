@@ -3,6 +3,7 @@ package ru.nyxor.bookfetch.provider.litres
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.SystemClock
+import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -73,9 +74,14 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                     val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
                         try { awaitCancellation() } finally { call.cancel() }
                     }
+                    var headersReceived = false
                     try {
                         call.execute().use { response ->
                             ctx.ensureActive()
+                            headersReceived = true
+                            if(chapter.mime == "audio/m4b")
+                                Log.i(FoundationAudioDiagnostics.TRANSFER_TAG,
+                                    FoundationAudioDiagnostics.transferHttpMessage(response.code))
                             val disposition = responseDisposition(response,chapter.bytes,chapter.mime,part)
                             if (disposition == ResponseDisposition.RESTART) return@use false
                             val append = disposition == ResponseDisposition.APPEND
@@ -102,14 +108,19 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                                         }
                                     } finally { output.fd.sync() }
                                 }
-                            } catch (_: IOException) {
-                                throw EpubFailure("audio_cache")
+                            } catch (e: IOException) {
+                                throw FoundationAudioDiagnostics.preserveTransferFailure(e,"audio_cache")
                             }
                             true
                         }
-                    } catch (_: IOException) {
+                    } catch (e: IOException) {
                         ctx.ensureActive()
-                        throw EpubFailure("network")
+                        if(chapter.mime == "audio/m4b")
+                            Log.w(FoundationAudioDiagnostics.TRANSFER_TAG,
+                                if(e is EpubFailure)
+                                    FoundationAudioDiagnostics.transferFailureMessage(e.code,headersReceived)
+                                else FoundationAudioDiagnostics.transferIoMessage(e,headersReceived))
+                        throw FoundationAudioDiagnostics.preserveTransferFailure(e,"network")
                     } finally { watcher.cancel() }
                 }
                 if (!finished) {
