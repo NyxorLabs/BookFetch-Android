@@ -79,6 +79,82 @@ class LitresAudioFileTransferTest {
         } finally { dir.deleteRecursively() }
     }
 
+    @Test fun fullM4bCanUseLargerDeclaredLengthButNeverAppendOldPrefix() {
+        val expected = 35586723L
+        val declared = 36273328L
+        val chapter = FoundationAudioChapter("20",1,"01.m4b",expected,"audio/m4b")
+        // A tiny synthetic stream exercises the same arithmetic without book bytes.
+        response(mime="audio/m4b").use {
+            val plan=LitresAudioFileTransfer.responsePlan(it,2,"audio/m4b",null)
+            assertEquals(LitresAudioFileTransfer.ResponseDisposition.FULL,plan.disposition)
+            assertEquals(3L,plan.total)
+            val prefix=PartialTransfer(1,2,"\"v1\"")
+            val replacement=LitresAudioFileTransfer.responsePlan(it,2,"audio/m4b",prefix)
+            assertEquals(LitresAudioFileTransfer.ResponseDisposition.FULL,replacement.disposition)
+            assertEquals(3L,replacement.total)
+        }
+        assertTrue(LitresAudioFileTransfer.acceptsVerifiedLength(chapter,declared))
+        assertTrue(LitresAudioFileTransfer.acceptsVerifiedLength(chapter,expected))
+        assertFalse(LitresAudioFileTransfer.acceptsVerifiedLength(chapter,expected-1))
+        assertFalse(LitresAudioFileTransfer.acceptsVerifiedLength(chapter.copy(mime="audio/mpeg"),declared))
+        assertFalse(LitresAudioFileTransfer.acceptsVerifiedLength(chapter.copy(mime="application/zip"),declared))
+    }
+
+    @Test fun sizeCompatibilityRejectsOtherFormatsDenialsAndInvalidFullResponses() {
+        for ((r,mime) in listOf(
+            response(mime="audio/mpeg") to "audio/mpeg",
+            response(mime="application/zip") to "application/zip",
+            response(mime="text/html") to "audio/m4b",
+            response(mime="application/octet-stream") to "audio/m4b",
+            response(mime="audio/m4b",encoding="gzip") to "audio/m4b",
+            response(403,"audio/m4b") to "audio/m4b",
+            response(302,"audio/m4b") to "audio/m4b",
+            response(mime="audio/m4b").newBuilder().header("Content-Range","bytes 0-2/3").build() to "audio/m4b"
+        )) r.use {
+            assertThrows(EpubFailure::class.java) {
+                LitresAudioFileTransfer.responsePlan(it,2,mime,null)
+            }
+        }
+        response(mime="audio/m4b").use {
+            assertThrows(EpubFailure::class.java) {
+                LitresAudioFileTransfer.responsePlan(it,4,"audio/m4b",null)
+            }
+        }
+        response(206,"audio/m4b").newBuilder().header("ETag","\"v1\"")
+            .header("Content-Range","bytes 1-3/4").build().use {
+                val plan=LitresAudioFileTransfer.responsePlan(it,2,"audio/m4b",PartialTransfer(1,2,"\"v1\""))
+                assertEquals(LitresAudioFileTransfer.ResponseDisposition.RESTART,plan.disposition)
+                assertEquals(2L,plan.total)
+            }
+    }
+
+    @Test fun adjustedLengthRequiresExactBodyAndCanNotResumeUnvalidatedPrefix() = runBlocking {
+        val dir=Files.createTempDirectory("litres-m4b-size").toFile()
+        try {
+            val cache=AudioChapterCache(dir)
+            val id=UUID.randomUUID().toString()
+            val owner="a".repeat(64)
+            val key="b".repeat(64)
+            cache.prepare(id,owner,1)
+            val file=cache.beginPartial(id,"01.m4b",key,null,3)
+            file.writeBytes(byteArrayOf(1))
+            assertNull(cache.loadPartial(id,"01.m4b",key))
+            assertFalse(file.exists())
+            val output=ByteArrayOutputStream()
+            LitresAudioFileTransfer.copyExact(ByteArrayInputStream(byteArrayOf(1,2,3)),output,3,{}) {}
+            assertEquals(3,output.size())
+            for (size in listOf(2,4)) {
+                val error=assertThrows(EpubFailure::class.java) {
+                    runBlocking {
+                        LitresAudioFileTransfer.copyExact(ByteArrayInputStream(ByteArray(size)),
+                            ByteArrayOutputStream(),3,{}) {}
+                    }
+                }
+                assertEquals(if(size==2) "network" else "audio_invalid",error.code)
+            }
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun reportsExactM4bValidationReasonWithoutRelaxingChecks() {
         val cases = listOf(
             Triple(response(mime="audio/mp4"),4L,ValidationIssue.CONTENT_LENGTH),

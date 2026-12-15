@@ -55,7 +55,7 @@ internal fun interface LitresAudioResolver {
 internal fun interface LitresChapterFetcher {
     suspend fun fetch(jobId: String, bookId: String, chapter: FoundationAudioChapter,
         grant: FoundationAudioResult, name: String, identity: String,
-        progress: suspend (Long) -> Unit): File
+        progress: suspend (Long, Long) -> Unit): File
 }
 
 /** Source-local staging. The publication and shared profile processing layer
@@ -136,25 +136,28 @@ internal class LitresAudioChapters(
                     ctx.ensureActive()
                     val current = grant()
                     val cached = cache.load(job.id, names[i], keys[i]) { ctx.ensureActive() }
-                    if (cached != null && cached.length() == chapter.bytes) cached
+                    if (cached != null && LitresAudioFileTransfer.acceptsVerifiedLength(chapter,cached.length())) cached
                     else {
                         val retained = partialBytes()
                         progress(EpubProgress("audio_connect", received+retained, chaptersDone = completed,
                             chaptersTotal = chapters.size, currentChapter = i+1,
                             chapterBytes = retained, chapterTotalBytes = chapter.bytes))
-                        fetcher.fetch(job.id,job.bookId,chapter,current,names[i],keys[i]) { done ->
-                            if (done !in 0..chapter.bytes || done > Long.MAX_VALUE-received)
+                        fetcher.fetch(job.id,job.bookId,chapter,current,names[i],keys[i]) { done, total ->
+                            if (!LitresAudioFileTransfer.acceptsVerifiedLength(chapter,total) ||
+                                done !in 0..total || total > Long.MAX_VALUE-received)
                                 throw EpubFailure("audio_invalid")
                             progress(EpubProgress("download", received+done,
                                 chaptersDone = completed, chaptersTotal = chapters.size,
-                                currentChapter = i+1, chapterBytes = done, chapterTotalBytes = chapter.bytes))
+                                currentChapter = i+1, chapterBytes = done, chapterTotalBytes = total))
                         }
                     }
                 }
-                if (!file.isFile || file.length() != chapter.bytes || chapter.bytes > Long.MAX_VALUE-received)
+                val actual = file.length()
+                if (!file.isFile || !LitresAudioFileTransfer.acceptsVerifiedLength(chapter,actual) ||
+                    actual > Long.MAX_VALUE-received)
                     throw EpubFailure("audio_invalid")
                 verified[i] = file
-                received += chapter.bytes
+                received += actual
                 completed++
                 progress(EpubProgress("download", received, chaptersDone = completed, chaptersTotal = chapters.size))
             }

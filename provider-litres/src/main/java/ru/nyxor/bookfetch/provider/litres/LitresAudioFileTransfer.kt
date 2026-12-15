@@ -27,6 +27,9 @@ import ru.nyxor.bookfetch.provider.litres.FoundationAudioDiagnostics.ValidationI
  * Only completed, length-checked and media-validated chapters enter the shared cache.
  * Never forward Foundation credentials or follow redirects. Resume only an exact
  * range with the same strong ETag and original manifest size; otherwise restart.
+ * A full original M4B may be larger than its catalog size (e.g. container
+ * metadata). In that case accept only the exact HTTP length, from byte zero,
+ * and commit only after the same media validation. Never append that variant.
  */
 internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
     private val http = OkHttpClient.Builder()
@@ -37,7 +40,7 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
 
     suspend fun fetch(jobId: String, bookId: String, chapter: FoundationAudioChapter,
         grant: FoundationAudioResult, cacheName: String, identity: String,
-        progress: suspend (Long) -> Unit): File = withContext(Dispatchers.IO) {
+        progress: suspend (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {
         val ctx = currentCoroutineContext()
         if (grant.chapters.singleOrNull { it.id == chapter.id } != chapter)
             throw EpubFailure("audio_invalid")
@@ -71,6 +74,7 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                         }
                     }.build()
                 val call = http.newCall(request)
+                var transferLength = chapter.bytes
                 val finished = coroutineScope {
                     val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
                         try { awaitCancellation() } finally { call.cancel() }
@@ -95,26 +99,31 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                                         response.body?.contentLength(),
                                         response.header("Content-Range") != null, part?.bytes ?: 0L))
                             }
-                            val disposition = responseDisposition(response,chapter.bytes,chapter.mime,part,diagnostic)
-                            if (disposition == ResponseDisposition.RESTART) return@use false
-                            val append = disposition == ResponseDisposition.APPEND
+                            val plan = responsePlan(response,chapter.bytes,chapter.mime,part,diagnostic)
+                            if (plan.disposition == ResponseDisposition.RESTART) return@use false
+                            transferLength = plan.total
+                            val adjusted = transferLength != chapter.bytes
+                            if (adjusted) Log.i(FoundationAudioDiagnostics.TRANSFER_TAG,
+                                "format=m4b phase=length_adjustment manifest_bytes=${chapter.bytes} transfer_bytes=$transferLength")
+                            val append = plan.disposition == ResponseDisposition.APPEND
                             val offset = if (append) requireNotNull(part).bytes else 0L
                             val file = if (append) cache.partialFile(jobId)
-                                else cache.beginPartial(jobId,cacheName,identity,response.header("ETag"),chapter.bytes)
+                                else cache.beginPartial(jobId,cacheName,identity,
+                                    if (adjusted) null else response.header("ETag"),transferLength)
                             if (file.length() != offset) throw EpubFailure("audio_cache")
-                            TransferBytes.requireSpace(file,chapter.bytes-offset)
+                            TransferBytes.requireSpace(file,transferLength-offset)
                             val body = response.body ?: throw EpubFailure("audio_invalid")
                             var last = 0L
-                            progress(offset)
+                            progress(offset,transferLength)
                             try {
                                 FileOutputStream(file,append).use { output ->
                                     try {
                                         body.byteStream().use { input ->
-                                            copyExact(input,output,chapter.bytes-offset,{ ctx.ensureActive() },diagnostic) { done ->
+                                            copyExact(input,output,transferLength-offset,{ ctx.ensureActive() },diagnostic) { done ->
                                                 val absolute = offset+done
                                                 val now = SystemClock.elapsedRealtime()
-                                                if (absolute == chapter.bytes || now-last >= 250) {
-                                                    progress(absolute)
+                                                if (absolute == transferLength || now-last >= 250) {
+                                                    progress(absolute,transferLength)
                                                     last = now
                                                 }
                                             }
@@ -142,7 +151,8 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                 } else {
                     val file = cache.partialFile(jobId)
                     ctx.ensureActive()
-                    if (file.length() != chapter.bytes) throw EpubFailure("audio_invalid")
+                    if (file.length() != transferLength || !acceptsVerifiedLength(chapter,transferLength))
+                        throw EpubFailure("audio_invalid")
                     when (chapter.mime) {
                         "application/zip" -> LitresAudioZip.verify(file) { ctx.ensureActive() }
                         "audio/m4b" -> verifyM4b(file) { ctx.ensureActive() }
@@ -222,7 +232,31 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
 
     internal enum class ResponseDisposition { FULL, APPEND, RESTART }
 
+    internal data class ResponsePlan(val disposition: ResponseDisposition, val total: Long)
+
     companion object {
+        // Only a verified/cache-hashed original M4B can exceed its manifest
+        // size. Smaller files are not treated as a compatibility case.
+        internal fun acceptsVerifiedLength(chapter: FoundationAudioChapter, actual: Long): Boolean =
+            chapter.bytes > 0 && (actual == chapter.bytes ||
+                (chapter.mime == "audio/m4b" && actual > chapter.bytes))
+
+        internal fun responsePlan(response: Response, expected: Long, sourceMime: String,
+            part: PartialTransfer?, onInvalid: (ValidationIssue) -> Unit = {}): ResponsePlan {
+            val body = response.body
+            val declared = body?.contentLength() ?: -1L
+            val mime = body?.contentType()?.toString()?.substringBefore(';')
+            // Only a complete, explicitly issued M4B response with a known
+            // larger length qualifies. The existing status, type, encoding
+            // and Content-Range checks still run. A 200 after Range replaces
+            // the prefix; a 206 must still match the original manifest/ETag.
+            val total = if (expected > 0 && response.code == 200 &&
+                sourceMime == "audio/m4b" && mime in setOf("audio/m4b","audio/mp4") &&
+                declared > expected) declared else expected
+            val disposition = responseDisposition(response,total,sourceMime,part,onInvalid)
+            return ResponsePlan(disposition,total)
+        }
+
         internal fun responseDisposition(response: Response, expected: Long, sourceMime: String,
             part: PartialTransfer?, onInvalid: (ValidationIssue) -> Unit = {}): ResponseDisposition {
             if (part != null && response.code == 416) return ResponseDisposition.RESTART
