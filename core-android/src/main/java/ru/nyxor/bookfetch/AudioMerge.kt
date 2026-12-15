@@ -54,7 +54,8 @@ object AudioMerge {
         digest.update(copy)
     }
     data class Proof(val rate: Int, val channels: Int, val csd: ByteArray,
-        val samples: Long, val digest: ByteArray, val fast: Boolean)
+        val samples: Long, val digest: ByteArray, val fast: Boolean,
+        val chapterStartsUs: List<Long> = emptyList())
 
     /** The tagged copy uses the same sample tables and encoded data. On unknown
      * layouts the caller retains its original native validation. */
@@ -87,6 +88,7 @@ object AudioMerge {
             var track = -1
             var samples = 0L
             var payload = 0L
+            val chapterStartsUs = ArrayList<Long>(sources.size)
             val info = MediaCodec.BufferInfo()
             for ((index,file) in sources.withIndex()) {
                 progress("audio_merge",index.toLong(),sources.size.toLong())
@@ -106,6 +108,7 @@ object AudioMerge {
                     extractor.selectTrack(0)
                     val origin = extractor.sampleTime
                     require(origin >= 0)
+                    chapterStartsUs.add(timeUs(samples,current.rate))
                     var chapterSamples = 0L
                     while (extractor.sampleTrackIndex >= 0) {
                         check()
@@ -149,7 +152,7 @@ object AudioMerge {
                     { done,total -> progress("audio_merge_verify",done,total) },check)
                 if (fast) {
                     success = true
-                    return Proof(expectedConfig.rate,expectedConfig.channels,expectedConfig.csd,samples,expectedDigest,true)
+                    return Proof(expectedConfig.rate,expectedConfig.channels,expectedConfig.csd,samples,expectedDigest,true,chapterStartsUs.toList())
                 }
                 progress("audio_merge_verify",0,samples)
                 val after = MessageDigest.getInstance("SHA-256")
@@ -176,7 +179,7 @@ object AudioMerge {
                 progress("audio_merge_verify",count,samples)
             } finally { extractor.release() }
             success = true
-            return Proof(expectedConfig.rate,expectedConfig.channels,expectedConfig.csd,samples,expectedDigest,false)
+            return Proof(expectedConfig.rate,expectedConfig.channels,expectedConfig.csd,samples,expectedDigest,false,chapterStartsUs.toList())
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { check(); return null }
         finally {

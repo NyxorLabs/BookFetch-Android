@@ -1,6 +1,7 @@
 package ru.nyxor.bookfetch
 
 import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.io.RandomAccessFile
@@ -35,10 +36,26 @@ object AudioTags {
     }.toByteArray()
     private fun clean(s: String, max: Int = 2000) = s.map { if (it.isISOControl()) ' ' else it }.joinToString("")
         .trim().take(max).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+    const val MAX_EMBEDDED_CHAPTERS = 255
+    data class ChapterMarker(val startUs: Long, val title: String)
+
+    /** Starts are measured at the actual AAC packet boundaries of the merge. */
+    fun chapterMarkers(startsUs: List<Long>, titles: List<String>, durationUs: Long): List<ChapterMarker>? {
+        require(startsUs.isNotEmpty() && startsUs.size == titles.size)
+        require(startsUs.first() == 0L && startsUs.last() < durationUs &&
+            startsUs.zipWithNext().all { (a,b) -> a < b })
+        // The Nero chapter-list format has a one-byte count. Never silently
+        // truncate a longer book's table; the caller retains audio and warns.
+        if (startsUs.size > MAX_EMBEDDED_CHAPTERS) return null
+        return startsUs.mapIndexed { i,start ->
+            ChapterMarker(start,clean(titles[i],300).ifBlank { "Chapter ${i+1}" })
+        }
+    }
+
     data class Fields(val title: String, val album: String, val artist: String, val narrator: String,
         val series: String, val seriesIndex: String, val date: String, val description: String,
         val source: String, val track: Int, val count: Int, val artwork: ByteArray? = null,
-        val audiobookContainer: Boolean = false) {
+        val audiobookContainer: Boolean = false, val chapters: List<ChapterMarker> = emptyList()) {
         val comment: String get() = listOf(
             narrator.takeIf { it.isNotBlank() }?.let { "Narrator: $it" },
             series.takeIf { it.isNotBlank() }?.let { "Series: $it" },
@@ -66,6 +83,8 @@ object AudioTags {
         try {
             check()
             fields.artwork?.let { valid(supportsArtwork(it), "cover_skipped") }
+            valid(fields.chapters.isEmpty() || (fields.audiobookContainer &&
+                source.extension.equals("m4a",ignoreCase=true)), "structure")
             RandomAccessFile(source, "r").use { input ->
                 target.outputStream().use { out ->
                     when (source.extension.lowercase(java.util.Locale.ROOT)) {
@@ -213,6 +232,37 @@ object AudioTags {
         return atom("moov", replace(children,"udta",taggedUdta(udta,f)))
     }
 
+    /** Nero chpl version 1: 100-ns starts, one-byte count and UTF-8 length.
+     * Limit text on Unicode boundaries rather than splitting a UTF-8 sequence. */
+    private fun chapterList(markers: List<ChapterMarker>): ByteArray {
+        valid(markers.size in 1..MAX_EMBEDDED_CHAPTERS &&
+            markers.first().startUs == 0L &&
+            markers.all { it.startUs in 0..Long.MAX_VALUE/10 } &&
+            markers.zipWithNext().all { (a,b) -> a.startUs < b.startUs })
+        val data = ByteArrayOutputStream()
+        DataOutputStream(data).use { out ->
+            out.writeInt(0x01000000)
+            out.writeInt(0)
+            out.writeByte(markers.size)
+            for ((i,marker) in markers.withIndex()) {
+                val title = clean(marker.title,300).ifBlank { "Chapter ${i+1}" }
+                val encoded = ByteArrayOutputStream()
+                var pos = 0
+                while (pos < title.length) {
+                    val point = Character.codePointAt(title,pos)
+                    val utf8 = String(Character.toChars(point)).toByteArray(Charsets.UTF_8)
+                    if (encoded.size()+utf8.size > 255) break
+                    encoded.write(utf8)
+                    pos += Character.charCount(point)
+                }
+                out.writeLong(marker.startUs*10)
+                out.writeByte(encoded.size())
+                encoded.writeTo(out)
+            }
+        }
+        return atom("chpl",data.toByteArray())
+    }
+
     /** Only user metadata is materialized. Keep technical track tables separate. */
     private fun taggedUdta(udta: List<Atom>, f: Fields): ByteArray {
         valid(udta.count { it.kind == "meta" } <= 1)
@@ -238,7 +288,9 @@ object AudioTags {
             int(0), int(0), byteArrayOf(0))
         val updatedMetaChildren = replace(metaChildren, "ilst", updatedIlst)
         val updatedMeta = atom("meta", int(0), if (hdlr == null) bytes(handler, updatedMetaChildren) else updatedMetaChildren)
-        return atom("udta",replace(udta,"meta",updatedMeta))
+        val updated = if (f.chapters.isEmpty()) replace(udta,"meta",updatedMeta)
+            else replace(atoms(replace(udta,"meta",updatedMeta)),"chpl",chapterList(f.chapters))
+        return atom("udta",updated)
     }
 
     private data class Top(val kind: String, val start: Long, val size: Long, val toEof: Boolean, val header: Int)

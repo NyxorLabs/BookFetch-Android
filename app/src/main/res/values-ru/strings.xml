@@ -276,7 +276,8 @@
     <string name="queue_deleting_record">Удаление записи…</string>
     <string name="audio_chapters_unknown">Главы: —</string>
     <string name="audio_tags_skipped">Часть глав сохранена с исходными тегами: неподдерживаемый контейнер или ограничение размера.</string>
-    <string name="audio_tags_report">Метаданные или обложка обработаны не полностью в %1$d из %2$d глав.</string>
+    <string name="audio_tags_report">Метаданные, главы или обложка обработаны не полностью в %1$d из %2$d глав.</string>
+    <string name="audio_tags_merged_chapters_limit">Оглавление не встроено: больше 255 глав; объединённое аудио сохранено</string>
     <string name="audio_tags_cover_skipped">Обложка не встроена; текстовые теги сохранены</string>
     <string name="audio_tags_reason">%1$s: глав — %2$d, первая — %3$d</string>
     <string name="audio_tags_id3_header">Неподдерживаемый заголовок ID3</string>

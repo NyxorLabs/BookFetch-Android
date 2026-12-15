@@ -416,6 +416,12 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         merged = mergeProof != null
                         if (merged) sources = listOf(combined) else mergeFailed = true
                     }
+                    val chapterTableRequested = merged && outputMode == AudioSaveMode.M4B
+                    val embeddedChapters = if (chapterTableRequested) {
+                        val proof = requireNotNull(mergeProof)
+                        AudioTags.chapterMarkers(proof.chapterStartsUs,chapters.map { it.title },
+                            AudioMerge.timeUs(proof.samples,proof.rate))
+                    } else emptyList()
                     var outputBytes = TransferBytes.sum(sources.map { it.length() })
                     val skipped = linkedMapOf<String, Pair<Int, Int>>()
                     val outputs = sources.mapIndexed { i, source ->
@@ -424,7 +430,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                         progress(EpubProgress("audio_metadata", received, chaptersDone = chapters.size,
                             chaptersTotal = chapters.size, currentChapter = i+1))
                         val fields = AudioTags.fields(tagData,if (merged) tagData.optString("book_title").ifBlank { job.title } else chapters[i].title,i+1,sources.size)
-                            .copy(audiobookContainer = merged && outputMode == AudioSaveMode.M4B)
+                            .copy(audiobookContainer = chapterTableRequested,
+                                chapters = embeddedChapters.orEmpty())
                         fun record(reason: String) {
                             val old = skipped[reason]
                             skipped[reason] = ((old?.first ?: 0) + 1) to (old?.second ?: i+1)
@@ -470,7 +477,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                             // Do not discard a valid tagged file solely because Android's
                             // metadata reader cannot see the tags. Surface that distinction.
                             val textWarning = if (merged) MergedTagReadback.warning(target,fields) { ctx.ensureActive() } else null
-                            if (textWarning != null) record(textWarning)
+                            if (chapterTableRequested && embeddedChapters == null) record("merged_chapters_limit")
+                            else if (textWarning != null) record(textWarning)
                             else if (coverSkipped) record("cover_skipped")
                             outputBytes = TransferBytes.add(outputBytes-source.length(),target.length())
                             target

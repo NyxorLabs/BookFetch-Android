@@ -16,6 +16,51 @@ class AudioTagsTest {
     private fun atom(name: String, body: ByteArray) =
         ByteBuffer.allocate(8+body.size).putInt(8+body.size).put(name.toByteArray(Charsets.ISO_8859_1)).put(body).array()
 
+    @Test fun chapterMarkersRejectInvalidTimelineAndNeverSilentlyTruncateCount() {
+        assertEquals(listOf(AudioTags.ChapterMarker(0,"Начало"),AudioTags.ChapterMarker(1000000,"Chapter 2")),
+            AudioTags.chapterMarkers(listOf(0L,1000000L),listOf("Начало"," "),2000000L))
+        assertEquals(255,AudioTags.chapterMarkers((0L..254L).toList(),List(255) { "Chapter" },255L)!!.size)
+        assertNull(AudioTags.chapterMarkers((0L..255L).toList(),List(256) { "Chapter" },256L))
+        for (starts in listOf(listOf(1L,2L),listOf(0L,0L),listOf(0L,3L))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                AudioTags.chapterMarkers(starts,listOf("A","B"),3L)
+            }
+        }
+        val warning = AudioTagDiagnostics.encode(1,mapOf("merged_chapters_limit" to (1 to 1)))
+        assertEquals("merged_chapters_limit",AudioTagDiagnostics.decode(warning)!!.reasons.single().code)
+    }
+
+    @Test fun realM4bChapterTableMatchesTimelineAndPreservesAudio() {
+        // Mandatory host fixture: no credentials or provider media.
+        val source = File(temp.newFolder(),"01.m4a")
+        command("ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=440:duration=3",
+            "-c:a","aac",source.absolutePath)
+        val original = source.readBytes()
+        val target = File(temp.newFolder(),"01.m4b")
+        val titles = listOf("Начало","Вторая глава","🎧".repeat(90))
+        val markers = requireNotNull(AudioTags.chapterMarkers(listOf(0L,1000000L,2000000L),titles,3000000L))
+        assertTrue(AudioTags.write(source,target,fields.copy(audiobookContainer=true,chapters=markers,
+            artwork=jpeg())) {})
+        assertArrayEquals(original,source.readBytes())
+        val result = JSONObject(command("ffprobe","-v","error","-show_chapters","-of","json",target.absolutePath))
+            .getJSONArray("chapters")
+        assertEquals(3,result.length())
+        for(i in 0..2) assertEquals(i.toDouble(),result.getJSONObject(i).getDouble("start_time"),0.000001)
+        assertEquals(titles[0],result.getJSONObject(0).getJSONObject("tags").getString("title"))
+        assertEquals(titles[1],result.getJSONObject(1).getJSONObject("tags").getString("title"))
+        assertEquals("🎧".repeat(63),result.getJSONObject(2).getJSONObject("tags").getString("title"))
+        fun hash(file: File) = command("ffmpeg","-v","error","-i",file.absolutePath,"-map","0:a:0",
+            "-f","hash","-hash","sha256","-")
+        assertEquals(hash(source),hash(target))
+        // Retagging the generated MP4 must not duplicate or discard chapters.
+        val retagSource = File(temp.newFolder(),"01.m4a").apply { writeBytes(target.readBytes()) }
+        val again = File(temp.newFolder(),"01.m4b")
+        assertTrue(AudioTags.write(retagSource,again,fields.copy(audiobookContainer=true,chapters=markers)) {})
+        assertEquals(result.toString(),JSONObject(command("ffprobe","-v","error","-show_chapters","-of","json",
+            again.absolutePath)).getJSONArray("chapters").toString())
+        assertEquals(hash(source),hash(again))
+    }
+
     @Test fun mp3WritesUnicodeAndPreservesAudioAndExistingArtwork() {
         val audio = byteArrayOf(0xff.toByte(),0xfb.toByte(),1,2,3,4)
         val art = byteArrayOf(0,1,2,3)

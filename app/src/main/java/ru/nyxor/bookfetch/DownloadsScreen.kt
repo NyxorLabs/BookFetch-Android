@@ -868,6 +868,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
                     "cover_skipped" -> R.string.audio_tags_cover_skipped
                     "merged_text_unreadable" -> R.string.audio_tags_merged_text_unreadable
                     "merged_author_missing" -> R.string.audio_tags_merged_author_missing
+                    "merged_chapters_limit" -> R.string.audio_tags_merged_chapters_limit
                     else -> R.string.audio_tags_structure
                 })
                 Text(stringResource(R.string.audio_tags_reason, label, reason.count, reason.first),
