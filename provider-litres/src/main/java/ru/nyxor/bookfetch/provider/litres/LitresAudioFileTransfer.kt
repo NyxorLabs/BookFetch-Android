@@ -21,6 +21,7 @@ import ru.nyxor.bookfetch.PartialTransfer
 import ru.nyxor.bookfetch.ResumeProtocol
 import ru.nyxor.bookfetch.TransferBytes
 import ru.nyxor.bookfetch.provider.CatalogFailure
+import ru.nyxor.bookfetch.provider.litres.FoundationAudioDiagnostics.ValidationIssue
 
 /** Provider-local transfer of a fresh, explicitly issued original export URL.
  * Only completed, length-checked and media-validated chapters enter the shared cache.
@@ -79,10 +80,22 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                         call.execute().use { response ->
                             ctx.ensureActive()
                             headersReceived = true
-                            if(chapter.mime == "audio/m4b")
+                            val diagnostic: (ValidationIssue) -> Unit = { issue ->
+                                if (chapter.mime == "audio/m4b")
+                                    Log.w(FoundationAudioDiagnostics.TRANSFER_TAG,
+                                        FoundationAudioDiagnostics.validationMessage(issue))
+                            }
+                            if(chapter.mime == "audio/m4b") {
                                 Log.i(FoundationAudioDiagnostics.TRANSFER_TAG,
                                     FoundationAudioDiagnostics.transferHttpMessage(response.code))
-                            val disposition = responseDisposition(response,chapter.bytes,chapter.mime,part)
+                                Log.i(FoundationAudioDiagnostics.TRANSFER_TAG,
+                                    FoundationAudioDiagnostics.responseMetadataMessage(
+                                        response.body?.contentType()?.toString()?.substringBefore(';'),
+                                        response.header("Content-Encoding"), chapter.bytes,
+                                        response.body?.contentLength(),
+                                        response.header("Content-Range") != null, part?.bytes ?: 0L))
+                            }
+                            val disposition = responseDisposition(response,chapter.bytes,chapter.mime,part,diagnostic)
                             if (disposition == ResponseDisposition.RESTART) return@use false
                             val append = disposition == ResponseDisposition.APPEND
                             val offset = if (append) requireNotNull(part).bytes else 0L
@@ -97,7 +110,7 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                                 FileOutputStream(file,append).use { output ->
                                     try {
                                         body.byteStream().use { input ->
-                                            copyExact(input,output,chapter.bytes-offset,{ ctx.ensureActive() }) { done ->
+                                            copyExact(input,output,chapter.bytes-offset,{ ctx.ensureActive() },diagnostic) { done ->
                                                 val absolute = offset+done
                                                 val now = SystemClock.elapsedRealtime()
                                                 if (absolute == chapter.bytes || now-last >= 250) {
@@ -211,20 +224,21 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
 
     companion object {
         internal fun responseDisposition(response: Response, expected: Long, sourceMime: String,
-            part: PartialTransfer?): ResponseDisposition {
+            part: PartialTransfer?, onInvalid: (ValidationIssue) -> Unit = {}): ResponseDisposition {
             if (part != null && response.code == 416) return ResponseDisposition.RESTART
             if (part != null && response.code == 206) {
                 if (part.total != expected || !ResumeProtocol.validRange(part,response.header("ETag"),
                         response.header("Content-Range"),response.body?.contentLength() ?: -2L))
                     return ResponseDisposition.RESTART
-                validateBody(response,expected-part.bytes,sourceMime)
+                validateBody(response,expected-part.bytes,sourceMime,onInvalid)
                 return ResponseDisposition.APPEND
             }
-            checkResponse(response,expected,sourceMime)
+            checkResponse(response,expected,sourceMime,onInvalid)
             return ResponseDisposition.FULL
         }
 
-        internal fun checkResponse(response: Response, expected: Long, sourceMime: String = "audio/mpeg") {
+        internal fun checkResponse(response: Response, expected: Long, sourceMime: String = "audio/mpeg",
+            onInvalid: (ValidationIssue) -> Unit = {}) {
             if (response.code != 200) throw EpubFailure(when (response.code) {
                 401, 403 -> "auth"
                 404 -> "unavailable"
@@ -233,15 +247,22 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                 in 300..399 -> "audio_origin"
                 else -> "audio_invalid"
             })
-            if (response.header("Content-Range") != null) throw EpubFailure("audio_invalid")
-            validateBody(response,expected,sourceMime)
+            if (response.header("Content-Range") != null)
+                invalid(ValidationIssue.UNEXPECTED_CONTENT_RANGE,onInvalid)
+            validateBody(response,expected,sourceMime,onInvalid)
         }
 
-        private fun validateBody(response: Response, expected: Long, sourceMime: String) {
-            if (expected <= 0 ||
-                !response.header("Content-Encoding", "identity").equals("identity", true))
-                throw EpubFailure("audio_invalid")
-            val body = response.body ?: throw EpubFailure("audio_invalid")
+        private fun invalid(issue: ValidationIssue, onInvalid: (ValidationIssue) -> Unit): Nothing {
+            onInvalid(issue)
+            throw EpubFailure("audio_invalid")
+        }
+
+        private fun validateBody(response: Response, expected: Long, sourceMime: String,
+            onInvalid: (ValidationIssue) -> Unit) {
+            if (expected <= 0) invalid(ValidationIssue.INVALID_EXPECTED_LENGTH,onInvalid)
+            if (!response.header("Content-Encoding", "identity").equals("identity", true))
+                invalid(ValidationIssue.CONTENT_ENCODING,onInvalid)
+            val body = response.body ?: invalid(ValidationIssue.MISSING_BODY,onInvalid)
             val mime = body.contentType()?.toString()?.substringBefore(';')
             val permitted = when (sourceMime) {
                 "application/zip" -> setOf("application/zip", "application/x-zip-compressed", "application/octet-stream")
@@ -250,14 +271,15 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                 else -> emptySet()
             }
             if (mime !in permitted)
-                throw EpubFailure("audio_invalid")
+                invalid(ValidationIssue.CONTENT_TYPE,onInvalid)
             if (body.contentLength() >= 0 && body.contentLength() != expected)
-                throw EpubFailure("audio_invalid")
+                invalid(ValidationIssue.CONTENT_LENGTH,onInvalid)
         }
 
         internal suspend fun copyExact(input: InputStream, output: OutputStream, expected: Long,
-            check: () -> Unit, progress: suspend (Long) -> Unit) {
-            if (expected <= 0) throw EpubFailure("audio_invalid")
+            check: () -> Unit, onInvalid: (ValidationIssue) -> Unit = {},
+            progress: suspend (Long) -> Unit) {
+            if (expected <= 0) invalid(ValidationIssue.INVALID_EXPECTED_LENGTH,onInvalid)
             val buffer = ByteArray(65536)
             var done = 0L
             while (true) {
@@ -266,12 +288,15 @@ internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
                 catch (_: IOException) { check(); throw EpubFailure("network") }
                 if (count < 0) break
                 if (count == 0) continue
-                if (count.toLong() > expected - done) throw EpubFailure("audio_invalid")
+                if (count.toLong() > expected - done) invalid(ValidationIssue.BODY_OVERFLOW,onInvalid)
                 output.write(buffer, 0, count)
                 done += count
                 progress(done)
             }
-            if (done != expected) throw EpubFailure("network")
+            if (done != expected) {
+                onInvalid(ValidationIssue.BODY_SHORT)
+                throw EpubFailure("network")
+            }
             check()
         }
     }

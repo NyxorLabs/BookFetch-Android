@@ -15,6 +15,7 @@ import ru.nyxor.bookfetch.PartialTransfer
 import ru.nyxor.bookfetch.AudioChapterCache
 import java.util.UUID
 import java.nio.file.Files
+import ru.nyxor.bookfetch.provider.litres.FoundationAudioDiagnostics.ValidationIssue
 
 class LitresAudioFileTransferTest {
     private fun response(code: Int = 200, mime: String = "audio/mpeg",
@@ -76,6 +77,56 @@ class LitresAudioFileTransferTest {
                 assertNull(cache.loadPartial(id,name,key))
             }
         } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun reportsExactM4bValidationReasonWithoutRelaxingChecks() {
+        val cases = listOf(
+            Triple(response(mime="audio/mp4"),4L,ValidationIssue.CONTENT_LENGTH),
+            Triple(response(mime="text/html"),3L,ValidationIssue.CONTENT_TYPE),
+            Triple(response(mime="audio/mp4",encoding="gzip"),3L,ValidationIssue.CONTENT_ENCODING),
+            Triple(response(mime="audio/mp4"),0L,ValidationIssue.INVALID_EXPECTED_LENGTH),
+            Triple(response(mime="audio/mp4").newBuilder().header("Content-Range","bytes 0-2/3").build(),
+                3L,ValidationIssue.UNEXPECTED_CONTENT_RANGE)
+        )
+        for((r,expected,reason) in cases) r.use {
+            val issues=mutableListOf<ValidationIssue>()
+            val error=assertThrows(EpubFailure::class.java) {
+                LitresAudioFileTransfer.checkResponse(it,expected,"audio/m4b") { issue -> issues.add(issue) }
+            }
+            assertEquals("audio_invalid",error.code)
+            assertEquals(listOf(reason),issues)
+        }
+        val issues=mutableListOf<ValidationIssue>()
+        response(mime="audio/mp4").use {
+            LitresAudioFileTransfer.checkResponse(it,3,"audio/m4b") { issue -> issues.add(issue) }
+        }
+        assertTrue(issues.isEmpty())
+    }
+
+    @Test fun reportsBodyLengthFailuresWithoutChangingErrorCodes() {
+        for((size,reason,code) in listOf(
+            Triple(2L,ValidationIssue.BODY_OVERFLOW,"audio_invalid"),
+            Triple(4L,ValidationIssue.BODY_SHORT,"network"))) {
+            val issues=mutableListOf<ValidationIssue>()
+            val error=assertThrows(EpubFailure::class.java) {
+                runBlocking {
+                    LitresAudioFileTransfer.copyExact(ByteArrayInputStream(byteArrayOf(1,2,3)),
+                        ByteArrayOutputStream(),size,{}, { issue -> issues.add(issue) }) {}
+                }
+            }
+            assertEquals(code,error.code)
+            assertEquals(listOf(reason),issues)
+        }
+    }
+
+    @Test fun m4bMetadataDiagnosticsContainNoUnrecognizedHeaderText() {
+        val secret="https://example.invalid/?token=synthetic-secret"
+        assertEquals("format=m4b phase=metadata mime=other mime_case_variant=false encoding=other expected_bytes=100 declared_bytes=101 content_range=true offset_bytes=0",
+            FoundationAudioDiagnostics.responseMetadataMessage(secret,secret,100,101,true,0))
+        assertEquals("format=m4b phase=metadata mime=audio/mp4 mime_case_variant=true encoding=missing expected_bytes=100 declared_bytes=-1 content_range=false offset_bytes=0",
+            FoundationAudioDiagnostics.responseMetadataMessage("Audio/MP4",null,100,-1,false,0))
+        assertEquals("format=m4b phase=validation reason=content_length",
+            FoundationAudioDiagnostics.validationMessage(ValidationIssue.CONTENT_LENGTH))
     }
 
     @Test fun validatesResponseBeforeWriting() {
