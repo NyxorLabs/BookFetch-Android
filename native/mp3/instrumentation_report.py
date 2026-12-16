@@ -82,6 +82,8 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
     "localLibraryFiltersCompletedRecordsAndRestoresSelectionAcrossSources",
     "libraryFiltersUseTwoAlignedRowsOnNormalPhone",
     "libraryFiltersStackAtLargeFontAndRemainSelectable",
+    "pagedLibraryRefreshFailureRetainsListAndAuthClearsIt",
+    "snapshotLibraryRefreshFailureRetainsListAndAuthClearsIt",
 )}
 EBOOK_TESTS |= LIBRARY_ACTION_TESTS
 EXPECTED |= LIBRARY_ACTION_TESTS
@@ -120,7 +122,10 @@ SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
 EBOOK_TESTS |= SETTINGS_TESTS
 EXPECTED |= SETTINGS_TESTS
 
-D07_TEST = {("ru.nyxor.bookfetch.UnifiedSearchD07Test", "delayedSearchCancellationRetryAndPagingKeepFrozenCyrillicQuery")}
+D07_TEST = {("ru.nyxor.bookfetch.UnifiedSearchD07Test", name) for name in (
+    "delayedSearchCancellationRetryAndPagingKeepFrozenCyrillicQuery",
+    "paginationFooterCancelsRetriesAndRejectsDuplicateAtLargeFont",
+)}
 EBOOK_TESTS |= D07_TEST
 EXPECTED |= D07_TEST
 

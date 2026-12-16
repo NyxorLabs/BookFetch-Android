@@ -23,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +39,9 @@ class LibraryDownloadActionsTest {
     private val writes=AtomicInteger()
     private val openedDownloads=AtomicInteger()
 
-    private class Fixture(private val paged: Boolean, kind: String, private val many: Boolean=false): BookProvider {
+    private class Fixture(private val paged: Boolean, kind: String, private val many: Boolean=false,
+        private val refreshResponse: (suspend (Int)->List<BookReference>)?=null): BookProvider {
+        private val refreshAttempts=AtomicInteger()
         override val id=if(paged) "fixture-yandex" else "fixture-litres"
         val book=BookReference(id,"fixture-book","QA fixture title",kind=kind,
             metadata=BookMetadata(annotation="Long annotation ".repeat(100),
@@ -64,11 +67,13 @@ class LibraryDownloadActionsTest {
             else listOf(book)
         override suspend fun accountLibrary(): AccountLibrarySnapshot {
             if(many) delay(200)
-            return AccountLibrarySnapshot(emptyList(),rows,true)
+            val result=refreshResponse?.invoke(refreshAttempts.incrementAndGet()) ?: rows
+            return AccountLibrarySnapshot(emptyList(),result,true)
         }
         override suspend fun unifiedAccountLibrary(): AccountLibraryPage {
             if(many) delay(200)
-            return AccountLibraryPage(rows)
+            val result=refreshResponse?.invoke(refreshAttempts.incrementAndGet()) ?: rows
+            return AccountLibraryPage(result)
         }
         override suspend fun accountLibraryPage(view: AccountLibraryView,cursor: String?): AccountLibraryPage {
             check(many && view==AccountLibraryView.SERIES && cursor==null)
@@ -428,5 +433,84 @@ class LibraryDownloadActionsTest {
         }
         compose.onNodeWithTag("library-kind-"+BookKind.COMIC).performClick().assertIsSelected()
         compose.onNodeWithTag("library-kind-ALL").assertIsNotSelected()
+    }
+
+    private fun refreshFailureRecovery(paged: Boolean) {
+        val entered=CompletableDeferred<Unit>()
+        val release=CompletableDeferred<Unit>()
+        val id=if(paged) "fixture-yandex" else "fixture-litres"
+        val previous=BookReference(id,"fixture-book","QA fixture title",kind=BookKind.TEXT)
+        val replacement=BookReference(id,"fresh","QA refreshed title",kind=BookKind.TEXT)
+        val calls=AtomicInteger()
+        val source=Fixture(paged,BookKind.TEXT,refreshResponse={ attempt ->
+            calls.incrementAndGet()
+            when(attempt) {
+                1 -> listOf(previous)
+                2 -> {
+                    entered.complete(Unit)
+                    release.await()
+                    throw CatalogFailure("network")
+                }
+                3 -> listOf(replacement)
+                4 -> throw CatalogFailure("auth")
+                else -> error("Unexpected refresh")
+            }
+        })
+        show(source)
+        val key=if(paged) "paged-library-header" else "library-source-header"
+        fun header(tag: String): SemanticsNodeInteraction {
+            compose.onNodeWithTag("qa-library").performScrollToKey(key)
+            return compose.onNodeWithTag(tag).performScrollTo()
+        }
+        fun headerText(resource: Int): SemanticsNodeInteraction {
+            compose.onNodeWithTag("qa-library").performScrollToKey(key)
+            return compose.onNodeWithText(app.getString(resource)).performScrollTo()
+        }
+        header("library-refresh").performClick()
+        compose.waitUntil(10000) { entered.isCompleted }
+        header("library-progress").assertIsDisplayed()
+        header("library-refresh").assertIsNotEnabled()
+        header("library-count").assertTextContains(app.getString(R.string.account_library_loaded_shown,1,1))
+        scrollTo(previous)
+        release.complete(Unit)
+        compose.onNodeWithTag("qa-library").performScrollToKey(key)
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("library-refresh").fetchSemanticsNodes()
+                .any { !it.config.contains(SemanticsProperties.Disabled) }
+        }
+        headerText(R.string.search_network).assertIsDisplayed()
+        headerText(R.string.account_library_previous).assertIsDisplayed()
+        header("library-count").assertTextContains(app.getString(R.string.account_library_loaded_shown,1,1))
+        scrollTo(previous)
+        if(paged) {
+            compose.onNodeWithTag("qa-library").performScrollToKey(key)
+            compose.onNode(hasText(app.getString(R.string.account_library_refresh)) and
+                !hasTestTag("library-refresh")).performScrollTo().assertIsEnabled().performClick()
+        } else header("library-refresh").performClick()
+        compose.waitUntil(10000) {
+            calls.get()==3 && compose.onAllNodesWithTag("library-refresh").fetchSemanticsNodes()
+                .any { !it.config.contains(SemanticsProperties.Disabled) }
+        }
+        scrollTo(replacement)
+        header("library-count").assertTextContains(app.getString(R.string.account_library_loaded_shown,1,1))
+        compose.onNodeWithText(app.getString(R.string.account_library_previous)).assertDoesNotExist()
+        header("library-refresh").performClick()
+        compose.waitUntil(10000) {
+            calls.get()==4 && compose.onAllNodesWithTag("library-refresh").fetchSemanticsNodes()
+                .any { !it.config.contains(SemanticsProperties.Disabled) }
+        }
+        headerText(R.string.account_library_signin).assertIsDisplayed()
+        compose.onNodeWithTag("library-count").assertDoesNotExist()
+        compose.onNodeWithText(replacement.title).assertDoesNotExist()
+        assertEquals(0,writes.get())
+        assertEquals(4,calls.get())
+    }
+
+    @Test fun pagedLibraryRefreshFailureRetainsListAndAuthClearsIt() {
+        refreshFailureRecovery(true)
+    }
+
+    @Test fun snapshotLibraryRefreshFailureRetainsListAndAuthClearsIt() {
+        refreshFailureRecovery(false)
     }
 }

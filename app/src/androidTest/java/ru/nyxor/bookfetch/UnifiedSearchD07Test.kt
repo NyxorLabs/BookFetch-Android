@@ -1,6 +1,13 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -194,5 +201,106 @@ class UnifiedSearchD07Test {
         compose.runOnIdle { assertNull(session.pendingFooter) }
         compose.onNodeWithTag("qa-d07").performScrollToKey("book-" + unifiedBookKey(aNext))
         compose.onNodeWithTag("book-details-" + unifiedBookKey(aNext)).assertIsDisplayed()
+    }
+
+    /** Actual footer, real search session, controlled provider responses. No live network. */
+    @Test fun paginationFooterCancelsRetriesAndRejectsDuplicateAtLargeFont() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val term = "Ночной дозор"
+        val first = BookReference("a","first",term,kind=BookKind.TEXT)
+        val next = BookReference("a","next","Дневной дозор",kind=BookKind.TEXT)
+        val pending = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val retryPending = CompletableDeferred<Unit>()
+        val releaseRetry = CompletableDeferred<Unit>()
+        val source = Fixture("a") { request, attempt ->
+            check(request.query == term)
+            when(attempt) {
+                1 -> {
+                    check(request.cursor == null)
+                    SearchResponse(listOf(first),nextCursor="next",totalCount=2)
+                }
+                2 -> {
+                    check(request.cursor == "next")
+                    pending.complete(Unit)
+                    try { awaitCancellation() } finally { cancelled.complete(Unit) }
+                }
+                3 -> {
+                    check(request.cursor == "next")
+                    throw CatalogFailure("network")
+                }
+                4 -> {
+                    check(request.cursor == "next")
+                    retryPending.complete(Unit)
+                    releaseRetry.await()
+                    SearchResponse(listOf(next),totalCount=2)
+                }
+                else -> error("Unexpected extra request")
+            }
+        }
+        val registry = ProviderRegistry(listOf(source))
+        val ids = setOf("a")
+        val session = UnifiedSearchSession()
+        lateinit var scope: kotlinx.coroutines.CoroutineScope
+        compose.setContent {
+            MaterialTheme {
+                scope=rememberCoroutineScope()
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,2f)) {
+                    Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
+                        UnifiedSearchFooter(session,registry,ids,term,scope,{})
+                    }
+                }
+                LaunchedEffect(Unit) { session.start(registry,ids,term,scope) }
+            }
+        }
+        fun control(tag: String) = compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        fun target(tag: String) {
+            val node=control(tag).fetchSemanticsNode()
+            assertTrue("Target too short: "+tag,
+                node.boundsInRoot.height >= 48f*app.resources.displayMetrics.density-1f)
+        }
+        compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size==1 }
+        target("multi-next-all")
+        control("multi-next-all").assertIsEnabled().performClick()
+        compose.waitUntil(10000) { pending.isCompleted && session.busy }
+        control("multi-next-all").assertIsNotEnabled()
+            .assertTextContains(app.getString(R.string.search_loading_more))
+        compose.onNodeWithTag("multi-next-progress",useUnmergedTree=true).assertIsDisplayed()
+        target("multi-next-cancel")
+        compose.runOnIdle {
+            session.more(registry,ids,term,ids,false,scope)
+            assertEquals(2,source.requests.size)
+            assertEquals(listOf(first),session.snapshot!!.books)
+        }
+        control("multi-next-cancel").assertIsEnabled().performClick()
+        compose.waitUntil(10000) { cancelled.isCompleted && !session.busy }
+        compose.runOnIdle {
+            assertNull(session.pendingFooter)
+            assertEquals(SearchStatus.CANCELLED,session.snapshot!!.sources.getValue("a").results.status)
+            assertEquals(listOf(first),session.snapshot!!.books)
+        }
+        control("multi-next-a").assertIsEnabled().performClick()
+        compose.waitUntil(10000) {
+            !session.busy && session.snapshot?.sources?.get("a")?.results?.status==SearchStatus.ERROR
+        }
+        control("multi-footer-status-a").assertTextContains(app.getString(R.string.search_network),substring=true)
+        target("multi-next-a")
+        control("multi-next-a").assertIsEnabled().performClick()
+        compose.waitUntil(10000) { retryPending.isCompleted && session.busy }
+        control("multi-next-a").assertIsNotEnabled()
+            .assertTextContains(app.getString(R.string.search_retrying_source,"Fixture a"))
+        compose.onNodeWithTag("multi-retry-progress-a",useUnmergedTree=true).assertIsDisplayed()
+        control("multi-next-cancel").assertIsEnabled()
+        releaseRetry.complete(Unit)
+        compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size==2 }
+        compose.runOnIdle {
+            assertNull(session.pendingFooter)
+            assertEquals(setOf(first,next),session.snapshot!!.books.toSet())
+            assertEquals(listOf(null,"next","next","next"),source.requests.map { it.cursor })
+            assertTrue(source.requests.all { it.query==term })
+        }
+        compose.onNodeWithTag("multi-footer-status-a").assertDoesNotExist()
+        compose.onNodeWithTag("multi-next-a").assertDoesNotExist()
     }
 }
