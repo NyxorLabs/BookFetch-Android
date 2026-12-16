@@ -192,6 +192,9 @@ class CompactSettingsTest {
         compose.onNodeWithTag("multi-category-ALL").assertIsSelected()
         compose.onNodeWithTag("multi-category-AUDIO").assertIsDisplayed()
         compose.onNodeWithTag("multi-category-SERIES").assertDoesNotExist()
+        val app=InstrumentationRegistry.getInstrumentation().targetContext
+        compose.onNodeWithTag("search-types-toggle").performScrollTo()
+            .assertTextContains(app.getString(R.string.search_types_all))
         compose.onNodeWithTag("search-types-toggle").performScrollTo().performClick()
         for (type in categories) {
             compose.onNodeWithTag("multi-category-" + type.name).performScrollTo().assertIsDisplayed()

@@ -1,6 +1,9 @@
 package ru.nyxor.bookfetch
 
 import org.junit.Assert.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import ru.nyxor.bookfetch.provider.*
 
@@ -42,6 +45,45 @@ class AccountLibraryFiltersTest {
         for (sort in listOf(AccountLibrarySort.TITLE_ASC,AccountLibrarySort.TITLE_DESC,AccountLibrarySort.AUTHOR))
             assertEquals(listOf(a,b),filterAccountLibraryBooks(listOf(b,a),null,"",sort,"en"))
     }
+    @Test fun pagedRefreshKeepsListDuringRequestAndTransientErrorButClearsOnAuth() = runBlocking {
+        val state=AccountLibraryPageState()
+        val entered=CompletableDeferred<Unit>()
+        val release=CompletableDeferred<Unit>()
+        var attempts=0
+        val source=object: BookProvider {
+            override val id="litres"
+            override suspend fun search(query: String,cursor: String?)=error("Unexpected search")
+            override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
+            override suspend fun unifiedAccountLibrary(): AccountLibraryPage = when(++attempts) {
+                1 -> AccountLibraryPage(listOf(text),limited=true)
+                2 -> { entered.complete(Unit);release.await();throw CatalogFailure("network") }
+                3 -> AccountLibraryPage(listOf(audio))
+                4 -> throw CatalogFailure("auth")
+                else -> error("Unexpected request")
+            }
+        }
+        state.load(source,null)
+        val refresh=launch { state.load(source,null,true) }
+        entered.await()
+        assertTrue(state.busy)
+        assertTrue(state.loaded)
+        assertEquals(listOf(text),state.books)
+        release.complete(Unit)
+        refresh.join()
+        assertEquals("network",state.error)
+        assertTrue(state.retryReset)
+        assertEquals(listOf(text),state.books)
+        state.load(source,null,state.retryReset)
+        assertEquals(listOf(audio),state.books)
+        assertFalse(state.limited)
+        assertNull(state.error)
+        state.load(source,null,true)
+        assertEquals("auth",state.error)
+        assertTrue(state.books.isEmpty())
+        assertFalse(state.loaded)
+        assertTrue(state.retryReset)
+    }
+
     @Test fun combinedSnapshotCountsAnEditionOnlyOnce() {
         val snapshot=AccountLibrarySnapshot(listOf(audio),listOf(text,audio,comic),false)
         assertEquals(3,snapshot.books.size)

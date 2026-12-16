@@ -35,24 +35,29 @@ internal class AccountLibraryPageState {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var retryReset by mutableStateOf(false)
+        private set
     private val consumed=mutableSetOf<String>()
+    private fun clearList() {
+        books=emptyList();nextCursor=null;loaded=false;limited=false;consumed.clear()
+    }
     suspend fun load(source: BookProvider,view: AccountLibraryView?,reset: Boolean=false) {
         if(busy || (!reset && loaded && nextCursor==null)) return
         busy=true
         error=null
-        if(reset) {
-            books=emptyList();nextCursor=null;loaded=false;limited=false;consumed.clear()
-        }
-        val cursor=nextCursor
+        retryReset=false
+        // Replace the previous list only after validating the refreshed response.
+        val cursor=if(reset) null else nextCursor
         try {
             val result=if(view==null) source.unifiedAccountLibrary() else source.accountLibraryPage(view,cursor)
             val checked=source.validateBooks(result.books)
-            val ids=books.map { it.id }.toSet()
+            val ids=if(reset) emptySet() else books.map { it.id }.toSet()
             if((view==null && result.nextCursor!=null) ||
                 checked.map { it.id }.distinct().size!=checked.size ||
                 checked.any { it.id in ids } ||
-                result.nextCursor?.let { it==cursor || it in consumed || checked.isEmpty() }==true)
+                result.nextCursor?.let { it==cursor || (!reset && it in consumed) || checked.isEmpty() }==true)
                 throw CatalogFailure("invalid")
+            if(reset) clearList()
             books=books+checked
             cursor?.let { consumed.add(it) }
             nextCursor=result.nextCursor
@@ -61,11 +66,15 @@ internal class AccountLibraryPageState {
         } catch(e: CancellationException) { throw e }
         catch(e: CatalogFailure) {
             error=e.code
-            if(e.code in setOf("auth","denied","library_http_401","library_http_403",
-                    "library_graphql_auth","library_graphql_denied")) {
-                books=emptyList();nextCursor=null;loaded=false;limited=false;consumed.clear()
-            }
-        } catch(_: Exception) { error="invalid" }
+            if((reset && !keepLibraryAfterRefreshFailure(e.code)) ||
+                e.code in setOf("auth","denied","library_http_401","library_http_403",
+                    "library_graphql_auth","library_graphql_denied")) clearList()
+            retryReset=reset || !loaded
+        } catch(_: Exception) {
+            error="invalid"
+            if(reset) clearList()
+            retryReset=reset || !loaded
+        }
         finally { busy=false }
     }
 }
@@ -148,7 +157,7 @@ private fun PagedAccountLibraryView(source: BookProvider,view: AccountLibraryVie
                                     modifier=Modifier.testTag("library-view-"+option.name))
                             }
                         }
-                        if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if(state.busy) AccountLibraryLoading(state.loaded)
                         state.error?.let { code ->
                             Text(stringResource(when(code) {
                                 "auth","library_http_401","library_graphql_auth" -> R.string.account_library_signin
@@ -165,7 +174,9 @@ private fun PagedAccountLibraryView(source: BookProvider,view: AccountLibraryVie
                                 Text(stringResource(R.string.account_library_diagnostic,code),
                                     style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("library-diagnostic"))
                             }
-                            TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,!state.loaded) }}) {
+                            if(state.loaded && state.retryReset) Text(stringResource(R.string.account_library_previous),
+                                style=MaterialTheme.typography.bodySmall)
+                            TextButton(enabled=!state.busy,onClick={localScope.launch { state.load(source,view,state.retryReset || !state.loaded) }}) {
                                 Text(stringResource(R.string.account_library_refresh))
                             }
                         }

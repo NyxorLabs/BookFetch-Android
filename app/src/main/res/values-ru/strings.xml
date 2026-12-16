@@ -516,7 +516,10 @@
     <string name="series_browse_back">Назад</string>
     <string name="search_local_sources">Фильтр загруженных страниц: %1$s.</string>
     <string name="search_multi_shown">Показано: %1$d</string>
-    <string name="search_types_all">Все типы</string>
+    <string name="search_types_all">Другие типы</string>
+    <string name="search_loading_more">Загружаем ещё…</string>
+    <string name="search_cancel_request">Отменить запрос</string>
+    <string name="search_retrying_source">Повторяем: %1$s…</string>
     <string name="search_types_less">Свернуть</string>
     <string name="search_choose_category">Искать по категории</string>
     <string name="search_result_filters">Фильтры результатов</string>
@@ -597,13 +600,17 @@
     <string name="account_library_diagnostic">Код диагностики: %1$s</string>
     <string name="account_library_all_books">Все книги</string>
     <string name="account_library_shown">Показано: %1$d из %2$d</string>
+    <string name="account_library_loaded_shown">Показано: %1$d из %2$d полученных</string>
+    <string name="account_library_loading">Загружаем библиотеку…</string>
+    <string name="account_library_refreshing">Обновляем библиотеку…</string>
+    <string name="account_library_previous">Показан ранее полученный список.</string>
     <string name="account_library_sort_alphabet">А–Я</string>
     <string name="account_library_sort_source">Порядок источника</string>
     <string name="account_library_sort">Сортировка</string>
     <string name="account_library_sort_descending">Я–А</string>
     <string name="account_library_sort_author">По автору</string>
     <string name="account_library_search">Поиск по библиотеке</string>
-    <string name="account_library_unified_limited">Список может быть неполным.</string>
+    <string name="account_library_unified_limited">Источник не подтвердил полный размер библиотеки.</string>
     <string name="series_batch_variants">Уже добавленные произведения можно выбрать повторно, если доступен другой вариант экспорта. Одинаковые варианты будут пропущены.</string>
     <string name="series_batch_existing">Уже в загрузках. Можно выбрать другой вариант.</string>
 </resources>

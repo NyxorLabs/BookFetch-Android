@@ -516,7 +516,10 @@
     <string name="series_browse_back">Back</string>
     <string name="search_local_sources">Filter loaded pages: %1$s.</string>
     <string name="search_multi_shown">Shown: %1$d</string>
-    <string name="search_types_all">All types</string>
+    <string name="search_types_all">More types</string>
+    <string name="search_loading_more">Loading more…</string>
+    <string name="search_cancel_request">Cancel request</string>
+    <string name="search_retrying_source">Retrying: %1$s…</string>
     <string name="search_types_less">Fewer types</string>
     <string name="search_choose_category">Search category</string>
     <string name="search_result_filters">Filter results</string>
@@ -597,13 +600,17 @@
     <string name="account_library_diagnostic">Diagnostic code: %1$s</string>
     <string name="account_library_all_books">All books</string>
     <string name="account_library_shown">Shown: %1$d of %2$d</string>
+    <string name="account_library_loaded_shown">Shown: %1$d of %2$d loaded</string>
+    <string name="account_library_loading">Loading library…</string>
+    <string name="account_library_refreshing">Updating library…</string>
+    <string name="account_library_previous">Showing the previously loaded list.</string>
     <string name="account_library_sort_alphabet">A–Z</string>
     <string name="account_library_sort_source">Source order</string>
     <string name="account_library_sort">Sort</string>
     <string name="account_library_sort_descending">Z–A</string>
     <string name="account_library_sort_author">By author</string>
     <string name="account_library_search">Search library</string>
-    <string name="account_library_unified_limited">Counts reflect the works returned by the source. Completeness is not guaranteed.</string>
+    <string name="account_library_unified_limited">The source has not confirmed the full library size.</string>
     <string name="series_batch_variants">Already queued editions can be selected when another export variant is supported. Identical variants are skipped.</string>
     <string name="series_batch_existing">Already queued; another variant can be selected.</string>
 </resources>

@@ -264,21 +264,51 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
     val language=LocalConfiguration.current.locales[0].language
     val enabled=!session.busy && !session.savingSources && !session.changed(query,selectedIds)
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        val pending=session.pendingFooter
+        val paging=pending?.retry==false
         val moreIds=snapshot.sources.filter { (_,source) ->
             source.results.status==SearchStatus.SUCCESS && source.results.cursor!=null
         }.keys
-        if(moreIds.isNotEmpty()) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
-            .testTag("multi-next-all"),onClick={
+        // Keep the initiating control composed while the source changes to LOADING.
+        // Header progress may be far above the current viewport.
+        if(moreIds.isNotEmpty() || paging) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
+            .heightIn(min=48.dp).testTag("multi-next-all"),onClick={
                 session.more(registry,selectedIds,query,moreIds,false,scope,onPage)
-            }) { Text(stringResource(R.string.series_load_more)) }
+            }) {
+                if(paging) {
+                    CircularProgressIndicator(Modifier.size(18.dp).testTag("multi-next-progress"),strokeWidth=2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(if(paging) R.string.search_loading_more else R.string.series_load_more))
+            }
         snapshot.sources.forEach { (id,source) ->
             val provider=registry.get(id) ?: return@forEach
+            val retrying=pending?.retry==true && id in pending.sources
             val retry=source.results.status in setOf(SearchStatus.ERROR,SearchStatus.CANCELLED) &&
                 provider.searchCapabilities.supportsUnifiedSearch(snapshot.request)
-            if(retry) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
-                .testTag("multi-next-"+id),onClick={
+            if(retry && !retrying) Text(listOf(provider.displayName(language),stringResource(
+                if(source.results.status==SearchStatus.CANCELLED) R.string.search_cancelled
+                else when(source.results.error) {
+                    "network" -> R.string.search_network
+                    "rate" -> R.string.search_rate
+                    else -> R.string.search_failed
+                })).joinToString(" · "),style=MaterialTheme.typography.bodySmall,
+                color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if(retry || retrying) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
+                .heightIn(min=48.dp).testTag("multi-next-"+id),onClick={
                     session.more(registry,selectedIds,query,setOf(id),true,scope,onPage)
-                }) { Text(stringResource(R.string.search_retry_source,provider.displayName(language))) }
+                }) {
+                    if(retrying) {
+                        CircularProgressIndicator(Modifier.size(18.dp).testTag("multi-retry-progress-"+id),strokeWidth=2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if(retrying) stringResource(R.string.search_retrying_source,provider.displayName(language))
+                        else stringResource(R.string.search_retry_source,provider.displayName(language)))
+                }
+        }
+        if(pending!=null) TextButton(onClick={session.cancel()},
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("multi-next-cancel")) {
+            Text(stringResource(R.string.search_cancel_request))
         }
     }
 }

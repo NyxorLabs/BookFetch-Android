@@ -55,7 +55,10 @@ internal class UnifiedSearchSession {
     var savingSources by mutableStateOf(false)
     var settingsError by mutableStateOf(false)
     private var job: Job?=null
+    internal data class FooterRequest(val sources: Set<String>,val retry: Boolean)
+    private var footerRequest by mutableStateOf<FooterRequest?>(null)
     val busy: Boolean get()=snapshot?.isLoading==true
+    val pendingFooter: FooterRequest? get()=footerRequest?.takeIf { busy }
 
     /** A new search starts unfiltered; refinements belong to the submitted request. */
     fun request(query: String)=SearchRequest(query.trim(),category)
@@ -84,6 +87,7 @@ internal class UnifiedSearchSession {
     }
 
     fun cancel() {
+        footerRequest=null
         snapshot=snapshot?.cancel()
         job?.cancel()
         job=null
@@ -111,6 +115,7 @@ internal class UnifiedSearchSession {
             if (retry) MultiSearchEngine.retry(registry,current,sourceIds)
             else MultiSearchEngine.more(registry,current,sourceIds)
         } catch (e: CatalogFailure) { failure=e.code;return }
+        footerRequest=FooterRequest(sourceIds.toSet(),retry)
         collect(batch,scope,onPage)
     }
 
@@ -124,6 +129,7 @@ internal class UnifiedSearchSession {
                 val after=before.apply(update)
                 if (before === after) return@collect
                 snapshot=after
+                if(!after.isLoading) footerRequest=null
                 val page=update.outcome as? SourceSearchOutcome.Page
                 if (page!=null) {
                     try { onPage(page.response.items) }

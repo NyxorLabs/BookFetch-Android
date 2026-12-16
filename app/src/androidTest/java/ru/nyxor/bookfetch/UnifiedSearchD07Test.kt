@@ -163,7 +163,15 @@ class UnifiedSearchD07Test {
         header("search-query").performTextReplacement(term)
         footer("multi-next-all").assertIsEnabled().performClick()
         compose.waitUntil(10000) { nextStarted.isCompleted && session.busy }
-        compose.runOnIdle { assertEquals(setOf(aFirst, bFirst), session.snapshot!!.books.toSet()) }
+        footer("multi-next-all").assertIsDisplayed().assertIsNotEnabled()
+            .assertTextContains(app.getString(R.string.search_loading_more))
+        compose.onNodeWithTag("multi-next-progress",useUnmergedTree=true).assertIsDisplayed()
+        footer("multi-next-cancel").assertIsEnabled()
+        compose.runOnIdle {
+            assertEquals(setOf(aFirst, bFirst), session.snapshot!!.books.toSet())
+            assertEquals(2,a.requests.size)
+            assertFalse(session.pendingFooter!!.retry)
+        }
         headerText(app.getString(R.string.search_cancel_action)).assertIsDisplayed()
         releaseNext.complete(Unit)
         compose.waitUntil(10000) {
@@ -175,6 +183,7 @@ class UnifiedSearchD07Test {
             assertEquals(listOf(null, null, null), b.requests.map { it.cursor })
             assertTrue((a.requests + b.requests).all { it.query == term })
         }
+        compose.runOnIdle { assertNull(session.pendingFooter) }
         compose.onNodeWithTag("qa-d07").performScrollToKey("book-" + unifiedBookKey(aNext))
         compose.onNodeWithTag("book-details-" + unifiedBookKey(aNext)).assertIsDisplayed()
     }

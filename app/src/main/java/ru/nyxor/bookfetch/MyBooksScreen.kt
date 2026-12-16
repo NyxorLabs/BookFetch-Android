@@ -75,7 +75,8 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
     val language=LocalConfiguration.current.locales[0].language
     val queued=remember(jobs) { jobs.map { it.providerId to it.bookId }.toSet() }
     LaunchedEffect(source,refresh) {
-        data=null
+        // The same source's last in-memory list stays visible while refreshing.
+        // Re-entering another source creates fresh state; nothing is persisted.
         error=null
         if(!source.supportsAccountLibrary) return@LaunchedEffect
         busy=true
@@ -85,8 +86,11 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
             source.validateBooks(snapshot.collection)
             data=snapshot
         } catch(e: CancellationException) { throw e }
-        catch(e: CatalogFailure) { error=e.code }
-        catch(_: Exception) { error="invalid" }
+        catch(e: CatalogFailure) {
+            error=e.code
+            if(!keepLibraryAfterRefreshFailure(e.code)) data=null
+        }
+        catch(_: Exception) { data=null;error="invalid" }
         finally { busy=false }
     }
     val snapshot=data
@@ -109,7 +113,7 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
                                 }
                                 TextButton(enabled=!busy,onClick=onAccounts) { Text(stringResource(R.string.account_library_account)) }
                             }
-                            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                            if(busy) AccountLibraryLoading(snapshot!=null)
                             error?.let { code ->
                                 Text(stringResource(when(code) {
                                     "auth" -> R.string.account_library_signin
@@ -119,6 +123,8 @@ private fun SourceLibraryScreen(source: BookProvider,jobs: List<DownloadJobEntit
                                     "rate" -> R.string.search_rate
                                     else -> R.string.search_failed
                                 }),color=MaterialTheme.colorScheme.error)
+                                if(snapshot!=null) Text(stringResource(R.string.account_library_previous),
+                                    style=MaterialTheme.typography.bodySmall)
                             }
                             if(snapshot!=null) {
                                 AccountLibraryFilterControls(books,kind,sort,filter,shown.size,!busy,

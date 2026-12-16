@@ -91,8 +91,22 @@ internal fun AccountLibraryFilterControls(books: List<BookReference>,kind: Strin
         OutlinedTextField(value=filter,onValueChange=onFilter,singleLine=true,enabled=enabled,
             label={Text(stringResource(R.string.account_library_search))},
             modifier=Modifier.fillMaxWidth().testTag("library-search"))
-        Text(stringResource(R.string.account_library_shown,shown,books.size),
+        Text(stringResource(R.string.account_library_loaded_shown,shown,books.size),
             style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("library-count"))
+    }
+}
+
+/** Only explicitly transient failures may keep the previous in-memory list.
+ * Never retain account content after an authorization/unknown failure. */
+internal fun keepLibraryAfterRefreshFailure(code: String): Boolean =
+    code in setOf("network","rate","library_http_429")
+
+@Composable
+internal fun AccountLibraryLoading(retained: Boolean) {
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(if(retained) R.string.account_library_refreshing else R.string.account_library_loading),
+            style=MaterialTheme.typography.bodySmall)
+        LinearProgressIndicator(Modifier.fillMaxWidth().testTag("library-progress"))
     }
 }
 
