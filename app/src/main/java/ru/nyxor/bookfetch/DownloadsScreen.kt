@@ -322,7 +322,10 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
     Card(Modifier.fillMaxWidth().testTag("download-card-"+job.id)) {
         Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Top) {
-                DownloadCover(job,imageLoader,providers,compact=true)
+                // At accessibility font sizes give the complete title and
+                // source name the width normally occupied by decorative art.
+                if(!stable || LocalDensity.current.fontScale<1.8f)
+                    DownloadCover(job,imageLoader,providers,compact=true)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     Text(job.title,style=MaterialTheme.typography.titleMedium)
                     val sourceName=providers.get(job.providerId)?.displayName(language) ?: job.providerId
@@ -652,6 +655,36 @@ private fun TranscodeProgress(job: DownloadJobEntity,queueCard: Boolean) {
 private fun stableQueueCard(job: DownloadJobEntity) = job.state in setOf(
     QueueStates.QUEUED,QueueStates.RUNNING,QueueStates.PAUSING,QueueStates.PAUSED,QueueStates.CANCELLING)
 
+private fun compactQueueStatus(job: DownloadJobEntity): Int = when(job.state) {
+    QueueStates.QUEUED -> R.string.queue_card_queued
+    QueueStates.PAUSING -> R.string.queue_card_pausing
+    QueueStates.PAUSED -> R.string.queue_card_paused
+    QueueStates.CANCELLING -> R.string.queue_card_cancelling
+    else -> when(job.stage) {
+        "audio_cache_check" -> R.string.queue_card_cache
+        "audio_connect" -> R.string.queue_card_connect
+        "audio_network_retry" -> R.string.queue_card_retry
+        "metadata_network_retry" -> R.string.queue_card_retry
+        "audio_verify" -> R.string.queue_card_verify
+        "audio_cover" -> R.string.queue_card_cover
+        "audio_metadata" -> R.string.queue_card_tags
+        "audio_merge" -> R.string.queue_card_merge
+        "audio_merge_finalize" -> R.string.queue_card_finalize
+        "audio_merge_verify" -> R.string.queue_card_merge_verify
+        "audio_transcode" -> R.string.queue_card_transcode
+        "comic_resource" -> R.string.queue_card_download
+        "comic_archive_metadata" -> R.string.queue_card_metadata
+        "comic_archive_connect" -> R.string.queue_card_connect
+        "comic_pdf" -> R.string.queue_card_pdf
+        "comic_pdf_verify" -> R.string.queue_card_pdf_verify
+        "download" -> R.string.queue_card_download
+        "validate" -> R.string.queue_card_verify
+        "prepare" -> R.string.queue_card_prepare
+        "save" -> R.string.queue_card_save
+        else -> R.string.queue_card_metadata
+    }
+}
+
 @Composable
 private fun StableDownloadLine(text: String,samples: List<String>,
     style: TextStyle=MaterialTheme.typography.bodySmall,
@@ -686,7 +719,7 @@ private fun StableDownloadActions(id: String,pause: Boolean,resume: Boolean,canc
     onPause:()->Unit,onResume:()->Unit,onCancel:()->Unit) {
     val pauseText=stringResource(R.string.queue_pause)
     val resumeText=stringResource(R.string.queue_resume)
-    val cancelText=stringResource(R.string.queue_cancel_action)
+    val cancelText=stringResource(R.string.queue_card_cancel)
     val labels=listOf(pauseText,resumeText,cancelText)
     val style=MaterialTheme.typography.labelLarge
     val density=LocalDensity.current
@@ -799,7 +832,6 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
     val sizes=listOf(999L,999_990L,999_990_000L,999_990_000_000L,
         999_990_000_000_000L,999_990_000_000_000_000L,Long.MAX_VALUE).map { downloadSizeText(it) }
     val times=listOf("00:00:10","99:59:59","999:59:59","999999:59:59")
-    val timeSample=times[2]
     val countSample=9999
     val chapterPercent=notificationChapterPercent(snapshot)
     val fraction=if(running || stopping) DownloadPresentation.activeFraction(snapshot)
@@ -818,6 +850,8 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
             transcoding && partIndex!=null && chapters!=null ->
                 stringResource(R.string.audio_transcode_chapter,partIndex,chapters)
             transcoding && partIndex==null -> stringResource(R.string.audio_transcode_cache_check)
+            processing && job.stage=="audio_merge" && job.chapterBytes!=null && job.chapterTotalBytes!=null ->
+                stringResource(R.string.queue_card_merged,job.chapterBytes,job.chapterTotalBytes)
             transferStage && partIndex!=null && chapters!=null && job.chapterBytes!=null && job.chapterTotalBytes!=null ->
                 stringResource(currentLabel,partIndex,downloadSizeText(job.chapterBytes),downloadSizeText(job.chapterTotalBytes))
             transferStage && partIndex!=null && chapters!=null ->
@@ -832,8 +866,9 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
             stringResource(currentLabel,11,downloadSizeText(1000000),downloadSizeText(1000000)),
             stringResource(R.string.queue_part_index,countSample,countSample),
             stringResource(R.string.queue_part_unknown))+
-            if(mp3) listOf(stringResource(R.string.audio_transcode_chapter,countSample,countSample),
-                stringResource(R.string.audio_transcode_cache_check)) else emptyList()
+            (if(job.isAudio && job.mergeAudio) listOf(stringResource(R.string.queue_card_merged,countSample,countSample)) else emptyList())+
+            (if(mp3) listOf(stringResource(R.string.audio_transcode_chapter,countSample,countSample),
+                stringResource(R.string.audio_transcode_cache_check)) else emptyList())
         StableDownloadLine(detail,detailSamples,slotTag="download-slot-detail")
         val percentLabel=if(job.isAudio && !singleAudioFile) R.string.audio_transcode_chapter_percent else R.string.queue_part_percent
         StableDownloadLine(if(chapterPercent!=null) stringResource(percentLabel,chapterPercent)
@@ -848,26 +883,39 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
         }
     }
     if(mp3) {
-        val reused=job.transcodeReusedChapters
-        StableDownloadLine(if(transcoding && reused!=null && reused>0 && chapters!=null)
-            stringResource(R.string.audio_transcode_reused,reused,chapters) else "",
-            listOf(stringResource(R.string.audio_transcode_reused,countSample,countSample)))
-        StableDownloadLine(if(transcoding && job.transcodeAudioMs!=null)
-            stringResource(R.string.audio_transcode_audio_time,DownloadPresentation.processingTime(job.transcodeAudioMs)) else "",
-            listOf(stringResource(R.string.audio_transcode_audio_time,timeSample)))
+        // Secondary processing diagnostics are explicitly opened on demand,
+        // not two permanent blank rows in the ordinary transfer card.
+        var details by remember(job.id) { mutableStateOf(false) }
+        TextButton(onClick={details=true},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)
+            .testTag("download-processing-details")) {
+            Text(stringResource(R.string.queue_card_processing_details))
+        }
+        if(details) AlertDialog(onDismissRequest={details=false},
+            title={Text(stringResource(R.string.queue_card_processing_details))},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                val reused=job.transcodeReusedChapters
+                Text(if(transcoding && reused!=null && chapters!=null)
+                    stringResource(R.string.audio_transcode_reused,reused,chapters)
+                    else stringResource(R.string.queue_card_cache_count_unknown))
+                Text(if(transcoding && job.transcodeAudioMs!=null)
+                    stringResource(R.string.audio_transcode_audio_time,
+                        DownloadPresentation.processingTime(job.transcodeAudioMs))
+                    else stringResource(R.string.queue_card_processed_unknown))
+            }},
+            confirmButton={TextButton(onClick={details=false}) { Text(stringResource(R.string.queue_card_close)) }})
     }
     val overallText=when {
         transcoding && fraction!=null -> stringResource(R.string.audio_transcode_overall,(fraction*100).toInt())
-        processing && !transcoding -> mergeProgressText(job,fraction)
+        processing && !transcoding -> if(fraction!=null)
+            stringResource(R.string.download_notification_overall,(fraction*100).toInt())
+            else stringResource(R.string.queue_overall_unknown)
         fraction!=null && !running && !stopping -> stringResource(R.string.queue_retained_progress,(fraction*100).toInt())
         fraction!=null -> stringResource(R.string.download_notification_overall,(fraction*100).toInt())
         else -> stringResource(R.string.queue_overall_unknown)
     }
     val overallSamples=listOf(stringResource(R.string.download_notification_overall,100),
         stringResource(R.string.queue_retained_progress,100),stringResource(R.string.queue_overall_unknown))+
-        (if(job.isAudio && job.mergeAudio) listOf(stringResource(R.string.audio_merge_progress,countSample,countSample,100),
-            stringResource(R.string.audio_merge_stage),stringResource(R.string.audio_merge_verify),
-            stringResource(R.string.audio_merge_finalize),stringResource(R.string.audio_merge_verify_progress,100)) else emptyList())+
         (if(mp3) listOf(stringResource(R.string.audio_transcode_overall,100)) else emptyList())
     StableDownloadLine(overallText,overallSamples,style=MaterialTheme.typography.labelMedium,
         slotTag="download-slot-overall")
@@ -957,42 +1005,27 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
         else -> R.string.queue_error
     })
-    if(queueCard && stableQueueCard(job)) StableDownloadLine(status,
-        listOf(R.string.queue_queued,
-            R.string.audio_cache_check,
-            R.string.audio_connect,
-            R.string.audio_network_retry,
-            R.string.metadata_network_retry,
-            R.string.audio_verify,
-            R.string.audio_cover_stage,
-            R.string.audio_metadata_stage,
-            R.string.audio_merge_stage,
-            R.string.audio_merge_finalize,
-            R.string.audio_merge_verify,
-            R.string.audio_transcode_stage,
-            R.string.cbz_resource_stage,
-            R.string.cbz_archive_metadata_stage,
-            R.string.cbz_archive_connect_stage,
-            R.string.comic_pdf_stage,
-            R.string.comic_pdf_verify,
-            R.string.serial_transfer,
-            R.string.audio_transfer,
-            R.string.ebook_transfer,
-            R.string.cbz_transfer,
-            R.string.epub_transfer,
-            R.string.ebook_validate,
-            R.string.cbz_validate,
-            R.string.epub_validate,
-            R.string.serial_merge_stage,
-            R.string.cbz_prepare,
-            R.string.fb2_extract,
-            R.string.epub_prepare_stage,
-            R.string.audio_save,
-            R.string.epub_save,
-            R.string.epub_metadata,
-            R.string.queue_cancelling,
-            R.string.queue_pausing,
-            R.string.queue_paused).map { stringResource(it) },
+    if(queueCard && stableQueueCard(job)) StableDownloadLine(stringResource(compactQueueStatus(job)),
+        listOf(R.string.queue_card_queued,
+            R.string.queue_card_pausing,
+            R.string.queue_card_paused,
+            R.string.queue_card_cancelling,
+            R.string.queue_card_cache,
+            R.string.queue_card_connect,
+            R.string.queue_card_retry,
+            R.string.queue_card_verify,
+            R.string.queue_card_cover,
+            R.string.queue_card_tags,
+            R.string.queue_card_merge,
+            R.string.queue_card_finalize,
+            R.string.queue_card_merge_verify,
+            R.string.queue_card_transcode,
+            R.string.queue_card_download,
+            R.string.queue_card_metadata,
+            R.string.queue_card_pdf,
+            R.string.queue_card_pdf_verify,
+            R.string.queue_card_prepare,
+            R.string.queue_card_save).map { stringResource(it) },
         style=MaterialTheme.typography.labelLarge,
         color=if(job.state==QueueStates.RUNNING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         slotTag="download-slot-status")

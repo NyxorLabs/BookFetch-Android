@@ -317,6 +317,10 @@ class DownloadCardTest {
         for(lang in listOf("en","ru")) for(scale in listOf(1f,1.3f,2f)) for(isDark in listOf(false,true)) {
             compose.runOnIdle { language=lang;font=scale;width=if(scale==1f) 360 else 300;dark=isDark;row=baseline;sample=null }
             val initial=measure("running-no-timing","pause")
+            // Compare to the published alpha.80.1 fixture at the exact
+            // configuration; require a shorter standard card at font 2.
+            if(scale==2f) assertTrue("Extreme font standard card must be shorter",
+                initial.height < if(lang=="ru") 900f else 830f)
             // Isolate rate/ETA and chapter/byte updates before their combined
             // transition. The prior candidate changed all three together.
             change(baseline,TransferTimingSample(9999999,10000,true))
@@ -366,6 +370,8 @@ class DownloadCardTest {
                 val mp3=baseline.copy(audioContainer="mp3",audioEncoding="cbr64")
                 change(mp3)
                 val beforeTranscode=measure("mp3-transfer","pause")
+                if(scale==2f) assertTrue("Extreme font MP3 card must be shorter",
+                    beforeTranscode.height < if(lang=="ru") 1128f else 1058f)
                 change(mp3.copy(stage="audio_transcode",chaptersDone=100,currentChapter=38,
                     chapterBytes=375,chapterTotalBytes=1000,transcodeChapterPermille=500,
                     transcodeReusedChapters=20,transcodeAudioMs=123456,
@@ -373,6 +379,13 @@ class DownloadCardTest {
                 same(beforeTranscode,measure("mp3-transcode","pause"))
                 compose.onNodeWithTag("download-rate").assertDoesNotExist()
                 compose.onNodeWithTag("download-card-progress-chapter").assertExists()
+                compose.onNodeWithTag("download-processing-details").performScrollTo().assertIsEnabled().performClick()
+                val localized=app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale(lang)) })
+                compose.onNodeWithText(localized.getString(R.string.audio_transcode_reused,20,100)).assertExists()
+                compose.onNodeWithText(localized.getString(R.string.audio_transcode_audio_time,
+                    DownloadPresentation.processingTime(123456))).assertExists()
+                compose.onNodeWithText(localized.getString(R.string.queue_card_close)).performClick()
+                same(beforeTranscode,measure("mp3-details-closed","pause"))
                 change(paused.copy(audioContainer="mp3",audioEncoding="cbr64",chaptersDone=100))
                 same(beforeTranscode,measure("mp3-paused","resume"))
 
