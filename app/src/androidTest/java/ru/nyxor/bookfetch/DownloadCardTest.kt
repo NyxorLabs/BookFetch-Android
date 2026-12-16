@@ -275,11 +275,11 @@ class DownloadCardTest {
             val next=compose.onNodeWithTag("next-card-marker").getUnclippedBoundsInRoot()
             val first=primary?.let { compose.onNodeWithTag(it+"-job-fixture").getUnclippedBoundsInRoot() }
             val second=if(cancelExpected) compose.onNodeWithTag("cancel-job-fixture").getUnclippedBoundsInRoot() else null
+            for(target in listOfNotNull(first,second)) {
+                assertTrue("Target height", (target.bottom-target.top).value>=47.5f)
+                assertTrue("Target width", (target.right-target.left).value>=47.5f)
+            }
             if(first!=null && second!=null) {
-                assertTrue((first.bottom-first.top).value>=47.5f)
-                assertTrue((second.bottom-second.top).value>=47.5f)
-                assertTrue((first.right-first.left).value>=47.5f)
-                assertTrue((second.right-second.left).value>=47.5f)
                 assertTrue(first.right<=second.left || first.bottom<=second.top)
             }
             val g=Geometry((card.bottom-card.top).value,(region.top-card.top).value,
@@ -289,6 +289,16 @@ class DownloadCardTest {
                 second?.let { ((it.left+it.right)/2-card.left).value },
                 second?.let { ((it.top+it.bottom)/2-card.top).value })
             android.util.Log.i("BookFetchUI081","width=$width font=$font language=$language dark=$dark state=$label geometry=$g")
+            val slots=listOf("status","count","detail","part-percent","overall","bytes","rate","eta").mapNotNull { name ->
+                val node=compose.onAllNodesWithTag("download-slot-"+name).fetchSemanticsNodes()
+                if(node.isEmpty()) null else {
+                    val b=compose.onNodeWithTag("download-slot-"+name).getUnclippedBoundsInRoot()
+                    name+":"+((b.bottom-b.top).value)
+                }
+            }
+            android.util.Log.i("BookFetchUI081","width=$width font=$font language=$language dark=$dark state=$label slots=$slots primarySize="+
+                first?.let { ((it.right-it.left).value).toString()+"x"+((it.bottom-it.top).value) }+
+                " cancelSize="+second?.let { ((it.right-it.left).value).toString()+"x"+((it.bottom-it.top).value) })
             return g
         }
         fun same(before: Geometry,after: Geometry) {
@@ -307,11 +317,23 @@ class DownloadCardTest {
         for(lang in listOf("en","ru")) for(scale in listOf(1f,1.3f,2f)) for(isDark in listOf(false,true)) {
             compose.runOnIdle { language=lang;font=scale;width=if(scale==1f) 360 else 300;dark=isDark;row=baseline;sample=null }
             val initial=measure("running-no-timing","pause")
+            // Isolate rate/ETA and chapter/byte updates before their combined
+            // transition. The prior candidate changed all three together.
+            change(baseline,TransferTimingSample(9999999,10000,true))
+            same(initial,measure("timing-only","pause"))
+            compose.onNodeWithTag("download-rate").assertExists()
+            compose.onNodeWithTag("download-eta").assertExists()
+            change(baseline.copy(chaptersDone=10,currentChapter=11,chapterBytes=1000000,bytesDownloaded=10000000))
+            same(initial,measure("counters-only","pause"))
+            compose.onNodeWithTag("download-rate").assertDoesNotExist()
+            compose.onNodeWithTag("download-eta").assertDoesNotExist()
             change(baseline.copy(chaptersDone=10,currentChapter=11,chapterBytes=1000000,bytesDownloaded=10000000),
                 TransferTimingSample(9999999,10000,true))
             same(initial,measure("running-rate-eta","pause"))
             compose.onNodeWithTag("download-rate").assertExists()
             compose.onNodeWithTag("download-eta").assertExists()
+            change(baseline,TransferTimingSample(999_990_000L,359999000L,true))
+            same(initial,measure("long-rate-eta","pause"))
             change(baseline.copy(state=QueueStates.PAUSING))
             same(initial,measure("pausing",null))
             compose.onNodeWithTag("download-rate").assertDoesNotExist()

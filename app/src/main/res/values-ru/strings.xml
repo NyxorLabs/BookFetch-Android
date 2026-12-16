@@ -622,7 +622,11 @@
     <string name="queue_part_progress_unknown">Текущая часть: —</string>
     <string name="queue_overall_unknown">Общий прогресс: —</string>
     <string name="queue_retained_progress">Сохранено загрузки: %1$d%%</string>
-    <string name="queue_rate_unknown">Примерная скорость: —</string>
+    <string name="queue_rate_unknown">Скорость: —</string>
+    <string name="queue_card_rate">Скорость ≈ %1$s/с</string>
     <string name="queue_elapsed_unknown">Прошло: —</string>
-    <string name="queue_eta_unknown">Примерно осталось: —</string>
+    <string name="queue_eta_unknown">Осталось: —</string>
+    <string name="queue_card_eta">Осталось ≈ %1$s</string>
+    <string name="queue_card_part_eta">До конца части ≈ %1$s</string>
+    <string name="queue_card_eta_calculating">Осталось: расчёт…</string>
 </resources>

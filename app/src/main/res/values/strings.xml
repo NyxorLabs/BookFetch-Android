@@ -622,7 +622,11 @@
     <string name="queue_part_progress_unknown">Current part: —</string>
     <string name="queue_overall_unknown">Overall: —</string>
     <string name="queue_retained_progress">Retained download: %1$d%%</string>
-    <string name="queue_rate_unknown">Approx. transfer rate: —</string>
+    <string name="queue_rate_unknown">Speed: —</string>
+    <string name="queue_card_rate">Speed ≈ %1$s/s</string>
     <string name="queue_elapsed_unknown">Elapsed: —</string>
-    <string name="queue_eta_unknown">Estimated remaining: —</string>
+    <string name="queue_eta_unknown">ETA: —</string>
+    <string name="queue_card_eta">ETA ≈ %1$s</string>
+    <string name="queue_card_part_eta">Part ETA ≈ %1$s</string>
+    <string name="queue_card_eta_calculating">ETA: calculating…</string>
 </resources>

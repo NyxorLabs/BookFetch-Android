@@ -655,18 +655,29 @@ private fun stableQueueCard(job: DownloadJobEntity) = job.state in setOf(
 @Composable
 private fun StableDownloadLine(text: String,samples: List<String>,
     style: TextStyle=MaterialTheme.typography.bodySmall,
-    color: Color=Color.Unspecified,modifier: Modifier=Modifier) {
-    val measurer=rememberTextMeasurer(cacheSize=32)
+    color: Color=Color.Unspecified,modifier: Modifier=Modifier,slotTag: String?=null) {
+    val measurer=rememberTextMeasurer(cacheSize=64)
+    val density=LocalDensity.current
+    // Resolve the inherited Material text style exactly as Text does.
+    val resolved=LocalTextStyle.current.merge(style)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width=constraints.maxWidth
-        val lines=remember(samples,style,width,measurer) {
-            samples.maxOfOrNull {
-                measurer.measure(it,style=style,constraints=Constraints(maxWidth=width)).lineCount
-            }?.coerceAtLeast(1) ?: 1
+        val reserve=remember(samples,resolved,width,measurer,density) {
+            // Reserve measured pixel HEIGHT, not a count of nominal lines.
+            // Text minLines can differ from actual paragraph layout at large
+            // accessibility fonts, including font padding and line-height trim.
+            val height=samples.maxOfOrNull {
+                measurer.measure(it,style=resolved,constraints=Constraints(minWidth=width,maxWidth=width),
+                    density=density).size.height
+            } ?: 0
+            with(density) { height.toDp() }
         }
-        // Reserve the localized layout, not a fixed px height. Unexpected long
-        // values may grow the slot; never ellipsize or shrink accessibility text.
-        Text(text,modifier.fillMaxWidth(),style=style,color=color,minLines=lines)
+        // Keep real text unrestricted. Do not truncate or force an inaccurate
+        // number to fit; unusual values may grow beyond the reserved range.
+        Box(Modifier.fillMaxWidth().heightIn(min=reserve).then(
+            if(slotTag!=null) Modifier.testTag(slotTag) else Modifier)) {
+            Text(text,modifier.fillMaxWidth(),style=resolved,color=color)
+        }
     }
 }
 
@@ -785,8 +796,10 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
         else -> R.string.queue_parts_unknown
     })
     // Decimal size formatting uses at most three integral and two fractional digits.
-    val sizeSample=downloadSizeText(999_990_000L)
-    val timeSample="999:59:59"
+    val sizes=listOf(999L,999_990L,999_990_000L,999_990_000_000L,
+        999_990_000_000_000L,999_990_000_000_000_000L,Long.MAX_VALUE).map { downloadSizeText(it) }
+    val times=listOf("00:00:10","99:59:59","999:59:59","999999:59:59")
+    val timeSample=times[2]
     val countSample=9999
     val chapterPercent=notificationChapterPercent(snapshot)
     val fraction=if(running || stopping) DownloadPresentation.activeFraction(snapshot)
@@ -798,7 +811,7 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
             if(job.isComic) listOf(stringResource(R.string.comic_pdf_pages,countSample,countSample)) else emptyList()
         StableDownloadLine(if(chapters!=null && (!job.isComic || job.stage=="comic_pdf" || !processing))
             stringResource(countLabel,(job.chaptersDone ?: 0).coerceIn(0,chapters),chapters)
-            else countUnknown,countSamples)
+            else countUnknown,countSamples,slotTag="download-slot-count")
         val partIndex=job.currentChapter
         val transferStage=job.stage in setOf("download","audio_connect","audio_network_retry","audio_verify")
         val detail=when {
@@ -811,16 +824,22 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
                 stringResource(R.string.queue_part_index,partIndex,chapters)
             else -> stringResource(R.string.queue_part_unknown)
         }
-        val detailSamples=listOf(stringResource(currentLabel,countSample,sizeSample,sizeSample),
+        // Mixed units/lengths can wrap differently from one nominal largest
+        // value. Cover both endpoints, mixed pairs, and the short actual forms.
+        val detailSamples=sizes.flatMap { a -> sizes.map { b ->
+            stringResource(currentLabel,countSample,a,b)
+        }}+listOf(stringResource(currentLabel,10,downloadSizeText(990000),downloadSizeText(1000000)),
+            stringResource(currentLabel,11,downloadSizeText(1000000),downloadSizeText(1000000)),
             stringResource(R.string.queue_part_index,countSample,countSample),
             stringResource(R.string.queue_part_unknown))+
             if(mp3) listOf(stringResource(R.string.audio_transcode_chapter,countSample,countSample),
                 stringResource(R.string.audio_transcode_cache_check)) else emptyList()
-        StableDownloadLine(detail,detailSamples)
+        StableDownloadLine(detail,detailSamples,slotTag="download-slot-detail")
         val percentLabel=if(job.isAudio && !singleAudioFile) R.string.audio_transcode_chapter_percent else R.string.queue_part_percent
         StableDownloadLine(if(chapterPercent!=null) stringResource(percentLabel,chapterPercent)
             else stringResource(R.string.queue_part_progress_unknown),
-            listOf(stringResource(percentLabel,100),stringResource(R.string.queue_part_progress_unknown)))
+            listOf(stringResource(percentLabel,100),stringResource(percentLabel,99),stringResource(R.string.queue_part_progress_unknown)),
+            slotTag="download-slot-part-percent")
         Box(Modifier.fillMaxWidth().height(4.dp)) {
             if(chapterPercent!=null) BookFetchProgress(progress={chapterPercent/100f},
                 modifier=Modifier.fillMaxWidth().testTag("download-card-progress-chapter"))
@@ -850,7 +869,8 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
             stringResource(R.string.audio_merge_stage),stringResource(R.string.audio_merge_verify),
             stringResource(R.string.audio_merge_finalize),stringResource(R.string.audio_merge_verify_progress,100)) else emptyList())+
         (if(mp3) listOf(stringResource(R.string.audio_transcode_overall,100)) else emptyList())
-    StableDownloadLine(overallText,overallSamples,style=MaterialTheme.typography.labelMedium)
+    StableDownloadLine(overallText,overallSamples,style=MaterialTheme.typography.labelMedium,
+        slotTag="download-slot-overall")
     Box(Modifier.fillMaxWidth().height(4.dp)) {
         if(fraction!=null) BookFetchProgress(progress={fraction},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-overall"))
         else if(running) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -858,7 +878,8 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
     val downloaded=downloadSizeText(job.bytesDownloaded)
     StableDownloadLine(if(job.totalBytes!=null)
         stringResource(R.string.queue_bytes_total,downloaded,downloadSizeText(job.totalBytes)) else downloaded,
-        listOf(stringResource(R.string.queue_bytes_total,sizeSample,sizeSample)))
+        sizes.flatMap { a -> sizes.map { b -> stringResource(R.string.queue_bytes_total,a,b) }}+sizes,
+        slotTag="download-slot-bytes")
     // No remembered rate/ETA for paused/queued/processing states. Placeholders
     // are explicit unknowns, not an estimate of zero or a stale forecast.
     val sample=timing?.takeIf { running && job.stage=="download" }
@@ -867,28 +888,32 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
     val rateText=when {
         transcoding -> if(elapsed!=null) stringResource(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(elapsed))
             else stringResource(R.string.queue_elapsed_unknown)
-        sample!=null -> stringResource(R.string.download_rate_estimate,downloadSizeText(sample.bytesPerSecond))
+        sample!=null -> stringResource(R.string.queue_card_rate,downloadSizeText(sample.bytesPerSecond))
         else -> stringResource(R.string.queue_rate_unknown)
     }
-    StableDownloadLine(rateText,listOf(stringResource(R.string.download_rate_estimate,sizeSample),
-        stringResource(R.string.queue_rate_unknown))+
-        if(mp3) listOf(stringResource(R.string.audio_transcode_elapsed,timeSample),
-            stringResource(R.string.queue_elapsed_unknown)) else emptyList(),
-        modifier=if(sample!=null) Modifier.testTag("download-rate") else Modifier)
+    Box(Modifier.fillMaxWidth().testTag("download-slot-rate")) {
+        StableDownloadLine(rateText,(sizes+downloadSizeText(9_999_999L)).map { stringResource(R.string.queue_card_rate,it) }+
+            stringResource(R.string.queue_rate_unknown)+
+            if(mp3) times.map { stringResource(R.string.audio_transcode_elapsed,it) }+
+                stringResource(R.string.queue_elapsed_unknown) else emptyList(),
+            modifier=if(sample!=null) Modifier.testTag("download-rate") else Modifier)
+    }
     val etaText=when {
         transcoding && fraction!=null && fraction>=1f -> stringResource(R.string.download_notification_finishing)
-        transcoding && eta!=null && eta>0 -> stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta))
-        transcoding && running -> stringResource(R.string.audio_transcode_eta_calculating)
-        sample?.remainingMs!=null -> stringResource(if(sample.currentPart) R.string.download_part_eta else R.string.audio_transcode_eta,
+        transcoding && eta!=null && eta>0 -> stringResource(R.string.queue_card_eta,DownloadPresentation.processingTime(eta))
+        transcoding && running -> stringResource(R.string.queue_card_eta_calculating)
+        sample?.remainingMs!=null -> stringResource(if(sample.currentPart) R.string.queue_card_part_eta else R.string.queue_card_eta,
             DownloadPresentation.processingTime(sample.remainingMs))
         else -> stringResource(R.string.queue_eta_unknown)
     }
-    StableDownloadLine(etaText,listOf(stringResource(R.string.audio_transcode_eta,timeSample),
-        stringResource(R.string.queue_eta_unknown))+
-        (if(multipart) listOf(stringResource(R.string.download_part_eta,timeSample)) else emptyList())+
-        (if(mp3) listOf(stringResource(R.string.download_notification_finishing),
-            stringResource(R.string.audio_transcode_eta_calculating)) else emptyList()),
-        modifier=if(sample?.remainingMs!=null) Modifier.testTag("download-eta") else Modifier)
+    Box(Modifier.fillMaxWidth().testTag("download-slot-eta")) {
+        StableDownloadLine(etaText,times.map { stringResource(R.string.queue_card_eta,it) }+
+            stringResource(R.string.queue_eta_unknown)+
+            (if(multipart) times.map { stringResource(R.string.queue_card_part_eta,it) } else emptyList())+
+            (if(mp3) listOf(stringResource(R.string.download_notification_finishing),
+                stringResource(R.string.queue_card_eta_calculating)) else emptyList()),
+            modifier=if(sample?.remainingMs!=null) Modifier.testTag("download-eta") else Modifier)
+    }
 }
 
 @Composable
@@ -969,7 +994,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             R.string.queue_pausing,
             R.string.queue_paused).map { stringResource(it) },
         style=MaterialTheme.typography.labelLarge,
-        color=if(job.state==QueueStates.RUNNING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        color=if(job.state==QueueStates.RUNNING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        slotTag="download-slot-status")
     else if (stable) Text(status, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     else if(queueCard) Text(status,style=MaterialTheme.typography.labelLarge,color=when(job.state) {
         QueueStates.FAILED,QueueStates.INTERRUPTED -> MaterialTheme.colorScheme.error
@@ -1013,7 +1039,9 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     }
     }
     if(queueCard && stableQueueCard(job)) {
-        StableQueueProgress(job,queueTiming)
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            StableQueueProgress(job,queueTiming)
+        }
         return
     }
     val total = job.totalBytes
