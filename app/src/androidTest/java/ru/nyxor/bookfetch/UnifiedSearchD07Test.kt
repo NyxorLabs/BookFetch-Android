@@ -143,12 +143,20 @@ class UnifiedSearchD07Test {
         compose.waitUntil(10000) {
             !session.busy && session.snapshot?.sources?.get("b")?.results?.status == SearchStatus.ERROR
         }
-        headerText(app.getString(R.string.search_network), substring = true).assertIsDisplayed()
+        // The same error is intentionally visible in two places. Check both
+        // explicitly instead of globally selecting a non-unique text node.
+        header("multi-header-status-b").assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.search_network),substring=true)
+        footer("multi-footer-status-b").assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.search_network),substring=true)
         footer("multi-next-b").assertIsEnabled().performClick()
         compose.waitUntil(10000) {
             !session.busy && session.snapshot?.books?.size == 2
         }
         compose.runOnIdle { assertEquals(setOf(aFirst, bFirst), session.snapshot!!.books.toSet()) }
+        compose.onNodeWithTag("multi-footer-status-b").assertDoesNotExist()
+        header("multi-header-status-b").assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.search_compact_count,1,1),substring=true)
 
         header("search-query").performTextReplacement(draft)
         headerText(app.getString(R.string.search_options_changed)).assertIsDisplayed()

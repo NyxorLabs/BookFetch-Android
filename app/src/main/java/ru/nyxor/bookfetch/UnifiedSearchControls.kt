@@ -222,7 +222,8 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                 val projected=active.isLocalProjection(id)
                 SourceSearchStatusText(sourceProvider?.displayName(language) ?: id,source.results,
                     sourceProvider?.searchCapabilities?.supportsUnifiedSearch(active.request)==false,
-                    if(projected) active.visible(id).size else null)
+                    if(projected) active.visible(id).size else null,
+                    modifier=Modifier.testTag("multi-header-status-"+id))
                 if(projected && source.results.loadedPages>0 && active.visible(id).isEmpty()) {
                     if(source.results.cursor!=null) Text(stringResource(R.string.search_category_next_hint),
                         style=MaterialTheme.typography.bodySmall)
@@ -233,7 +234,8 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
 }
 
 @Composable
-private fun SourceSearchStatusText(name: String, results: SearchResults, unsupported: Boolean, projectedCount: Int?) {
+private fun SourceSearchStatusText(name: String, results: SearchResults, unsupported: Boolean, projectedCount: Int?,
+    modifier: Modifier=Modifier) {
     val status=when (results.status) {
         SearchStatus.IDLE -> R.string.search_source_idle
         SearchStatus.LOADING -> R.string.search_source_loading
@@ -252,7 +254,8 @@ private fun SourceSearchStatusText(name: String, results: SearchResults, unsuppo
         else stringResource(R.string.search_multi_loaded,results.books.size)
     } else null
     val statusText=if(results.status==SearchStatus.SUCCESS && summary!=null) null else stringResource(status)
-    Text(listOfNotNull(name,summary,statusText).joinToString(" · "),style=MaterialTheme.typography.bodySmall,
+    Text(listOfNotNull(name,summary,statusText).joinToString(" · "),modifier=modifier,
+        style=MaterialTheme.typography.bodySmall,
         color=if(results.status==SearchStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -292,8 +295,8 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
                     "network" -> R.string.search_network
                     "rate" -> R.string.search_rate
                     else -> R.string.search_failed
-                })).joinToString(" · "),style=MaterialTheme.typography.bodySmall,
-                color=MaterialTheme.colorScheme.onSurfaceVariant)
+                })).joinToString(" · "),modifier=Modifier.testTag("multi-footer-status-"+id),
+                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(retry || retrying) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
                 .heightIn(min=48.dp).testTag("multi-next-"+id),onClick={
                     session.more(registry,selectedIds,query,setOf(id),true,scope,onPage)
