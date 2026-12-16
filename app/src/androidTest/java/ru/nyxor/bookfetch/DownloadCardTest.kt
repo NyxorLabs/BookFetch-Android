@@ -381,13 +381,39 @@ class DownloadCardTest {
                 compose.onNodeWithTag("download-card-progress-chapter").assertExists()
                 compose.onNodeWithTag("download-processing-details").performScrollTo().assertIsEnabled().performClick()
                 val localized=app.createConfigurationContext(Configuration(app.resources.configuration).apply { setLocale(Locale(lang)) })
-                compose.onNodeWithText(localized.getString(R.string.audio_transcode_reused,20,100)).assertExists()
-                compose.onNodeWithText(localized.getString(R.string.audio_transcode_audio_time,
-                    DownloadPresentation.processingTime(123456))).assertExists()
-                compose.onNodeWithText(localized.getString(R.string.queue_card_close)).performClick()
+                fun checkDetail(tag: String,expected: String,scroll: Boolean=false) {
+                    val node=compose.onNodeWithTag(tag)
+                    // Log actual synthetic text before assertion, so a failed
+                    // locale or state check can be diagnosed without guessing.
+                    val actual=node.fetchSemanticsNode().config.toString()
+                    android.util.Log.i("BookFetchUI081","width=$width font=$font language=$language dark=$dark dialog=$tag actual=$actual expected=$expected")
+                    node.assertTextEquals(expected)
+                    if(scroll) node.performScrollTo()
+                    node.assertIsDisplayed()
+                }
+                compose.onNodeWithTag("download-processing-dialog").assertIsDisplayed()
+                checkDetail("download-processing-title",localized.getString(R.string.queue_card_processing_details))
+                checkDetail("download-processing-cache",localized.getString(R.string.audio_transcode_reused,20,100),true)
+                checkDetail("download-processing-audio",localized.getString(R.string.audio_transcode_audio_time,
+                    DownloadPresentation.processingTime(123456)),true)
+                // While the window stays open, updated counters must be reflected.
+                compose.runOnIdle { row=row.copy(transcodeReusedChapters=21,transcodeAudioMs=124456) }
+                checkDetail("download-processing-cache",localized.getString(R.string.audio_transcode_reused,21,100),true)
+                checkDetail("download-processing-audio",localized.getString(R.string.audio_transcode_audio_time,
+                    DownloadPresentation.processingTime(124456)),true)
+                checkDetail("download-processing-close",localized.getString(R.string.queue_card_close))
+                compose.onNodeWithTag("download-processing-close").assertIsEnabled().performClick()
+                compose.onNodeWithTag("download-processing-dialog").assertDoesNotExist()
                 same(beforeTranscode,measure("mp3-details-closed","pause"))
-                change(paused.copy(audioContainer="mp3",audioEncoding="cbr64",chaptersDone=100))
+                change(paused.copy(audioContainer="mp3",audioEncoding="cbr64",chaptersDone=100,
+                    transcodeReusedChapters=null,transcodeAudioMs=null))
                 same(beforeTranscode,measure("mp3-paused","resume"))
+                compose.onNodeWithTag("download-processing-details").performScrollTo().assertIsEnabled().performClick()
+                checkDetail("download-processing-cache",localized.getString(R.string.queue_card_cache_count_unknown),true)
+                checkDetail("download-processing-audio",localized.getString(R.string.queue_card_processed_unknown),true)
+                compose.onNodeWithTag("download-processing-close").assertIsEnabled().performClick()
+                compose.onNodeWithTag("download-processing-dialog").assertDoesNotExist()
+                same(beforeTranscode,measure("mp3-paused-details-closed","resume"))
 
                 val m4b=baseline.copy(mergeAudio=true,audioContainer="m4b")
                 change(m4b)

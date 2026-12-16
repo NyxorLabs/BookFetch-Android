@@ -890,20 +890,40 @@ private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSam
             .testTag("download-processing-details")) {
             Text(stringResource(R.string.queue_card_processing_details))
         }
-        if(details) AlertDialog(onDismissRequest={details=false},
-            title={Text(stringResource(R.string.queue_card_processing_details))},
-            text={Column(Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                val reused=job.transcodeReusedChapters
-                Text(if(transcoding && reused!=null && chapters!=null)
-                    stringResource(R.string.audio_transcode_reused,reused,chapters)
-                    else stringResource(R.string.queue_card_cache_count_unknown))
-                Text(if(transcoding && job.transcodeAudioMs!=null)
-                    stringResource(R.string.audio_transcode_audio_time,
-                        DownloadPresentation.processingTime(job.transcodeAudioMs))
-                    else stringResource(R.string.queue_card_processed_unknown))
-            }},
-            confirmButton={TextButton(onClick={details=false}) { Text(stringResource(R.string.queue_card_close)) }})
+        if(details) {
+            // Resolve strings and font scale in the parent screen. Android
+            // dialogs have their own window/resource context; a locale or
+            // density override in the screen must also apply to its details.
+            // Recompute on each job/configuration change, never remember stale
+            // progress text or use the system locale as a fallback.
+            val title=stringResource(R.string.queue_card_processing_details)
+            val close=stringResource(R.string.queue_card_close)
+            val reused=job.transcodeReusedChapters
+            val cacheText=if(transcoding && reused!=null && chapters!=null)
+                stringResource(R.string.audio_transcode_reused,reused,chapters)
+                else stringResource(R.string.queue_card_cache_count_unknown)
+            val audioText=if(transcoding && job.transcodeAudioMs!=null)
+                stringResource(R.string.audio_transcode_audio_time,
+                    DownloadPresentation.processingTime(job.transcodeAudioMs))
+                else stringResource(R.string.queue_card_processed_unknown)
+            val screenDensity=LocalDensity.current
+            AlertDialog(onDismissRequest={details=false},
+                modifier=Modifier.testTag("download-processing-dialog"),
+                title={CompositionLocalProvider(LocalDensity provides screenDensity) {
+                    Text(title,Modifier.testTag("download-processing-title"))
+                }},
+                text={CompositionLocalProvider(LocalDensity provides screenDensity) {
+                    Column(Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text(cacheText,Modifier.testTag("download-processing-cache"))
+                        Text(audioText,Modifier.testTag("download-processing-audio"))
+                    }
+                }},
+                confirmButton={CompositionLocalProvider(LocalDensity provides screenDensity) {
+                    TextButton(onClick={details=false},modifier=Modifier.heightIn(min=48.dp)
+                        .testTag("download-processing-close")) { Text(close) }
+                }})
+        }
     }
     val overallText=when {
         transcoding && fraction!=null -> stringResource(R.string.audio_transcode_overall,(fraction*100).toInt())
