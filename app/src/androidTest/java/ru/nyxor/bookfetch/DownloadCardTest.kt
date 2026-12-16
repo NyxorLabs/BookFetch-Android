@@ -1,7 +1,14 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -80,6 +87,11 @@ class DownloadCardTest {
         compose.onNodeWithText("QA background settings").assertIsDisplayed()
         compose.onNodeWithTag("download-extra-settings").performClick()
         compose.onNodeWithText("QA background settings").assertDoesNotExist()
+        compose.onNodeWithTag("download-filter").performClick()
+        compose.onNodeWithTag("download-filter-ACTIVE").performClick()
+        compose.onNodeWithTag("download-problems-shortcut").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(DownloadSectionFilter.PROBLEMS,selected) }
+        compose.onNodeWithTag("download-problems-shortcut").assertDoesNotExist()
         assertTrue(actions.isEmpty())
     }
 
@@ -223,5 +235,147 @@ class DownloadCardTest {
         compose.onNodeWithTag("cancel-job-fixture").assertDoesNotExist()
         compose.onNodeWithTag("pause-job-fixture").assertDoesNotExist()
         assertTrue(actions.isEmpty())
+    }
+
+    /** Fixed viewport and job identity; the same actual card recomposes with
+     * known counter snapshots, no provider, queue or device storage writes. */
+    @Test fun activeCardHeightAndActionsStayStableAcrossPauseAndResume() {
+        val baseline=job(QueueStates.RUNNING,BookKind.AUDIO).copy(stage="download",
+            chaptersTotal=100,chaptersDone=9,currentChapter=10,chapterBytes=990000,chapterTotalBytes=1000000,
+            bytesDownloaded=9990000,totalBytes=null)
+        var row by mutableStateOf(baseline)
+        var sample by mutableStateOf<TransferTimingSample?>(null)
+        var font by mutableFloatStateOf(1f)
+        var width by mutableIntStateOf(360)
+        var language by mutableStateOf("en")
+        var dark by mutableStateOf(false)
+        compose.setContent {
+            val config=remember(language) { Configuration(app.resources.configuration).apply { setLocale(Locale(language)) } }
+            val localized=remember(config) { app.createConfigurationContext(config) }
+            val density=LocalDensity.current
+            CompositionLocalProvider(LocalContext provides localized,LocalConfiguration provides config,
+                LocalDensity provides Density(density.density,font)) {
+                MaterialTheme(colorScheme=if(dark) androidx.compose.material3.darkColorScheme()
+                    else androidx.compose.material3.lightColorScheme()) {
+                    Column(Modifier.width(width.dp).verticalScroll(rememberScrollState())) {
+                        DownloadQueueCard(row,app.coverLoader,ProviderRegistry(),language,true,false,null,null,
+                            onPause={actions.add("pause")},onResume={actions.add("resume")},onCancel={actions.add("cancel")},
+                            onRetry={error("Unexpected retry")},onRemove={error("Unexpected remove")},
+                            transferTiming={sample})
+                        Box(Modifier.width(10.dp).height(10.dp).testTag("next-card-marker"))
+                    }
+                }
+            }
+        }
+        data class Geometry(val height: Float,val actionTop: Float,val actionHeight: Float,val nextTop: Float,
+            val primaryX: Float?,val primaryY: Float?,val cancelX: Float?,val cancelY: Float?)
+        fun measure(label: String,primary: String?,cancelExpected: Boolean=primary!=null): Geometry {
+            val card=compose.onNodeWithTag("download-card-fixture").getUnclippedBoundsInRoot()
+            val region=compose.onNodeWithTag("download-actions-fixture").getUnclippedBoundsInRoot()
+            val next=compose.onNodeWithTag("next-card-marker").getUnclippedBoundsInRoot()
+            val first=primary?.let { compose.onNodeWithTag(it+"-job-fixture").getUnclippedBoundsInRoot() }
+            val second=if(cancelExpected) compose.onNodeWithTag("cancel-job-fixture").getUnclippedBoundsInRoot() else null
+            if(first!=null && second!=null) {
+                assertTrue((first.bottom-first.top).value>=47.5f)
+                assertTrue((second.bottom-second.top).value>=47.5f)
+                assertTrue((first.right-first.left).value>=47.5f)
+                assertTrue((second.right-second.left).value>=47.5f)
+                assertTrue(first.right<=second.left || first.bottom<=second.top)
+            }
+            val g=Geometry((card.bottom-card.top).value,(region.top-card.top).value,
+                (region.bottom-region.top).value,(next.top-card.top).value,
+                first?.let { ((it.left+it.right)/2-card.left).value },
+                first?.let { ((it.top+it.bottom)/2-card.top).value },
+                second?.let { ((it.left+it.right)/2-card.left).value },
+                second?.let { ((it.top+it.bottom)/2-card.top).value })
+            android.util.Log.i("BookFetchUI081","width=$width font=$font language=$language dark=$dark state=$label geometry=$g")
+            return g
+        }
+        fun same(before: Geometry,after: Geometry) {
+            assertEquals("Card height",before.height,after.height,2f)
+            assertEquals("Action top",before.actionTop,after.actionTop,2f)
+            assertEquals("Action height",before.actionHeight,after.actionHeight,2f)
+            assertEquals("Following row",before.nextTop,after.nextTop,2f)
+            listOf(before.primaryX to after.primaryX,before.primaryY to after.primaryY,
+                before.cancelX to after.cancelX,before.cancelY to after.cancelY).forEach { (a,b) ->
+                if(a!=null && b!=null) assertEquals("Action center",a,b,2f)
+            }
+        }
+        fun change(value: DownloadJobEntity,timing: TransferTimingSample?=null) {
+            compose.runOnIdle { row=value;sample=timing }
+        }
+        for(lang in listOf("en","ru")) for(scale in listOf(1f,1.3f,2f)) for(isDark in listOf(false,true)) {
+            compose.runOnIdle { language=lang;font=scale;width=if(scale==1f) 360 else 300;dark=isDark;row=baseline;sample=null }
+            val initial=measure("running-no-timing","pause")
+            change(baseline.copy(chaptersDone=10,currentChapter=11,chapterBytes=1000000,bytesDownloaded=10000000),
+                TransferTimingSample(9999999,10000,true))
+            same(initial,measure("running-rate-eta","pause"))
+            compose.onNodeWithTag("download-rate").assertExists()
+            compose.onNodeWithTag("download-eta").assertExists()
+            change(baseline.copy(state=QueueStates.PAUSING))
+            same(initial,measure("pausing",null))
+            compose.onNodeWithTag("download-rate").assertDoesNotExist()
+            compose.onNodeWithTag("download-eta").assertDoesNotExist()
+            val paused=baseline.copy(state=QueueStates.PAUSED,stage=null,currentChapter=null,chapterBytes=null,chapterTotalBytes=null,
+                bytesDownloaded=9000000)
+            change(paused)
+            same(initial,measure("paused","resume"))
+            compose.onNodeWithTag("download-more-fixture").assertExists()
+            compose.onNodeWithTag("download-card-progress-chapter").assertDoesNotExist()
+            compose.onNodeWithTag("download-card-progress-overall").assertExists()
+            change(paused.copy(state=QueueStates.QUEUED))
+            same(initial,measure("queued","pause"))
+            change(baseline.copy(stage="metadata",chaptersTotal=null,chaptersDone=null,currentChapter=null,
+                chapterBytes=null,chapterTotalBytes=null))
+            same(initial,measure("preparing-unknown","pause"))
+            compose.onNodeWithTag("download-card-progress-overall").assertDoesNotExist()
+            change(baseline.copy(chapterBytes=1000000,bytesDownloaded=10000000),
+                TransferTimingSample(9999999,null,true))
+            same(initial,measure("resumed-rate-no-eta","pause"))
+            compose.onNodeWithTag("download-eta").assertDoesNotExist()
+            compose.onNodeWithTag("pause-job-fixture").performScrollTo().assertIsEnabled().performClick()
+            change(paused)
+            compose.onNodeWithTag("resume-job-fixture").performScrollTo().assertIsEnabled().performClick()
+            compose.onNodeWithTag("cancel-job-fixture").performScrollTo().assertIsEnabled().performClick()
+
+            // Compare phase transitions for the same selected output profile.
+            // Terminal completed/failed cards are deliberately not fixed-height.
+            if((!isDark && scale==1f) || (isDark && scale==2f)) {
+                val mp3=baseline.copy(audioContainer="mp3",audioEncoding="cbr64")
+                change(mp3)
+                val beforeTranscode=measure("mp3-transfer","pause")
+                change(mp3.copy(stage="audio_transcode",chaptersDone=100,currentChapter=38,
+                    chapterBytes=375,chapterTotalBytes=1000,transcodeChapterPermille=500,
+                    transcodeReusedChapters=20,transcodeAudioMs=123456,
+                    transcodeStartedAtMs=android.os.SystemClock.elapsedRealtime().coerceAtLeast(10000)-10000))
+                same(beforeTranscode,measure("mp3-transcode","pause"))
+                compose.onNodeWithTag("download-rate").assertDoesNotExist()
+                compose.onNodeWithTag("download-card-progress-chapter").assertExists()
+                change(paused.copy(audioContainer="mp3",audioEncoding="cbr64",chaptersDone=100))
+                same(beforeTranscode,measure("mp3-paused","resume"))
+
+                val m4b=baseline.copy(mergeAudio=true,audioContainer="m4b")
+                change(m4b)
+                val beforeMerge=measure("m4b-transfer","pause")
+                change(m4b.copy(stage="audio_merge",chaptersDone=100,chapterBytes=37,chapterTotalBytes=100))
+                same(beforeMerge,measure("m4b-merge",null,true))
+                compose.onNodeWithTag("pause-job-fixture").assertDoesNotExist()
+                change(m4b.copy(stage="save",chaptersDone=100))
+                same(beforeMerge,measure("m4b-save",null))
+                compose.onNodeWithTag("cancel-job-fixture").assertDoesNotExist()
+                compose.onNodeWithTag("download-card-progress-overall").assertDoesNotExist()
+
+                val ebook=job(QueueStates.RUNNING).copy(stage="download",bytesDownloaded=999000,totalBytes=2000000)
+                change(ebook)
+                val beforeEbook=measure("ebook-transfer","pause")
+                change(ebook.copy(bytesDownloaded=1000000),TransferTimingSample(9999999,10000,false))
+                same(beforeEbook,measure("ebook-rate-eta","pause"))
+                change(ebook.copy(state=QueueStates.PAUSED,stage=null))
+                same(beforeEbook,measure("ebook-paused","resume"))
+                compose.onNodeWithTag("download-card-progress-chapter").assertDoesNotExist()
+                compose.onNodeWithTag("download-rate").assertDoesNotExist()
+            }
+        }
+        assertEquals(List(12) { listOf("pause","resume","cancel") }.flatten(),actions)
     }
 }

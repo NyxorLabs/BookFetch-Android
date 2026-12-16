@@ -613,4 +613,16 @@
     <string name="account_library_unified_limited">The source has not confirmed the full library size.</string>
     <string name="series_batch_variants">Already queued editions can be selected when another export variant is supported. Identical variants are skipped.</string>
     <string name="series_batch_existing">Already queued; another variant can be selected.</string>
+    <string name="queue_parts_count">Parts: %1$d / %2$d</string>
+    <string name="queue_parts_unknown">Parts: —</string>
+    <string name="queue_current_part_bytes">Part %1$d: %2$s / %3$s</string>
+    <string name="queue_part_index">Part %1$d of %2$d</string>
+    <string name="queue_part_unknown">Part: —</string>
+    <string name="queue_part_percent">Current part: %1$d%%</string>
+    <string name="queue_part_progress_unknown">Current part: —</string>
+    <string name="queue_overall_unknown">Overall: —</string>
+    <string name="queue_retained_progress">Retained download: %1$d%%</string>
+    <string name="queue_rate_unknown">Approx. transfer rate: —</string>
+    <string name="queue_elapsed_unknown">Elapsed: —</string>
+    <string name="queue_eta_unknown">Estimated remaining: —</string>
 </resources>

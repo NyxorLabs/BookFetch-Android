@@ -44,6 +44,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -260,6 +266,13 @@ internal fun DownloadListControls(sections: List<Pair<Int,List<DownloadJobEntity
     val count=sections.filter { selected.matches(it.first) }.sumOf { it.second.size }
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.queue_counts,active,queued),style=MaterialTheme.typography.bodyMedium)
+        val problems=sections.firstOrNull { it.first==R.string.download_section_problems }?.second?.size ?: 0
+        if(selected==DownloadSectionFilter.ACTIVE && problems>0) TextButton(
+            onClick={onSelect(DownloadSectionFilter.PROBLEMS)},
+            modifier=Modifier.heightIn(min=48.dp).testTag("download-problems-shortcut")) {
+            Text(stringResource(R.string.search_category_count,
+                stringResource(R.string.download_section_problems),problems))
+        }
         CompactSettingMenu(stringResource(R.string.download_filter_label),
             stringResource(R.string.search_category_count,stringResource(selected.label),count),true,
             modifier=Modifier.testTag("download-filter")) { close ->
@@ -300,7 +313,9 @@ private fun rememberSavedOutputPresence(job: DownloadJobEntity,removing: Boolean
 internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
     providers: ProviderRegistry,language: String,sourceAvailable: Boolean,busy: Boolean,
     removing: Boolean?,removalError: String?,onPause:()->Unit,onResume:()->Unit,
-    onCancel:()->Unit,onRetry:()->Unit,onRemove:()->Unit,presence: SavedOutputPresence?=null) {
+    onCancel:()->Unit,onRetry:()->Unit,onRemove:()->Unit,presence: SavedOutputPresence?=null,
+    transferTiming: @Composable (DownloadJobEntity)->TransferTimingSample? = { QueueTransferTiming(it) }) {
+    val stable=stableQueueCard(job)
     val canRemove=QueueStates.canRemove(job.state) && removing==null
     var menu by remember(job.id) { mutableStateOf(false) }
     LaunchedEffect(canRemove,busy) { if(!canRemove || busy) menu=false }
@@ -315,16 +330,17 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
                         style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if(canRemove) Box {
-                    IconButton(enabled=!busy,onClick={menu=true},modifier=Modifier.testTag("download-more-"+job.id)) {
+                    IconButton(enabled=!busy,onClick={menu=true},modifier=Modifier.size(48.dp).testTag("download-more-"+job.id)) {
                         Icon(Icons.Default.MoreVert,contentDescription=stringResource(R.string.queue_more_actions))
                     }
                     DropdownMenu(expanded=menu && !busy,onDismissRequest={menu=false}) {
                         DropdownMenuItem(text={Text(stringResource(R.string.queue_remove))},
                             modifier=Modifier.testTag("delete-job-"+job.id),onClick={menu=false;onRemove()})
                     }
-                }
+                } else if(stable) Spacer(Modifier.size(48.dp))
             }
-            DownloadJobSummary(job,queueCard=true)
+            val timing=if(job.state==QueueStates.RUNNING && job.stage=="download") transferTiming(job) else null
+            DownloadJobSummary(job,queueCard=true,queueTiming=timing)
             if(!sourceAvailable && job.state!=QueueStates.COMPLETED)
                 Text(stringResource(R.string.queue_source_missing),style=MaterialTheme.typography.bodySmall)
             if(job.state==QueueStates.COMPLETED && removing==null) {
@@ -356,7 +372,8 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
                 val cancel=QueueStates.canCancel(job)
                 val retry=sourceAvailable && (QueueStates.canRetry(job) ||
                     (job.state==QueueStates.COMPLETED && presence?.allowsRedownload==true))
-                if(pause || resume || cancel || retry) FlowRow(Modifier.fillMaxWidth(),
+                if(stable) StableDownloadActions(job.id,pause,resume,cancel,busy,onPause,onResume,onCancel)
+                else if(pause || resume || cancel || retry) FlowRow(Modifier.fillMaxWidth(),
                     horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     if(pause) OutlinedButton(enabled=!busy,onClick=onPause,modifier=Modifier.testTag("pause-job-"+job.id)) {
                         Text(stringResource(R.string.queue_pause))
@@ -593,19 +610,7 @@ private fun TranscodeProgress(job: DownloadJobEntity,queueCard: Boolean) {
     val count = job.chaptersTotal
     val part = DownloadPresentation.transcodeChapterFraction(job)
     val overall = DownloadPresentation.mergeFraction(job)
-    val latestJob by rememberUpdatedState(job)
-    val timing by produceState(
-        android.os.SystemClock.elapsedRealtime() to (null as Long?),
-        job.id,job.transcodeStartedAtMs,job.transcodeReusedChapters
-    ) {
-        val estimator = TranscodeEtaEstimator()
-        while (true) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            value = now to estimator.update(latestJob,now)
-            delay(1000)
-        }
-    }
-    val (now,eta) = timing
+    val (now,eta) = QueueTranscodeTiming(job)
     val reused = job.transcodeReusedChapters
     if (reused != null && reused > 0 && count != null) {
         Text(stringResource(R.string.audio_transcode_reused,reused,count),style = MaterialTheme.typography.bodyMedium)
@@ -642,31 +647,253 @@ private fun TranscodeProgress(job: DownloadJobEntity,queueCard: Boolean) {
     },style=MaterialTheme.typography.bodySmall)
 }
 
-/** Only observed changes of the transfer counters are measured. No rate
- * is inferred from conversion progress, cached totals or wall-clock animation. */
+/** A fixed set of adaptive slots for in-flight queue cards. Cached counters
+ * remain authoritative; layout must never depend on remembering old values. */
+private fun stableQueueCard(job: DownloadJobEntity) = job.state in setOf(
+    QueueStates.QUEUED,QueueStates.RUNNING,QueueStates.PAUSING,QueueStates.PAUSED,QueueStates.CANCELLING)
+
 @Composable
-private fun TransferTiming(job: DownloadJobEntity) {
-    val latest by rememberUpdatedState(job)
-    val timing by produceState<TransferTimingSample?>(null,job.id,job.currentChapter,job.chaptersTotal) {
-        val estimator=TransferRateEstimator()
-        while(true) {
-            value=estimator.update(latest,android.os.SystemClock.elapsedRealtime())
-            delay(1000)
+private fun StableDownloadLine(text: String,samples: List<String>,
+    style: TextStyle=MaterialTheme.typography.bodySmall,
+    color: Color=Color.Unspecified,modifier: Modifier=Modifier) {
+    val measurer=rememberTextMeasurer(cacheSize=32)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val width=constraints.maxWidth
+        val lines=remember(samples,style,width,measurer) {
+            samples.maxOfOrNull {
+                measurer.measure(it,style=style,constraints=Constraints(maxWidth=width)).lineCount
+            }?.coerceAtLeast(1) ?: 1
         }
+        // Reserve the localized layout, not a fixed px height. Unexpected long
+        // values may grow the slot; never ellipsize or shrink accessibility text.
+        Text(text,modifier.fillMaxWidth(),style=style,color=color,minLines=lines)
     }
-    timing?.let { sample ->
-        Text(stringResource(R.string.download_rate_estimate,downloadSizeText(sample.bytesPerSecond)),
-            style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("download-rate"))
-        sample.remainingMs?.let {
-            Text(stringResource(if(sample.currentPart) R.string.download_part_eta else R.string.audio_transcode_eta,
-                DownloadPresentation.processingTime(it)),style=MaterialTheme.typography.bodySmall,
-                modifier=Modifier.testTag("download-eta"))
+}
+
+@Composable
+private fun StableDownloadActions(id: String,pause: Boolean,resume: Boolean,cancel: Boolean,busy: Boolean,
+    onPause:()->Unit,onResume:()->Unit,onCancel:()->Unit) {
+    val pauseText=stringResource(R.string.queue_pause)
+    val resumeText=stringResource(R.string.queue_resume)
+    val cancelText=stringResource(R.string.queue_cancel_action)
+    val labels=listOf(pauseText,resumeText,cancelText)
+    val style=MaterialTheme.typography.labelLarge
+    val density=LocalDensity.current
+    val measurer=rememberTextMeasurer()
+    val required=with(density) {
+        labels.maxOf { measurer.measure(it,style=style,softWrap=false).size.width }.toDp()
+    }+36.dp
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("download-actions-"+id)) {
+        // Use the larger of Pause/Resume/Cancel in every state, not the
+        // currently visible button. This also keeps Cancel from moving sideways.
+        val stacked=density.fontScale>=1.8f || maxWidth<required*2+8.dp
+        val buttonWidth=if(stacked) maxWidth else (maxWidth-8.dp)/2
+        val textWidth=with(density) { (buttonWidth-32.dp).coerceAtLeast(1.dp).roundToPx() }
+        val textHeight=with(density) {
+            labels.maxOf {
+                measurer.measure(it,style=style,constraints=Constraints(maxWidth=textWidth)).size.height
+            }.toDp()
+        }
+        val minHeight=maxOf(48.dp,textHeight+24.dp)
+        val primary: @Composable (Modifier)->Unit = { mod ->
+            val sized=mod.heightIn(min=minHeight)
+            if(resume) Button(onClick=onResume,enabled=!busy,
+                modifier=sized.testTag("resume-job-"+id),
+                contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp)) {
+                Text(resumeText,Modifier.fillMaxWidth(),style=style,textAlign=TextAlign.Center)
+            } else if(pause) OutlinedButton(onClick=onPause,enabled=!busy,
+                modifier=sized.testTag("pause-job-"+id),
+                contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp)) {
+                Text(pauseText,Modifier.fillMaxWidth(),style=style,textAlign=TextAlign.Center)
+            } else Spacer(mod.height(minHeight))
+        }
+        val secondary: @Composable (Modifier)->Unit = { mod ->
+            if(cancel) OutlinedButton(onClick=onCancel,enabled=!busy,
+                modifier=mod.heightIn(min=minHeight).testTag("cancel-job-"+id),
+                contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp)) {
+                Text(cancelText,Modifier.fillMaxWidth(),style=style,textAlign=TextAlign.Center)
+            } else Spacer(mod.height(minHeight))
+        }
+        if(stacked) Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            primary(Modifier.fillMaxWidth())
+            secondary(Modifier.fillMaxWidth())
+        } else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            primary(Modifier.weight(1f))
+            secondary(Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false,queueCard: Boolean=false) {
+private fun QueueTranscodeTiming(job: DownloadJobEntity): Pair<Long,Long?> =
+    key(job.id,job.transcodeStartedAtMs,job.transcodeReusedChapters) {
+        val latestJob by rememberUpdatedState(job)
+        val timing by produceState(android.os.SystemClock.elapsedRealtime() to (null as Long?)) {
+            val estimator=TranscodeEtaEstimator()
+            while(true) {
+                val now=android.os.SystemClock.elapsedRealtime()
+                value=now to estimator.update(latestJob,now)
+                delay(1000)
+            }
+        }
+        timing
+    }
+
+/** Restart the estimator on phase/part/total changes, so an old sample cannot
+ * leak into a new part or the first frame after resuming. */
+@Composable
+private fun QueueTransferTiming(job: DownloadJobEntity): TransferTimingSample? =
+    key(job.id,job.state,job.stage,job.currentChapter,job.chaptersTotal,job.chapterTotalBytes,job.totalBytes) {
+        val latest by rememberUpdatedState(job)
+        val timing by produceState<TransferTimingSample?>(null) {
+            val estimator=TransferRateEstimator()
+            while(true) {
+                value=estimator.update(latest,android.os.SystemClock.elapsedRealtime())
+                delay(1000)
+            }
+        }
+        timing
+    }
+
+@Composable
+private fun StableQueueProgress(job: DownloadJobEntity,timing: TransferTimingSample?) {
+    val running=job.state==QueueStates.RUNNING
+    val stopping=job.state in setOf(QueueStates.PAUSING,QueueStates.CANCELLING)
+    val snapshot=if(stopping) job.copy(state=QueueStates.RUNNING) else job
+    val processing=DownloadPresentation.isMergeStage(job.stage) && (running || stopping)
+    val transcoding=job.stage=="audio_transcode" && (running || stopping)
+    val mp3=job.isAudio && (AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer).transcodes || transcoding)
+    val chapters=job.chaptersTotal?.takeIf { it>0 }
+    val multipart=job.isAudio || job.isSerial || job.isComic
+    val singleAudioFile=job.providerId=="litres" && job.audioQuality in setOf("zip_with_mp3","mobile_version_mp4")
+    val countLabel=when {
+        job.isSerial -> R.string.serial_downloaded_count
+        singleAudioFile -> R.string.audio_files_downloaded
+        job.isAudio -> R.string.audio_transcode_downloaded
+        job.stage=="comic_pdf" -> R.string.comic_pdf_pages
+        else -> R.string.queue_parts_count
+    }
+    val currentLabel=when {
+        job.isSerial -> R.string.serial_current_episode
+        singleAudioFile -> R.string.audio_current_file
+        job.isAudio -> R.string.audio_current_chapter
+        else -> R.string.queue_current_part_bytes
+    }
+    val countUnknown=stringResource(when {
+        singleAudioFile -> R.string.audio_files_unknown
+        job.isAudio -> R.string.audio_chapters_unknown
+        else -> R.string.queue_parts_unknown
+    })
+    // Decimal size formatting uses at most three integral and two fractional digits.
+    val sizeSample=downloadSizeText(999_990_000L)
+    val timeSample="999:59:59"
+    val countSample=9999
+    val chapterPercent=notificationChapterPercent(snapshot)
+    val fraction=if(running || stopping) DownloadPresentation.activeFraction(snapshot)
+        else DownloadPresentation.retainedFraction(job)
+    val clock=if(running && transcoding) QueueTranscodeTiming(job) else null
+    if(multipart) {
+        val countSamples=listOf(stringResource(if(job.isComic) R.string.queue_parts_count else countLabel,
+            countSample,countSample),countUnknown)+
+            if(job.isComic) listOf(stringResource(R.string.comic_pdf_pages,countSample,countSample)) else emptyList()
+        StableDownloadLine(if(chapters!=null && (!job.isComic || job.stage=="comic_pdf" || !processing))
+            stringResource(countLabel,(job.chaptersDone ?: 0).coerceIn(0,chapters),chapters)
+            else countUnknown,countSamples)
+        val partIndex=job.currentChapter
+        val transferStage=job.stage in setOf("download","audio_connect","audio_network_retry","audio_verify")
+        val detail=when {
+            transcoding && partIndex!=null && chapters!=null ->
+                stringResource(R.string.audio_transcode_chapter,partIndex,chapters)
+            transcoding && partIndex==null -> stringResource(R.string.audio_transcode_cache_check)
+            transferStage && partIndex!=null && chapters!=null && job.chapterBytes!=null && job.chapterTotalBytes!=null ->
+                stringResource(currentLabel,partIndex,downloadSizeText(job.chapterBytes),downloadSizeText(job.chapterTotalBytes))
+            transferStage && partIndex!=null && chapters!=null ->
+                stringResource(R.string.queue_part_index,partIndex,chapters)
+            else -> stringResource(R.string.queue_part_unknown)
+        }
+        val detailSamples=listOf(stringResource(currentLabel,countSample,sizeSample,sizeSample),
+            stringResource(R.string.queue_part_index,countSample,countSample),
+            stringResource(R.string.queue_part_unknown))+
+            if(mp3) listOf(stringResource(R.string.audio_transcode_chapter,countSample,countSample),
+                stringResource(R.string.audio_transcode_cache_check)) else emptyList()
+        StableDownloadLine(detail,detailSamples)
+        val percentLabel=if(job.isAudio && !singleAudioFile) R.string.audio_transcode_chapter_percent else R.string.queue_part_percent
+        StableDownloadLine(if(chapterPercent!=null) stringResource(percentLabel,chapterPercent)
+            else stringResource(R.string.queue_part_progress_unknown),
+            listOf(stringResource(percentLabel,100),stringResource(R.string.queue_part_progress_unknown)))
+        Box(Modifier.fillMaxWidth().height(4.dp)) {
+            if(chapterPercent!=null) BookFetchProgress(progress={chapterPercent/100f},
+                modifier=Modifier.fillMaxWidth().testTag("download-card-progress-chapter"))
+            else if(running && (transferStage || transcoding) && partIndex!=null)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+    if(mp3) {
+        val reused=job.transcodeReusedChapters
+        StableDownloadLine(if(transcoding && reused!=null && reused>0 && chapters!=null)
+            stringResource(R.string.audio_transcode_reused,reused,chapters) else "",
+            listOf(stringResource(R.string.audio_transcode_reused,countSample,countSample)))
+        StableDownloadLine(if(transcoding && job.transcodeAudioMs!=null)
+            stringResource(R.string.audio_transcode_audio_time,DownloadPresentation.processingTime(job.transcodeAudioMs)) else "",
+            listOf(stringResource(R.string.audio_transcode_audio_time,timeSample)))
+    }
+    val overallText=when {
+        transcoding && fraction!=null -> stringResource(R.string.audio_transcode_overall,(fraction*100).toInt())
+        processing && !transcoding -> mergeProgressText(job,fraction)
+        fraction!=null && !running && !stopping -> stringResource(R.string.queue_retained_progress,(fraction*100).toInt())
+        fraction!=null -> stringResource(R.string.download_notification_overall,(fraction*100).toInt())
+        else -> stringResource(R.string.queue_overall_unknown)
+    }
+    val overallSamples=listOf(stringResource(R.string.download_notification_overall,100),
+        stringResource(R.string.queue_retained_progress,100),stringResource(R.string.queue_overall_unknown))+
+        (if(job.isAudio && job.mergeAudio) listOf(stringResource(R.string.audio_merge_progress,countSample,countSample,100),
+            stringResource(R.string.audio_merge_stage),stringResource(R.string.audio_merge_verify),
+            stringResource(R.string.audio_merge_finalize),stringResource(R.string.audio_merge_verify_progress,100)) else emptyList())+
+        (if(mp3) listOf(stringResource(R.string.audio_transcode_overall,100)) else emptyList())
+    StableDownloadLine(overallText,overallSamples,style=MaterialTheme.typography.labelMedium)
+    Box(Modifier.fillMaxWidth().height(4.dp)) {
+        if(fraction!=null) BookFetchProgress(progress={fraction},modifier=Modifier.fillMaxWidth().testTag("download-card-progress-overall"))
+        else if(running) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    val downloaded=downloadSizeText(job.bytesDownloaded)
+    StableDownloadLine(if(job.totalBytes!=null)
+        stringResource(R.string.queue_bytes_total,downloaded,downloadSizeText(job.totalBytes)) else downloaded,
+        listOf(stringResource(R.string.queue_bytes_total,sizeSample,sizeSample)))
+    // No remembered rate/ETA for paused/queued/processing states. Placeholders
+    // are explicit unknowns, not an estimate of zero or a stale forecast.
+    val sample=timing?.takeIf { running && job.stage=="download" }
+    val elapsed=clock?.let { DownloadPresentation.transcodeElapsedMs(job,it.first) }
+    val eta=clock?.second
+    val rateText=when {
+        transcoding -> if(elapsed!=null) stringResource(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(elapsed))
+            else stringResource(R.string.queue_elapsed_unknown)
+        sample!=null -> stringResource(R.string.download_rate_estimate,downloadSizeText(sample.bytesPerSecond))
+        else -> stringResource(R.string.queue_rate_unknown)
+    }
+    StableDownloadLine(rateText,listOf(stringResource(R.string.download_rate_estimate,sizeSample),
+        stringResource(R.string.queue_rate_unknown))+
+        if(mp3) listOf(stringResource(R.string.audio_transcode_elapsed,timeSample),
+            stringResource(R.string.queue_elapsed_unknown)) else emptyList(),
+        modifier=if(sample!=null) Modifier.testTag("download-rate") else Modifier)
+    val etaText=when {
+        transcoding && fraction!=null && fraction>=1f -> stringResource(R.string.download_notification_finishing)
+        transcoding && eta!=null && eta>0 -> stringResource(R.string.audio_transcode_eta,DownloadPresentation.processingTime(eta))
+        transcoding && running -> stringResource(R.string.audio_transcode_eta_calculating)
+        sample?.remainingMs!=null -> stringResource(if(sample.currentPart) R.string.download_part_eta else R.string.audio_transcode_eta,
+            DownloadPresentation.processingTime(sample.remainingMs))
+        else -> stringResource(R.string.queue_eta_unknown)
+    }
+    StableDownloadLine(etaText,listOf(stringResource(R.string.audio_transcode_eta,timeSample),
+        stringResource(R.string.queue_eta_unknown))+
+        (if(multipart) listOf(stringResource(R.string.download_part_eta,timeSample)) else emptyList())+
+        (if(mp3) listOf(stringResource(R.string.download_notification_finishing),
+            stringResource(R.string.audio_transcode_eta_calculating)) else emptyList()),
+        modifier=if(sample?.remainingMs!=null) Modifier.testTag("download-eta") else Modifier)
+}
+
+@Composable
+internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false,queueCard: Boolean=false,
+    queueTiming: TransferTimingSample?=null) {
     val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
     val outputMode = AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
     val mergeFailed = job.errorCode?.startsWith("audio_merge_skipped|") == true
@@ -705,7 +932,45 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         QueueStates.INTERRUPTED -> R.string.queue_interrupted
         else -> R.string.queue_error
     })
-    if (stable) Text(status, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if(queueCard && stableQueueCard(job)) StableDownloadLine(status,
+        listOf(R.string.queue_queued,
+            R.string.audio_cache_check,
+            R.string.audio_connect,
+            R.string.audio_network_retry,
+            R.string.metadata_network_retry,
+            R.string.audio_verify,
+            R.string.audio_cover_stage,
+            R.string.audio_metadata_stage,
+            R.string.audio_merge_stage,
+            R.string.audio_merge_finalize,
+            R.string.audio_merge_verify,
+            R.string.audio_transcode_stage,
+            R.string.cbz_resource_stage,
+            R.string.cbz_archive_metadata_stage,
+            R.string.cbz_archive_connect_stage,
+            R.string.comic_pdf_stage,
+            R.string.comic_pdf_verify,
+            R.string.serial_transfer,
+            R.string.audio_transfer,
+            R.string.ebook_transfer,
+            R.string.cbz_transfer,
+            R.string.epub_transfer,
+            R.string.ebook_validate,
+            R.string.cbz_validate,
+            R.string.epub_validate,
+            R.string.serial_merge_stage,
+            R.string.cbz_prepare,
+            R.string.fb2_extract,
+            R.string.epub_prepare_stage,
+            R.string.audio_save,
+            R.string.epub_save,
+            R.string.epub_metadata,
+            R.string.queue_cancelling,
+            R.string.queue_pausing,
+            R.string.queue_paused).map { stringResource(it) },
+        style=MaterialTheme.typography.labelLarge,
+        color=if(job.state==QueueStates.RUNNING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    else if (stable) Text(status, style = MaterialTheme.typography.bodyMedium, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     else if(queueCard) Text(status,style=MaterialTheme.typography.labelLarge,color=when(job.state) {
         QueueStates.FAILED,QueueStates.INTERRUPTED -> MaterialTheme.colorScheme.error
         QueueStates.RUNNING,QueueStates.COMPLETED -> MaterialTheme.colorScheme.primary
@@ -746,6 +1011,10 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     (job.ebookFormat ?: "epub".takeIf { !job.isAudio && !job.isComic })?.takeUnless { job.isComic }?.let { ru.nyxor.bookfetch.provider.EbookFormat.fromId(it) }?.let { format ->
         Text(stringResource(R.string.comic_format_value,ebookFormatLabel(format)),style=MaterialTheme.typography.bodySmall)
     }
+    }
+    if(queueCard && stableQueueCard(job)) {
+        StableQueueProgress(job,queueTiming)
+        return
     }
     val total = job.totalBytes
     val chapters = job.chaptersTotal?.takeIf { it > 0 }
@@ -823,9 +1092,6 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             if(fraction!=null) BookFetchProgress(progress={fraction},modifier=Modifier.fillMaxWidth())
             else if(job.state!=QueueStates.PAUSED) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-    }
-    if(queueCard && job.state==QueueStates.RUNNING && job.stage=="download") {
-        TransferTiming(job)
     }
     if (job.stage in setOf("audio_connect", "audio_network_retry", "audio_verify") && job.currentChapter != null && chapters != null) {
         Text(stringResource(if(singleAudioFile) R.string.audio_stage_file else R.string.audio_stage_chapter, stringResource(when(job.stage) {

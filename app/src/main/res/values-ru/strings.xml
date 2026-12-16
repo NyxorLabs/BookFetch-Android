@@ -613,4 +613,16 @@
     <string name="account_library_unified_limited">Источник не подтвердил полный размер библиотеки.</string>
     <string name="series_batch_variants">Уже добавленные произведения можно выбрать повторно, если доступен другой вариант экспорта. Одинаковые варианты будут пропущены.</string>
     <string name="series_batch_existing">Уже в загрузках. Можно выбрать другой вариант.</string>
+    <string name="queue_parts_count">Части: %1$d из %2$d</string>
+    <string name="queue_parts_unknown">Части: —</string>
+    <string name="queue_current_part_bytes">Часть %1$d: %2$s / %3$s</string>
+    <string name="queue_part_index">Часть %1$d из %2$d</string>
+    <string name="queue_part_unknown">Часть: —</string>
+    <string name="queue_part_percent">Текущая часть: %1$d%%</string>
+    <string name="queue_part_progress_unknown">Текущая часть: —</string>
+    <string name="queue_overall_unknown">Общий прогресс: —</string>
+    <string name="queue_retained_progress">Сохранено загрузки: %1$d%%</string>
+    <string name="queue_rate_unknown">Примерная скорость: —</string>
+    <string name="queue_elapsed_unknown">Прошло: —</string>
+    <string name="queue_eta_unknown">Примерно осталось: —</string>
 </resources>

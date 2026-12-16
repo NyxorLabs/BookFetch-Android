@@ -222,6 +222,8 @@ if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
         -e class 'ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test' \
         ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
         | tee "$OUT/ebook-instrumentation.txt"
+    # Controlled layout fixtures emit only synthetic geometry, never account data.
+    "$ADB" logcat -d -s BookFetchUI081:I '*:S' > "$OUT/ui081-geometry.txt" || true
     python3 native/mp3/instrumentation_report.py "$OUT/ebook-instrumentation.txt" \
         "$OUT/ebook-instrumentation-summary.json" ebook-integration
     exit 0
