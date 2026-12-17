@@ -177,6 +177,11 @@ class DownloadCardTest {
         val b=shareButton.fetchSemanticsNode().boundsInRoot
         assertTrue("Targets must stack without overlap",b.top>=a.bottom-1f)
         assertEquals(a.width,b.width,1f)
+        for(button in listOf(openButton,shareButton)) {
+            val target=button.getUnclippedBoundsInRoot()
+            assertTrue("Stacked target height",(target.bottom-target.top).value>=47.5f)
+            assertTrue("Stacked target width",(target.right-target.left).value>=47.5f)
+        }
         for(label in listOf(open,share)) {
             val node=compose.onNodeWithText(label,useUnmergedTree=true).assertIsDisplayed()
             val bounds=node.fetchSemanticsNode().boundsInRoot
@@ -185,6 +190,7 @@ class DownloadCardTest {
                 assertTrue(action(layouts))
                 assertTrue(layouts.isNotEmpty())
                 layouts.forEach {
+                    android.util.Log.i("BookFetchUI083","label=$label bounds=$bounds layout=${it.size} constraints=${it.layoutInput.constraints} lines=${it.lineCount} overflow=${it.hasVisualOverflow}")
                     assertFalse("Label overflows: "+label,it.hasVisualOverflow)
                     assertEquals("Label splits: "+label,1,it.lineCount)
                     assertTrue("Label is vertically clipped: "+label,bounds.height>=it.size.height-1f)

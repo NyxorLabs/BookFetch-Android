@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -100,17 +101,29 @@ internal fun SavedActionButtons(openLabel: String,shareLabel: String,enabled: Bo
     val density=LocalDensity.current
     val style=MaterialTheme.typography.labelLarge
     val measurer=rememberTextMeasurer()
-    val openWidth=with(density) { measurer.measure(openLabel,style=style,softWrap=false).size.width.toDp() }+24.dp
+    val openWidth=with(density) { measurer.measure(openLabel,style=style,softWrap=false,density=density).size.width.toDp() }+24.dp
     // While checking a file keep the progress label visible, even for Share.
     val shareWidth=if(enabled) 48.dp else maxOf(48.dp,with(density) {
-        measurer.measure(shareLabel,style=style,softWrap=false).size.width.toDp()
+        measurer.measure(shareLabel,style=style,softWrap=false,density=density).size.width.toDp()
     }+24.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("saved-actions")) {
         val stacked=density.fontScale>=1.8f || maxWidth<maxOf(58.dp,openWidth)+maxOf(if(enabled) 48.dp else 58.dp,shareWidth)+4.dp
         if(stacked) {
+            // Reserve real paragraph height at the current width and font scale.
+            // A 48 dp touch target alone does not guarantee room for large text.
+            val textWidth=with(density) { (maxWidth-24.dp).coerceAtLeast(1.dp).roundToPx() }
+            val minHeight=with(density) {
+                val height=listOf(openLabel,shareLabel).maxOf {
+                    measurer.measure(it,style=style,density=density,
+                        constraints=Constraints(maxWidth=textWidth)).size.height
+                }
+                maxOf(48.dp,height.toDp()+24.dp)
+            }
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                SavedActionButton(openLabel,enabled,onOpen,Modifier.fillMaxWidth(),"saved-action-open")
-                SavedActionButton(shareLabel,enabled,onShare,Modifier.fillMaxWidth(),"saved-action-share")
+                SavedActionButton(openLabel,enabled,onOpen,Modifier.fillMaxWidth().heightIn(min=minHeight),
+                    "saved-action-open",fullWidthLabel=true)
+                SavedActionButton(shareLabel,enabled,onShare,Modifier.fillMaxWidth().heightIn(min=minHeight),
+                    "saved-action-share",fullWidthLabel=true)
             }
         } else {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp,androidx.compose.ui.Alignment.End),
@@ -127,10 +140,11 @@ internal fun SavedActionButtons(openLabel: String,shareLabel: String,enabled: Bo
 
 @Composable
 private fun SavedActionButton(label: String,enabled: Boolean,onClick: ()->Unit,
-    modifier: Modifier,tag: String) {
+    modifier: Modifier,tag: String,fullWidthLabel: Boolean=false) {
     TextButton(enabled=enabled,onClick=onClick,
         modifier=modifier.heightIn(min=48.dp).widthIn(min=48.dp).testTag(tag),
         contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) {
-        Text(label,style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.Center)
+        Text(label,modifier=if(fullWidthLabel) Modifier.fillMaxWidth() else Modifier,
+            style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.Center)
     }
 }
