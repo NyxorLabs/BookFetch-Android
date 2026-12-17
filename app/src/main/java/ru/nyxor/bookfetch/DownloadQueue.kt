@@ -66,7 +66,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val readAudioCache: suspend (String) -> AudioCacheProgress? = { null },
     private val readSerialCache: suspend (String) -> AudioCacheProgress? = { null },
     private val publicationJournal: PublicationJournal? = null,
-    private val providers: ProviderRegistry = ProviderRegistry()) {
+    private val providers: ProviderRegistry = ProviderRegistry(),
+    private val onFailure: (DownloadJobEntity)->Unit = {},
+    private val onFailureCleared: (String)->Unit = {}) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     // One lock for recovery, state changes and final removal.
@@ -166,7 +168,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                         try {
                             val row = dao.find(running.id) ?: continue
                             if (row.state !in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING)) continue
-                            if (recoverPublication(row, interrupted = true)) continue
+                            if (recoverPublication(row, interrupted = true, announceFailure = true)) continue
                             val state = when (row.state) {
                                 QueueStates.PAUSING -> QueueStates.PAUSED
                                 QueueStates.CANCELLING -> QueueStates.CANCELED
@@ -194,19 +196,27 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             outputUri = output.uri, errorCode = output.warning, chapterBytes = null,
             chapterTotalBytes = null, currentChapter = null, transcodeChapterPermille = null,
             transcodeStartedAtMs = null, transcodeAudioMs = null, transcodeReusedChapters = null))
+        runCatching { onFailureCleared(row.id) }
         publicationJournal?.clear(row.id)
         clearPartial(row.id)
     }
 
-    private suspend fun uncertain(row: DownloadJobEntity) {
-        dao.upsert(row.copy(state = QueueStates.FAILED, stage = "save",
+    // Persist history first; notification failures must never abort the queue.
+    private suspend fun persistTerminal(row: DownloadJobEntity, announceFailure: Boolean=true) {
+        dao.upsert(row)
+        if(announceFailure && row.state==QueueStates.FAILED)
+            runCatching { onFailure(row) }
+    }
+
+    private suspend fun uncertain(row: DownloadJobEntity, announceFailure: Boolean) {
+        persistTerminal(row.copy(state = QueueStates.FAILED, stage = "save",
             errorCode = "publication_uncertain", outputUri = null,
             chapterBytes = null, chapterTotalBytes = null, currentChapter = null,
             transcodeChapterPermille = null, transcodeStartedAtMs = null,
-            transcodeAudioMs = null, transcodeReusedChapters = null))
+            transcodeAudioMs = null, transcodeReusedChapters = null), announceFailure && row.state!=QueueStates.FAILED)
     }
 
-    private suspend fun recoverPublication(row: DownloadJobEntity, interrupted: Boolean): Boolean {
+    private suspend fun recoverPublication(row: DownloadJobEntity, interrupted: Boolean, announceFailure: Boolean=false): Boolean {
         val journal = publicationJournal ?: return false
         if (row.state == QueueStates.COMPLETED) {
             // A prior Room commit already won. Never recreate a deleted output.
@@ -215,10 +225,10 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         }
         return when (val receipt = journal.read(row.id)) {
             is PublicationJournal.State.Published -> { complete(row,receipt.output); true }
-            PublicationJournal.State.Uncertain -> { uncertain(row); true }
+            PublicationJournal.State.Uncertain -> { uncertain(row,announceFailure); true }
             PublicationJournal.State.None -> {
                 if (row.errorCode == "publication_uncertain" || (interrupted && row.stage == "save")) {
-                    uncertain(row)
+                    uncertain(row,announceFailure)
                     true
                 } else false
             }
@@ -306,6 +316,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             if (id in _removing.value || !hasHandler(row.providerId) || !QueueStates.canRetry(row)) return@withLock
             clearPartial(row.id)
             dao.upsert(QueueStates.reset(row).copy(exportAuthorized = exportAuthorized))
+            runCatching { onFailureCleared(row.id) }
         }
     }
 
@@ -347,6 +358,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             val row = dao.find(id) ?: return@withLock
             if (id in _removing.value || !hasHandler(row.providerId) || !QueueStates.canResume(row) || !row.exportAuthorized) return@withLock
             dao.upsert(retained(row, QueueStates.QUEUED))
+            runCatching { onFailureCleared(row.id) }
         }
     }
 
@@ -395,7 +407,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     deleteOutput(requireNotNull(row.outputUri), row.bytesDownloaded)
                 }
                 clearPartial(row.id)
-                mutex.withLock { dao.delete(row); publicationJournal?.clear(row.id) }
+                mutex.withLock { dao.delete(row); runCatching { onFailureCleared(row.id) }; publicationJournal?.clear(row.id) }
             } catch (e: Exception) {
                 _removalErrors.update { it + (id to if (e is EpubFailure && e.code == "delete_file") "delete_file" else "queue") }
                 throw e
@@ -498,7 +510,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         withContext(NonCancellable + Dispatchers.IO) {
             mutex.withLock {
                 val row = requireNotNull(dao.find(item.id))
-                if (recoverPublication(row, interrupted = cancelled)) {
+                if (recoverPublication(row, interrupted = cancelled, announceFailure = true)) {
                     active.remove(item.id)
                     return@withLock
                 }
@@ -509,14 +521,14 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     return@withLock
                 }
                 if (error == "publication_uncertain") {
-                    uncertain(row)
+                    uncertain(row,true)
                     active.remove(item.id)
                     return@withLock
                 }
                 val keepFailure = QueueStates.retainsChapterCache(row,error) || QueueStates.retainsEbookCache(row,error)
                 if (row.state == QueueStates.CANCELLING ||
                     (row.state != QueueStates.PAUSING && !keepFailure)) clearPartial(row.id)
-                dao.upsert(when {
+                persistTerminal(when {
                     row.state == QueueStates.PAUSING -> retained(row, QueueStates.PAUSED)
                     cancelled || row.state == QueueStates.CANCELLING ->
                         row.copy(state = QueueStates.CANCELED, stage = null, errorCode = null,

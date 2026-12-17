@@ -58,7 +58,8 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<DownloadJobEntity>,
-    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry()) {
+    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry(),
+    targetJobId: String?=null,onTargetOpened:()->Unit={}) {
     val engineError by queue.engineError.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -198,6 +199,18 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
     var sectionName by rememberSaveable { mutableStateOf(DownloadSectionFilter.ALL.name) }
     val sectionFilter=DownloadSectionFilter.fromStored(sectionName)
     val visibleSections=sections.filter { sectionFilter.matches(it.first) }
+    // A cold route is only composed after the first real queue snapshot.
+    // Use the record's actual current section; never retry automatically.
+    LaunchedEffect(targetJobId) {
+        val id=targetJobId ?: return@LaunchedEffect
+        val section=sections.firstOrNull { (_,rows) -> rows.any { it.id==id } }
+        val filter=DownloadSectionFilter.entries.firstOrNull { it.label==section?.first }
+            ?: DownloadSectionFilter.PROBLEMS
+        sectionName=filter.name
+        val index=section?.second?.indexOfFirst { it.id==id } ?: -1
+        scroll.requestScrollToItem(if(index>=0) index+2 else 0)
+        onTargetOpened()
+    }
     LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item(key="downloads-header",contentType="header") {
@@ -373,6 +386,8 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
                 val pause=QueueStates.canPause(job)
                 val resume=sourceAvailable && QueueStates.canResume(job) && job.exportAuthorized
                 val cancel=QueueStates.canCancel(job)
+                if(job.state==QueueStates.FAILED && resume && QueueStates.canRetry(job))
+                    Text(stringResource(R.string.queue_resume_or_restart),style=MaterialTheme.typography.bodySmall)
                 val retry=sourceAvailable && (QueueStates.canRetry(job) ||
                     (job.state==QueueStates.COMPLETED && presence?.allowsRedownload==true))
                 if(stable) StableDownloadActions(job.id,pause,resume,cancel,busy,onPause,onResume,onCancel)
@@ -493,7 +508,8 @@ private fun SavedLibraryControls(completed: List<DownloadJobEntity>, kind: Saved
 
 @Composable
 internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
-    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry(),onDownloads: ()->Unit) {
+    scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry(),onDownloads: ()->Unit,
+    onOpenDownload: ((String)->Unit)?=null) {
     val completed=remember(jobs) { jobs.filter { it.state==QueueStates.COMPLETED } }
     var query by rememberSaveable { mutableStateOf("") }
     var kindName by rememberSaveable { mutableStateOf(SavedLibraryKind.ALL.name) }
@@ -549,7 +565,24 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
                             Text(stringResource(R.string.queue_final_size,downloadSizeText(job.bytesDownloaded)),style=MaterialTheme.typography.bodySmall)
                         }
                     }
-                    SavedBookActions(job)
+                    val presence=rememberSavedOutputPresence(job,false)
+                    when(presence) {
+                        SavedOutputPresence.MISSING, SavedOutputPresence.PARTIAL -> {
+                            Text(stringResource(if(presence==SavedOutputPresence.MISSING)
+                                R.string.queue_output_missing else R.string.queue_output_partial),
+                                color=MaterialTheme.colorScheme.error,
+                                modifier=Modifier.testTag("saved-missing-"+job.id))
+                            TextButton(onClick={if(onOpenDownload!=null) onOpenDownload(job.id) else onDownloads()},
+                                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)
+                                    .testTag("saved-view-download-"+job.id)) {
+                                Text(stringResource(R.string.queue_view_record))
+                            }
+                        }
+                        SavedOutputPresence.UNKNOWN -> Text(stringResource(R.string.queue_output_unknown),
+                            style=MaterialTheme.typography.bodySmall)
+                        else -> Unit
+                    }
+                    if(presence!=SavedOutputPresence.MISSING) SavedBookActions(job)
                 }
             }
         }
@@ -1312,7 +1345,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_transcode" -> R.string.audio_transcode_error
         "audio_transcode_limit" -> R.string.audio_limit
         "rate" -> R.string.search_rate
-        "network" -> R.string.search_network
+        "network" -> R.string.queue_network_failure
         else -> when { job.isComic -> R.string.cbz_invalid; job.isAudio -> R.string.audio_invalid; else -> R.string.epub_invalid }
     }), color = MaterialTheme.colorScheme.error)
 

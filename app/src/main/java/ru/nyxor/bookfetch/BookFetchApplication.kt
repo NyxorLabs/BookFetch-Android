@@ -38,7 +38,9 @@ class BookFetchApplication : Application() {
             } }, parallelism = settings.settings.map { it.parallelDownloads },
             readAudioCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { audioCache.snapshot(id) } },
             readSerialCache = { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { serialCache.snapshot(id) } },
-            publicationJournal = publicationJournal, providers = providers)
+            publicationJournal = publicationJournal, providers = providers,
+            onFailure = { publishDownloadFailure(it) },
+            onFailureCleared = { clearDownloadFailure(it) })
     }
     val database by lazy {
         Room.databaseBuilder(this, BookFetchDatabase::class.java, "bookfetch.db")

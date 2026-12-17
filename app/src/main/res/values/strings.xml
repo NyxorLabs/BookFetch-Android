@@ -655,4 +655,9 @@
     <string name="queue_card_cache_count_unknown">Restored from conversion cache: —</string>
     <string name="queue_card_processed_unknown">Audio processed in this chapter: —</string>
     <string name="queue_card_merged">Merged: %1$d/%2$d</string>
+    <string name="queue_failure_channel">Download errors</string>
+    <string name="queue_failure_open_details">Open the download to see the error and available actions.</string>
+    <string name="queue_network_failure">The download was interrupted by a network error.</string>
+    <string name="queue_resume_or_restart">Continue uses retained progress; downloading from the beginning discards cached progress.</string>
+    <string name="queue_view_record">View download</string>
 </resources>

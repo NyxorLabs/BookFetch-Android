@@ -24,7 +24,7 @@ import ru.nyxor.bookfetch.provider.*
 internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
     localScroll: LazyListState,modifier: Modifier,providers: ProviderRegistry,
     accountSources: List<BookProvider>,queue: DownloadQueue,settings: AppSettings,scope: CoroutineScope,
-    onAccounts:(String)->Unit,onDownloads:()->Unit) {
+    onAccounts:(String)->Unit,onDownloads:()->Unit,onOpenDownload: ((String)->Unit)?=null) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val sourceStates=rememberSaveableStateHolder()
     val source=accountSources.firstOrNull { it.id==selected }
@@ -41,7 +41,7 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
         }
         val content=modifier.weight(1f).fillMaxWidth()
         if(source==null) sourceStates.SaveableStateProvider("saved-local-library") {
-            SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads)
+            SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads,onOpenDownload)
         }
         else sourceStates.SaveableStateProvider(source.id) {
             if(source.accountLibraryViews.isNotEmpty())

@@ -203,7 +203,7 @@ class DownloadCardTest {
     @Test fun unavailableSourceKeepsErrorAndAllowsOnlyRemoval() {
         show(job(QueueStates.FAILED).copy(stage="download",errorCode="network"),available=false)
         compose.onNodeWithText(app.getString(R.string.queue_source_missing)).assertIsDisplayed()
-        compose.onNodeWithText(app.getString(R.string.search_network)).assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.queue_network_failure)).assertIsDisplayed()
         compose.onNodeWithTag("retry-job-fixture").assertDoesNotExist()
         compose.onNodeWithTag("resume-job-fixture").assertDoesNotExist()
         compose.onNodeWithTag("download-more-fixture").performClick()

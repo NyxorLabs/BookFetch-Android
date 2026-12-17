@@ -114,6 +114,7 @@ class DownloadForegroundService : Service() {
 
     companion object {
         const val EXTRA_OPEN_DOWNLOADS = "ru.nyxor.bookfetch.OPEN_DOWNLOADS"
+        const val EXTRA_DOWNLOAD_JOB_ID = "ru.nyxor.bookfetch.DOWNLOAD_JOB_ID"
 
         /** Only call from direct user actions in the visible Activity. */
         fun requestStart(context: Context, queue: DownloadQueue): Boolean = try {

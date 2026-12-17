@@ -655,4 +655,9 @@
     <string name="queue_card_cache_count_unknown">Восстановлено из кэша: —</string>
     <string name="queue_card_processed_unknown">Обработано аудио в главе: —</string>
     <string name="queue_card_merged">Объединено: %1$d/%2$d</string>
+    <string name="queue_failure_channel">Ошибки загрузки</string>
+    <string name="queue_failure_open_details">Откройте загрузку, чтобы увидеть ошибку и доступные действия.</string>
+    <string name="queue_network_failure">Загрузка прервана из-за ошибки сети.</string>
+    <string name="queue_resume_or_restart">Продолжение использует сохранённый прогресс. Загрузка сначала удалит промежуточные данные.</string>
+    <string name="queue_view_record">Открыть загрузку</string>
 </resources>

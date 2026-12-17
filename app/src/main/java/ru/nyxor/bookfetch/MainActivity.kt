@@ -44,11 +44,14 @@ import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     private var openDownloads by mutableStateOf(false)
+    private var targetDownloadId by mutableStateOf<String?>(null)
 
     private fun handleDownloadIntent(intent: Intent) {
         if (intent.getBooleanExtra(DownloadForegroundService.EXTRA_OPEN_DOWNLOADS, false)) {
+            targetDownloadId=intent.getStringExtra(DownloadForegroundService.EXTRA_DOWNLOAD_JOB_ID)
             openDownloads = true
             intent.removeExtra(DownloadForegroundService.EXTRA_OPEN_DOWNLOADS)
+            intent.removeExtra(DownloadForegroundService.EXTRA_DOWNLOAD_JOB_ID)
         }
     }
 
@@ -80,7 +83,9 @@ class MainActivity : AppCompatActivity() {
             }
             MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFC9B5FF))
                 else lightColorScheme(primary = Color(0xFF5635B5))) {
-                BookFetchApp(app, settings, openDownloads, { openDownloads = false }, app.downloadQueue) { providerId -> accountLogins[providerId]?.invoke() }
+                BookFetchApp(app,settings,openDownloads,{openDownloads=false},app.downloadQueue,
+                    onSourceLogin={providerId -> accountLogins[providerId]?.invoke()},
+                    targetDownloadId=targetDownloadId,onTargetOpened={targetDownloadId=null})
             }
         }
     }
@@ -177,10 +182,12 @@ internal fun CompactBottomNavigation(selectedName: String, onSelect: (String) ->
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, openDownloads: Boolean,
-    onDownloadsOpened: () -> Unit, queue: DownloadQueue, onSourceLogin: (String) -> Unit) {
+    onDownloadsOpened: () -> Unit, queue: DownloadQueue, onSourceLogin: (String) -> Unit,
+    targetDownloadId: String?=null,onTargetOpened:()->Unit={}) {
     var selected by rememberSaveable { mutableStateOf(Page.SEARCH.name) }
-    LaunchedEffect(openDownloads) {
-        if (openDownloads) {
+    var localDownloadTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(openDownloads,targetDownloadId) {
+        if (openDownloads || targetDownloadId!=null) {
             selected = Page.DOWNLOADS.name
             onDownloadsOpened()
         }
@@ -283,12 +290,15 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                     if(snapshot==null) Column(modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                                         Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
                                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    } else if(page==Page.DOWNLOADS) DownloadsScreen(queue,app.coverLoader,snapshot,downloadsScroll,modifier,app.providers)
+                                    } else if(page==Page.DOWNLOADS) DownloadsScreen(queue,app.coverLoader,snapshot,downloadsScroll,modifier,app.providers,
+                                        targetJobId=targetDownloadId ?: localDownloadTarget,
+                                        onTargetOpened={localDownloadTarget=null;onTargetOpened()})
                                     else MyBooksScreen(snapshot,app.coverLoader,libraryScroll,modifier,app.providers,
                                         accountSources=app.providers.all().filter { app.accountUis.get(it.id)!=null },
                                         queue=queue,settings=settings,scope=searchScope,
                                         onAccounts={ catalogOpened=it;selected=Page.CATALOGS.name },
-                                        onDownloads={ selected=Page.DOWNLOADS.name })
+                                        onDownloads={ selected=Page.DOWNLOADS.name },
+                                        onOpenDownload={id -> localDownloadTarget=id;selected=Page.DOWNLOADS.name})
                                 }
                                 Page.CATALOGS,Page.SETTINGS -> {
                                     val scroll=if(page==Page.SETTINGS) settingsScroll else if(openedProvider!=null) accountScroll else catalogsScroll

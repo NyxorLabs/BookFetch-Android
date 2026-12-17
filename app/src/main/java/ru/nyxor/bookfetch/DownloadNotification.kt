@@ -1,6 +1,13 @@
 package ru.nyxor.bookfetch
 
+import android.Manifest
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.core.content.ContextCompat
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -299,4 +306,54 @@ internal fun Context.downloadNotification(active: List<DownloadJobEntity>, pendi
         }
     }
     return builder.build()
+}
+
+
+// Terminal notices are independent of the service/UIDT progress notification.
+internal const val DOWNLOAD_FAILURE_CHANNEL_ID = "bookfetch_download_failures"
+internal const val DOWNLOAD_FAILURE_NOTIFICATION_ID = 1002
+
+internal fun Context.downloadFailureIntent(id: String): Intent =
+    Intent(this, MainActivity::class.java).apply {
+        data=Uri.Builder().scheme("bookfetch").authority("downloads").appendPath(id).build()
+        putExtra(DownloadForegroundService.EXTRA_OPEN_DOWNLOADS,true)
+        putExtra(DownloadForegroundService.EXTRA_DOWNLOAD_JOB_ID,id)
+        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    }
+
+internal fun Context.downloadFailureNotification(job: DownloadJobEntity): Notification {
+    require(job.state==QueueStates.FAILED)
+    val open=PendingIntent.getActivity(this,0,downloadFailureIntent(job.id),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val message=getString(when(job.errorCode) {
+        "folder" -> R.string.epub_folder
+        "storage_full" -> R.string.storage_full
+        "publication_uncertain" -> R.string.queue_publication_uncertain
+        else -> R.string.queue_failure_open_details
+    })
+    return Notification.Builder(this,DOWNLOAD_FAILURE_CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_download_notification)
+        .setContentTitle(getString(R.string.queue_failed))
+        .setContentText(job.title)
+        .setStyle(Notification.BigTextStyle().bigText(job.title+"\n"+message))
+        .setContentIntent(open)
+        .setAutoCancel(true)
+        .setOnlyAlertOnce(true)
+        .setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setCategory(Notification.CATEGORY_ERROR)
+        .build()
+}
+
+internal fun Context.publishDownloadFailure(job: DownloadJobEntity) {
+    if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(this,
+            Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return
+    val manager=getSystemService(NotificationManager::class.java)
+    if(!manager.areNotificationsEnabled()) return
+    manager.createNotificationChannel(NotificationChannel(DOWNLOAD_FAILURE_CHANNEL_ID,
+        getString(R.string.queue_failure_channel),NotificationManager.IMPORTANCE_DEFAULT))
+    manager.notify(job.id,DOWNLOAD_FAILURE_NOTIFICATION_ID,downloadFailureNotification(job))
+}
+
+internal fun Context.clearDownloadFailure(id: String) {
+    getSystemService(NotificationManager::class.java).cancel(id,DOWNLOAD_FAILURE_NOTIFICATION_ID)
 }

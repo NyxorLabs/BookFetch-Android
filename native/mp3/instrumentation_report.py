@@ -130,6 +130,15 @@ D07_TEST = {("ru.nyxor.bookfetch.UnifiedSearchD07Test", name) for name in (
 EBOOK_TESTS |= D07_TEST
 EXPECTED |= D07_TEST
 
+UI082_TESTS = {("ru.nyxor.bookfetch.DownloadFailureTest", name) for name in (
+    "persistedFailureDoesNotAbortQueueWhenNotificationThrows",
+    "failureNotificationHasSeparateIdentityAndExplicitDestination",
+    "failureRouteOpensExactRecordFromAnotherTab",
+    "localLibraryExposesPartialOutputAndOpensItsRecord",
+)}
+EBOOK_TESTS |= UI082_TESTS
+EXPECTED |= UI082_TESTS
+
 SWITCH_TEST = {("ru.nyxor.bookfetch.ProviderSwitchIntegrationTest", "providerSwitch")}
 EXPECTED |= SWITCH_TEST
 EXPECTED |= {("ru.nyxor.bookfetch.SearchCategoryIntegrationTest", name) for name in (
