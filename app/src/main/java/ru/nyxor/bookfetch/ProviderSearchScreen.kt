@@ -40,7 +40,7 @@ import ru.nyxor.bookfetch.provider.*
 
 /** Reuses the existing confirmation host for account libraries, without replacing their list. */
 internal data class CatalogListActions(val onQuick: (BookReference)->Unit,val enabled: Boolean,
-    val addingKey: String?,val messages: Map<String,Int>)
+    val addingKey: String?,val messages: Map<String,Int>,val onAlternate: (BookReference)->Unit = {})
 
 @Composable
 internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
@@ -50,6 +50,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     unified: UnifiedSearchSession? = null, selectedIds: Set<String> = setOf(provider.id),
     onSelectSources: suspend (Set<String>) -> Unit = {},
     libraryContent: (@Composable (CatalogListActions)->Unit)? = null,
+    libraryUsesUnifiedKeys: Boolean = false,
     onOpenDownloads: () -> Unit) {
     val context=LocalContext.current
     val language=LocalConfiguration.current.locales[0].language
@@ -65,13 +66,14 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         else remember(results.books,category) { results.visible(category) }
     val registry=remember(sources) { ProviderRegistry(sources) }
     fun providerFor(book: BookReference): BookProvider? = registry.get(book.providerId)
-    fun bookKey(book: BookReference): String = if (unified == null) book.id else unifiedBookKey(book)
+    fun bookKey(book: BookReference): String = if (unified == null && !libraryUsesUnifiedKeys) book.id else unifiedBookKey(book)
     val cursor=results.cursor
     val busy=results.status==SearchStatus.LOADING
     val changed=results.activeQuery.isNotBlank() && results.activeQuery!=query.trim()
     val error=results.error
 
     var pending by remember { mutableStateOf<BookReference?>(null) }
+    var pendingAlternate by remember { mutableStateOf(false) }
     var detailRoutes by searchState.catalogRoutes
     var selectedProfile by remember { mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())) }
     var selectedQuality by remember { mutableStateOf(AudioQuality.MAX) }
@@ -99,9 +101,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     val jobsByBook=remember(jobs) { jobs.groupBy { it.providerId to it.bookId } }
     val byBook=remember(jobsByBook) { jobsByBook.mapValues { (_,rows) -> rows.first() } }
 
-    fun prepareDownload(book: BookReference) {
+    fun prepareDownload(book: BookReference,alternate: Boolean=false) {
+        pendingAlternate=alternate
         selectedQuality=AudioQuality.MAX
-        selectedComicFormat=ComicFormat.CBZ
+        selectedComicFormat=if(alternate && book.kind==BookKind.COMIC &&
+            jobsByBook[book.providerId to book.id].orEmpty().any { DownloadVariant.of(it).format=="cbz" })
+            ComicFormat.PDF else ComicFormat.CBZ
         selectedProfile=AudioProfiles.resolveDefault(settings.defaultAudioProfile,settings.audioProfiles,BuildConfig.MP3_NATIVE)
         pending=book
     }
@@ -405,6 +410,11 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         if((book.providerId to book.id) in byBook) onOpenDownloads()
         else if(enqueueBusy==null && !batchBusy && pending==null) prepareDownload(book)
     }
+    fun alternateCatalogBook(book: BookReference) {
+        val source=providerFor(book) ?: return
+        if(enqueueBusy==null && !batchBusy && pending==null && DownloadVariant.canChooseAnother(source,book))
+            prepareDownload(book,alternate=true)
+    }
     val catalogPage=activeCatalogPage(detailRoutes)
     BackHandler(enabled=detailRoutes.isNotEmpty() &&
         pending==null && serialBook==null && seriesBook==null && !batchBusy &&
@@ -427,7 +437,22 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     pending = null
                     startDownload(book, profile, AudioQuality.MAX, selectedComicFormat, audioSourceVariant = variant)
                 })
-        } else AlertDialog(onDismissRequest = { pending = null },
+        } else {
+            val existing=jobsByBook[book.providerId to book.id].orEmpty()
+            val duplicate=pendingAlternate && existing.any { row ->
+                val candidate=when(book.kind) {
+                    BookKind.COMIC -> DownloadVariant(book.providerId,book.id,book.kind,selectedComicFormat.stored)
+                    BookKind.AUDIO -> {
+                        val selection=selectedProfile.selection
+                        DownloadVariant(book.providerId,book.id,book.kind,
+                            AudioSaveMode.fromStored(selection.mode.merge,selection.mode.container).name,
+                            selectedQuality.stored,selection.encoding.stored.takeIf { selection.mode.transcodes })
+                    }
+                    else -> null
+                }
+                candidate!=null && DownloadVariant.of(row)==candidate
+            }
+            AlertDialog(onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.queue_add)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -452,12 +477,15 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                         AudioProfileSummary(selectedProfile.selection)
                         Text(stringResource(R.string.audio_profile_settings_hint),style = MaterialTheme.typography.bodySmall)
                     }
+                    if(duplicate) Text(stringResource(R.string.queue_duplicate),color=MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = { ExportDialogActions(stringResource(bookDownloadActionLabel(book.kind)),
-                onConfirm = { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection(),
-                    if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX, selectedComicFormat) },
+                confirmEnabled=!duplicate,
+                onConfirm = { if(!duplicate) { pending = null; startDownload(book, if (book.kind == "AudioBook") selectedProfile.selection else AudioSelection(),
+                    if (book.kind == "AudioBook") selectedQuality else AudioQuality.MAX, selectedComicFormat) } },
                 onDismiss = { pending = null }) })
+        }
     }
     when(val route=detailRoutes.lastOrNull()) {
         is CatalogDetailRoute.Book -> {
@@ -576,7 +604,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
     }
     if(libraryContent!=null) {
         libraryContent(CatalogListActions(::quickCatalogBook,enqueueBusy==null && !batchBusy && pending==null,
-            enqueueBusy,enqueueMessages))
+            enqueueBusy,enqueueMessages,::alternateCatalogBook))
         return
     }
     val editionCounts=remember(books) { books.groupingBy { listOf(it.providerId,it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }

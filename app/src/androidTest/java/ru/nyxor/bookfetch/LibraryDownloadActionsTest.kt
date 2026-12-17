@@ -190,6 +190,72 @@ class LibraryDownloadActionsTest {
         assertEquals(0,writes.get())
     }
 
+    @Test fun localLibraryAlternateUsesExactSavedEditionAndExcludesExistingFormats() {
+        val source=Fixture(false,BookKind.TEXT)
+        val other=Fixture(true,BookKind.TEXT)
+        val saved=DownloadJobEntity("local-original",source.id,source.book.id,source.book.title,
+            state=QueueStates.COMPLETED,createdAt=2,bookKind=BookKind.TEXT,ebookFormat="epub")
+        val unrelated=saved.copy(id="other-source",providerId=other.id,createdAt=1,ebookFormat="fb2")
+        val jobs=listOf(saved,unrelated)
+        val registry=ProviderRegistry(listOf(other,source))
+        assertEquals(source.book.id,savedAlternateReference(saved,registry)?.id)
+        assertEquals(source.id,savedAlternateReference(saved,registry)?.providerId)
+        assertNull(savedAlternateReference(unrelated,registry))
+        assertNull(savedAlternateReference(saved.copy(providerId="missing"),registry))
+        assertNull(savedAlternateReference(saved.copy(state=QueueStates.FAILED),registry))
+        val queue=fixtureQueue(jobs)
+        compose.setContent {
+            MaterialTheme {
+                MyBooksScreen(jobs,app.coverLoader,rememberLazyListState(),
+                    Modifier.fillMaxSize().testTag("qa-local-library"),registry,listOf(other,source),
+                    queue,AppSettings(),rememberCoroutineScope(),{}, {openedDownloads.incrementAndGet()})
+            }
+        }
+        compose.onNodeWithTag("qa-local-library").performScrollToKey("saved-local-original")
+        val menu=compose.onNodeWithTag("saved-more-local-original").performScrollTo().assertIsDisplayed()
+        val bounds=menu.getUnclippedBoundsInRoot()
+        assertTrue((bounds.right-bounds.left).value>=47.5f)
+        assertTrue((bounds.bottom-bounds.top).value>=47.5f)
+        menu.performClick()
+        compose.onNodeWithTag("saved-other-format-local-original").assertIsDisplayed().performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithTag("ebook-format-confirm").fetchSemanticsNodes()
+                .any { !it.config.contains(SemanticsProperties.Disabled) }
+        }
+        compose.onNodeWithText(app.getString(R.string.download_existing_formats,"EPUB")).assertExists()
+        compose.onNodeWithTag("ebook-format-confirm").assertIsEnabled()
+        compose.onNodeWithTag("book-details-content").assertDoesNotExist()
+        dismiss()
+        compose.onNodeWithTag("qa-local-library").performScrollToKey("saved-other-source")
+        compose.onNodeWithTag("saved-more-other-source").assertDoesNotExist()
+        assertEquals(0,writes.get())
+        assertEquals(0,openedDownloads.get())
+    }
+
+    @Test fun localLibraryAlternateNoOtherFormatDisablesConfirm() {
+        val source=Fixture(false,BookKind.TEXT)
+        val saved=DownloadJobEntity("local-original",source.id,source.book.id,source.book.title,
+            state=QueueStates.COMPLETED,createdAt=2,bookKind=BookKind.TEXT,ebookFormat="epub")
+        val jobs=listOf(saved,saved.copy(id="local-second",createdAt=1,ebookFormat="fb2"))
+        val queue=fixtureQueue(jobs)
+        compose.setContent {
+            MaterialTheme {
+                MyBooksScreen(jobs,app.coverLoader,rememberLazyListState(),
+                    Modifier.fillMaxSize().testTag("qa-local-library"),ProviderRegistry(listOf(source)),listOf(source),
+                    queue,AppSettings(),rememberCoroutineScope(),{}, {})
+            }
+        }
+        compose.onNodeWithTag("qa-local-library").performScrollToKey("saved-local-original")
+        compose.onNodeWithTag("saved-more-local-original").performScrollTo().performClick()
+        compose.onNodeWithTag("saved-other-format-local-original").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText(app.getString(R.string.download_no_other_format)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("ebook-format-confirm").assertIsNotEnabled()
+        dismiss()
+        assertEquals(0,writes.get())
+    }
+
     private fun showNavigation(paged: Fixture,snapshot: Fixture) {
         val queue=fixtureQueue(emptyList())
         val sources=listOf(paged,snapshot)

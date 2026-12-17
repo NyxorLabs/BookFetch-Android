@@ -26,6 +26,7 @@ import java.util.Locale
 import androidx.compose.material.icons.filled.MoreVert
 import coil.ImageLoader
 import ru.nyxor.bookfetch.provider.ProviderRegistry
+import ru.nyxor.bookfetch.provider.BookReference
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -511,7 +512,9 @@ private fun SavedLibraryControls(completed: List<DownloadJobEntity>, kind: Saved
 @Composable
 internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
     scroll: LazyListState,modifier: Modifier, providers: ProviderRegistry = ProviderRegistry(),onDownloads: ()->Unit,
-    onOpenDownload: ((String)->Unit)?=null) {
+    onOpenDownload: ((String)->Unit)?=null,
+    onAlternate: ((BookReference)->Unit)?=null, alternateEnabled: Boolean=true,
+    alternateMessages: Map<String,Int> = emptyMap()) {
     val completed=remember(jobs) { jobs.filter { it.state==QueueStates.COMPLETED } }
     var query by rememberSaveable { mutableStateOf("") }
     var kindName by rememberSaveable { mutableStateOf(SavedLibraryKind.ALL.name) }
@@ -543,6 +546,7 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
             }
         }
         items(shown,key={"saved-"+it.id},contentType={"saved"}) { job ->
+            val alternate=if(onAlternate!=null) savedAlternateReference(job,providers) else null
             Card(Modifier.fillMaxWidth().testTag("saved-card-"+job.id)) {
                 Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -555,6 +559,13 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
                                 style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
                             SavedOutputSummary(job)
                         }
+                        if(alternate!=null && onAlternate!=null) SavedAlternateMenu(job.id,alternateEnabled) {
+                            onAlternate(alternate)
+                        }
+                    }
+                    if(alternate!=null) alternateMessages[unifiedBookKey(alternate)]?.let { message ->
+                        Text(stringResource(message),style=MaterialTheme.typography.bodySmall,
+                            modifier=Modifier.testTag("saved-alternate-message-"+job.id))
                     }
                     SavedOutputWarnings(job)
                     val presence=rememberSavedOutputPresence(job,false)
@@ -583,6 +594,23 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
                 Text(stringResource(R.string.library_history_note),style=MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick=onDownloads,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.queue_open)) }
             }
+        }
+    }
+}
+
+/** Secondary action does not add another full-width row to every saved card. */
+@Composable
+private fun SavedAlternateMenu(id: String,enabled: Boolean,onSelect: ()->Unit) {
+    var expanded by remember(id) { mutableStateOf(false) }
+    Box {
+        IconButton(onClick={expanded=true},enabled=enabled,
+            modifier=Modifier.size(48.dp).testTag("saved-more-"+id)) {
+            Icon(Icons.Default.MoreVert,contentDescription=stringResource(R.string.queue_more_actions))
+        }
+        DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+            DropdownMenuItem(text={Text(stringResource(R.string.download_other_format))},
+                enabled=enabled,modifier=Modifier.heightIn(min=48.dp).testTag("saved-other-format-"+id),
+                onClick={expanded=false;onSelect()})
         }
     }
 }

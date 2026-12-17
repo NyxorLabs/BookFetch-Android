@@ -29,6 +29,7 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
     val sourceStates=rememberSaveableStateHolder()
     val source=accountSources.firstOrNull { it.id==selected }
     val language=LocalConfiguration.current.locales[0].language
+    val localActions=remember { ProviderSearchState() }
     Column(Modifier.fillMaxSize()) {
         if(accountSources.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal=12.dp),
             horizontalArrangement=Arrangement.spacedBy(4.dp)) {
@@ -41,7 +42,16 @@ internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoade
         }
         val content=modifier.weight(1f).fillMaxWidth()
         if(source==null) sourceStates.SaveableStateProvider("saved-local-library") {
-            SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads,onOpenDownload)
+            val sources=providers.all()
+            val host=sources.firstOrNull()
+            if(host==null) SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads,onOpenDownload)
+            else ProviderSearchScreen(host,imageLoader,queue,settings,localActions,scope,
+                localActions.scroll,"",{},jobs,content,sources=sources,libraryUsesUnifiedKeys=true,
+                libraryContent={ actions ->
+                    SavedBooksScreen(jobs,imageLoader,localScroll,content,providers,onDownloads,onOpenDownload,
+                        onAlternate=actions.onAlternate,alternateEnabled=actions.enabled,
+                        alternateMessages=actions.messages)
+                },onOpenDownloads=onDownloads)
         }
         else sourceStates.SaveableStateProvider(source.id) {
             if(source.accountLibraryViews.isNotEmpty())

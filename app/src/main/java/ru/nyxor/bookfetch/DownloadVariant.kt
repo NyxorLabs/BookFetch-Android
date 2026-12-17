@@ -28,3 +28,12 @@ internal data class DownloadVariant(val providerId: String,val bookId: String,va
             }
     }
 }
+
+/** Reuse the exact stored edition, not a title search or an old entitlement.
+ * The provider and the normal export/transfer path must still validate access. */
+internal fun savedAlternateReference(row: DownloadJobEntity,providers: ProviderRegistry): BookReference? {
+    if(row.state!=QueueStates.COMPLETED) return null
+    val provider=providers.get(row.providerId) ?: return null
+    val book=BookReference(row.providerId,row.bookId,row.title,coverUrl=row.coverUrl,kind=row.bookKind)
+    return book.takeIf { DownloadVariant.canChooseAnother(provider,it) }
+}

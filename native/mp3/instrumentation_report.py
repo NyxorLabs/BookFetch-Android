@@ -80,6 +80,8 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
     "leavingLibraryRestoresSelectedSourceAndScroll",
     "followedSeriesViewAndScrollSurviveSourceSwitch",
     "localLibraryFiltersCompletedRecordsAndRestoresSelectionAcrossSources",
+    "localLibraryAlternateUsesExactSavedEditionAndExcludesExistingFormats",
+    "localLibraryAlternateNoOtherFormatDisablesConfirm",
     "libraryFiltersUseTwoAlignedRowsOnNormalPhone",
     "libraryFiltersStackAtLargeFontAndRemainSelectable",
     "pagedLibraryRefreshFailureRetainsListAndAuthClearsIt",
