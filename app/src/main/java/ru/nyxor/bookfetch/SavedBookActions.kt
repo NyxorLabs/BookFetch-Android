@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -90,29 +92,34 @@ internal fun SavedBookActions(job: DownloadJobEntity) {
     }
 }
 
-/** Both the local library and completed queue cards use these same targets.
- * At accessibility sizes, or when localized labels do not fit, stack full
- * width buttons rather than splitting a word across two narrow targets. */
+/** Compact visual actions with full touch targets. At accessibility sizes
+ * keep complete visible labels instead of relying on an icon or shrinking text. */
 @Composable
 internal fun SavedActionButtons(openLabel: String,shareLabel: String,enabled: Boolean,
     onOpen: ()->Unit,onShare: ()->Unit) {
     val density=LocalDensity.current
     val style=MaterialTheme.typography.labelLarge
     val measurer=rememberTextMeasurer()
-    val widest=maxOf(measurer.measure(openLabel,style=style,softWrap=false).size.width,
-        measurer.measure(shareLabel,style=style,softWrap=false).size.width)
-    val requiredWidth=with(density) { widest.toDp() }+36.dp
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stacked=density.fontScale>=1.8f || maxWidth<requiredWidth*2+8.dp
+    val openWidth=with(density) { measurer.measure(openLabel,style=style,softWrap=false).size.width.toDp() }+24.dp
+    // While checking a file keep the progress label visible, even for Share.
+    val shareWidth=if(enabled) 48.dp else maxOf(48.dp,with(density) {
+        measurer.measure(shareLabel,style=style,softWrap=false).size.width.toDp()
+    }+24.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("saved-actions")) {
+        val stacked=density.fontScale>=1.8f || maxWidth<maxOf(58.dp,openWidth)+maxOf(if(enabled) 48.dp else 58.dp,shareWidth)+4.dp
         if(stacked) {
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 SavedActionButton(openLabel,enabled,onOpen,Modifier.fillMaxWidth(),"saved-action-open")
                 SavedActionButton(shareLabel,enabled,onShare,Modifier.fillMaxWidth(),"saved-action-share")
             }
         } else {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                SavedActionButton(openLabel,enabled,onOpen,Modifier.weight(1f),"saved-action-open")
-                SavedActionButton(shareLabel,enabled,onShare,Modifier.weight(1f),"saved-action-share")
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp,androidx.compose.ui.Alignment.End),
+                verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                SavedActionButton(openLabel,enabled,onOpen,Modifier,"saved-action-open")
+                if(enabled) IconButton(onClick=onShare,modifier=Modifier.size(48.dp).testTag("saved-action-share")) {
+                    Icon(Icons.Default.Share,contentDescription=shareLabel,modifier=Modifier.size(20.dp),
+                        tint=MaterialTheme.colorScheme.primary)
+                } else SavedActionButton(shareLabel,false,onShare,Modifier,"saved-action-share")
             }
         }
     }
@@ -121,10 +128,9 @@ internal fun SavedActionButtons(openLabel: String,shareLabel: String,enabled: Bo
 @Composable
 private fun SavedActionButton(label: String,enabled: Boolean,onClick: ()->Unit,
     modifier: Modifier,tag: String) {
-    OutlinedButton(enabled=enabled,onClick=onClick,
-        modifier=modifier.heightIn(min=48.dp).testTag(tag),
-        contentPadding=PaddingValues(horizontal=16.dp,vertical=10.dp)) {
-        Text(label,Modifier.fillMaxWidth(),style=MaterialTheme.typography.labelLarge,
-            textAlign=TextAlign.Center)
+    TextButton(enabled=enabled,onClick=onClick,
+        modifier=modifier.heightIn(min=48.dp).widthIn(min=48.dp).testTag(tag),
+        contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) {
+        Text(label,style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.Center)
     }
 }

@@ -95,6 +95,7 @@ DOWNLOAD_CARD_TESTS = {("ru.nyxor.bookfetch.DownloadCardTest", name) for name in
     "activeCardHeightAndActionsStayStableAcrossPauseAndResume",
     "savedActionsStackFullRussianLabelsAtNarrowExtremeFont",
     "completedCardKeepsOpenShareAndRemovalInMenu",
+    "completedNativeM4bUsesCompactSummaryAndNoDuplicateFormat",
     "unavailableSourceKeepsErrorAndAllowsOnlyRemoval",
     "savingCardDoesNotPretendToHaveKnownProgressOrCancelableWork",
     "missingCompletedOutputOffersExplicitRedownload",

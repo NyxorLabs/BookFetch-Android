@@ -337,13 +337,14 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Top) {
                 // At accessibility font sizes give the complete title and
                 // source name the width normally occupied by decorative art.
-                if(!stable || LocalDensity.current.fontScale<1.8f)
+                if((!stable && job.state!=QueueStates.COMPLETED) || LocalDensity.current.fontScale<1.8f)
                     DownloadCover(job,imageLoader,providers,compact=true)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     Text(job.title,style=MaterialTheme.typography.titleMedium)
                     val sourceName=providers.get(job.providerId)?.displayName(language) ?: job.providerId
                     Text(sourceName+" · "+stringResource(savedKindLabel(job)),
                         style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(job.state==QueueStates.COMPLETED) SavedOutputSummary(job)
                 }
                 if(canRemove) Box {
                     IconButton(enabled=!busy,onClick={menu=true},modifier=Modifier.size(48.dp).testTag("download-more-"+job.id)) {
@@ -356,7 +357,8 @@ internal fun DownloadQueueCard(job: DownloadJobEntity,imageLoader: ImageLoader,
                 } else if(stable) Spacer(Modifier.size(48.dp))
             }
             val timing=if(job.state==QueueStates.RUNNING && job.stage=="download") transferTiming(job) else null
-            DownloadJobSummary(job,queueCard=true,queueTiming=timing)
+            if(job.state==QueueStates.COMPLETED) SavedOutputWarnings(job)
+            else DownloadJobSummary(job,queueCard=true,queueTiming=timing)
             if(!sourceAvailable && job.state!=QueueStates.COMPLETED)
                 Text(stringResource(R.string.queue_source_missing),style=MaterialTheme.typography.bodySmall)
             if(job.state==QueueStates.COMPLETED && removing==null) {
@@ -542,29 +544,19 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
         }
         items(shown,key={"saved-"+it.id},contentType={"saved"}) { job ->
             Card(Modifier.fillMaxWidth().testTag("saved-card-"+job.id)) {
-                Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        DownloadCover(job,imageLoader,providers)
-                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        if(LocalDensity.current.fontScale<1.8f)
+                            DownloadCover(job,imageLoader,providers,compact=true)
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                             Text(job.title,style=MaterialTheme.typography.titleMedium)
                             val source=providers.get(job.providerId)?.displayName(language) ?: job.providerId
                             Text(source+" · "+stringResource(savedKindLabel(job)),
                                 style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-                            if(job.isAudio) {
-                                if(job.providerId=="litres") audioSourceVariantLabel(job.audioQuality)?.let {
-                                    Text(it,style=MaterialTheme.typography.bodySmall)
-                                }
-                                Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer))),
-                                    style=MaterialTheme.typography.bodySmall)
-                                if(job.audioContainer=="mp3") job.audioEncoding?.let {
-                                    Text(it.uppercase(Locale.ROOT),style=MaterialTheme.typography.bodySmall)
-                                }
-                            } else Text(if(job.isComic) comicFormatLabel(job) else
-                                ru.nyxor.bookfetch.provider.EbookFormat.fromId(job.ebookFormat ?: "epub")?.let(::ebookFormatLabel) ?: "EPUB",
-                                style=MaterialTheme.typography.bodySmall)
-                            Text(stringResource(R.string.queue_final_size,downloadSizeText(job.bytesDownloaded)),style=MaterialTheme.typography.bodySmall)
+                            SavedOutputSummary(job)
                         }
                     }
+                    SavedOutputWarnings(job)
                     val presence=rememberSavedOutputPresence(job,false)
                     when(presence) {
                         SavedOutputPresence.MISSING, SavedOutputPresence.PARTIAL -> {
@@ -593,6 +585,71 @@ internal fun SavedBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLo
             }
         }
     }
+}
+
+/** Show the saved output, rather than repeating the requested conversion action.
+ * Native source files and failed merges must not be described as successful merges. */
+@Composable
+private fun SavedOutputSummary(job: DownloadJobEntity) {
+    val mode=AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
+    val mergeFailed=job.errorCode?.startsWith("audio_merge_skipped|")==true
+    val format=when {
+        job.isAudio -> when {
+            mergeFailed -> stringResource(R.string.audio_separate)
+            mode.transcodes -> listOfNotNull(
+                stringResource(if(mode.merge) R.string.saved_mp3_single else R.string.saved_mp3_parts),
+                Mp3Encoding.fromStored(job.audioEncoding)?.let { mp3EncodingLabel(it) }).joinToString(" · ")
+            job.providerId=="litres" && job.audioQuality=="mobile_version_mp4" ->
+                stringResource(R.string.audio_source_m4b)
+            job.providerId=="litres" && job.audioQuality=="zip_with_mp3" ->
+                stringResource(R.string.audio_source_zip)
+            mode==AudioSaveMode.M4A -> stringResource(R.string.saved_m4a_single)
+            mode==AudioSaveMode.M4B -> stringResource(R.string.saved_m4b_single)
+            else -> listOfNotNull(
+                if(job.providerId=="litres") audioSourceVariantLabel(job.audioQuality) else null,
+                stringResource(R.string.audio_separate)).joinToString(" · ")
+        }
+        job.isComic -> comicFormatLabel(job)
+        else -> ru.nyxor.bookfetch.provider.EbookFormat.fromId(job.ebookFormat ?: "epub")
+            ?.let(::ebookFormatLabel) ?: ""
+    }
+    Text(listOf(format,downloadSizeText(job.bytesDownloaded)).filter { it.isNotBlank() }.joinToString(" · "),
+        style=MaterialTheme.typography.bodySmall,modifier=Modifier.testTag("saved-output-summary"))
+}
+
+@Composable
+private fun SavedOutputWarnings(job: DownloadJobEntity) {
+    val mergeFailed=job.errorCode?.startsWith("audio_merge_skipped|")==true
+    val tagWarning=if(mergeFailed) job.errorCode?.substringAfter('|') else job.errorCode
+    if (mergeFailed) Text(stringResource(R.string.audio_merge_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    val report = remember(tagWarning) { AudioTagDiagnostics.decode(tagWarning) }
+    if (report != null) {
+        Text(stringResource(R.string.audio_tags_report, report.skipped, report.total),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        for (reason in report.reasons) {
+            val label = stringResource(when (reason.code) {
+                "id3_header" -> R.string.audio_tags_id3_header
+                "metadata_limit" -> R.string.audio_tags_metadata_limit
+                "mp4_movie" -> R.string.audio_tags_mp4_movie
+                "mp4_meta" -> R.string.audio_tags_mp4_meta
+                "mp4_fragmented" -> R.string.audio_tags_mp4_fragmented
+                "mp4_top" -> R.string.audio_tags_mp4_top
+                "chapter_limit" -> R.string.audio_tags_chapter_limit
+                "book_limit" -> R.string.audio_tags_book_limit
+                "validation" -> R.string.audio_tags_validation
+                "validation_protected" -> R.string.audio_tags_validation_protected
+                "cover_skipped" -> R.string.audio_tags_cover_skipped
+                "merged_text_unreadable" -> R.string.audio_tags_merged_text_unreadable
+                "merged_author_missing" -> R.string.audio_tags_merged_author_missing
+                "merged_chapters_limit" -> R.string.audio_tags_merged_chapters_limit
+                else -> R.string.audio_tags_structure
+            })
+            Text(stringResource(R.string.audio_tags_reason, label, reason.count, reason.first),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    } else if (tagWarning == "audio_tags_skipped")
+        Text(stringResource(R.string.audio_tags_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+
 }
 
 @Composable
@@ -1023,7 +1080,6 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
     val stable = compact && job.state in setOf(QueueStates.RUNNING, QueueStates.CANCELLING, QueueStates.PAUSING, QueueStates.PAUSED, QueueStates.QUEUED)
     val outputMode = AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
     val mergeFailed = job.errorCode?.startsWith("audio_merge_skipped|") == true
-    val tagWarning = if (mergeFailed) job.errorCode?.substringAfter('|') else job.errorCode
     val status = stringResource(when(job.state) {
         QueueStates.QUEUED -> R.string.queue_queued
         QueueStates.RUNNING -> when(job.stage) {
@@ -1227,36 +1283,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             else -> stringResource(R.string.queue_bytes, downloaded)
         }, style = MaterialTheme.typography.bodySmall)
     }
-    if (job.state == QueueStates.COMPLETED) {
-        if (mergeFailed) Text(stringResource(R.string.audio_merge_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        val report = remember(tagWarning) { AudioTagDiagnostics.decode(tagWarning) }
-        if (report != null) {
-            Text(stringResource(R.string.audio_tags_report, report.skipped, report.total),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            for (reason in report.reasons) {
-                val label = stringResource(when (reason.code) {
-                    "id3_header" -> R.string.audio_tags_id3_header
-                    "metadata_limit" -> R.string.audio_tags_metadata_limit
-                    "mp4_movie" -> R.string.audio_tags_mp4_movie
-                    "mp4_meta" -> R.string.audio_tags_mp4_meta
-                    "mp4_fragmented" -> R.string.audio_tags_mp4_fragmented
-                    "mp4_top" -> R.string.audio_tags_mp4_top
-                    "chapter_limit" -> R.string.audio_tags_chapter_limit
-                    "book_limit" -> R.string.audio_tags_book_limit
-                    "validation" -> R.string.audio_tags_validation
-                    "validation_protected" -> R.string.audio_tags_validation_protected
-                    "cover_skipped" -> R.string.audio_tags_cover_skipped
-                    "merged_text_unreadable" -> R.string.audio_tags_merged_text_unreadable
-                    "merged_author_missing" -> R.string.audio_tags_merged_author_missing
-                    "merged_chapters_limit" -> R.string.audio_tags_merged_chapters_limit
-                    else -> R.string.audio_tags_structure
-                })
-                Text(stringResource(R.string.audio_tags_reason, label, reason.count, reason.first),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-        } else if (tagWarning == "audio_tags_skipped")
-            Text(stringResource(R.string.audio_tags_skipped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-    }
+    if (job.state == QueueStates.COMPLETED) SavedOutputWarnings(job)
     if (job.state == QueueStates.FAILED && job.stage != null) {
         Text(stringResource(R.string.queue_failed_stage, stringResource(when(job.stage) {
             "audio_cache_check" -> R.string.audio_cache_check

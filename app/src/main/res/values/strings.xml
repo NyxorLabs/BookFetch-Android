@@ -660,4 +660,8 @@
     <string name="queue_network_failure">The download was interrupted by a network error.</string>
     <string name="queue_resume_or_restart">Continue uses retained progress; downloading from the beginning discards cached progress.</string>
     <string name="queue_view_record">View download</string>
+    <string name="saved_m4a_single">M4A · one file</string>
+    <string name="saved_m4b_single">M4B · one file</string>
+    <string name="saved_mp3_single">MP3 · one file</string>
+    <string name="saved_mp3_parts">MP3 · separate chapters</string>
 </resources>

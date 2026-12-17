@@ -660,4 +660,8 @@
     <string name="queue_network_failure">Загрузка прервана из-за ошибки сети.</string>
     <string name="queue_resume_or_restart">Продолжение использует сохранённый прогресс. Загрузка сначала удалит промежуточные данные.</string>
     <string name="queue_view_record">Открыть загрузку</string>
+    <string name="saved_m4a_single">M4A · один файл</string>
+    <string name="saved_m4b_single">M4B · один файл</string>
+    <string name="saved_mp3_single">MP3 · один файл</string>
+    <string name="saved_mp3_parts">MP3 · отдельные главы</string>
 </resources>

@@ -159,9 +159,18 @@ class DownloadCardTest {
                 }
             }
         }
-        compose.onNodeWithTag("saved-action-open").assertIsDisplayed()
-        compose.onNodeWithTag("saved-action-share").assertIsDisplayed()
-        compose.runOnIdle { font=2f }
+        val compactOpen=compose.onNodeWithTag("saved-action-open").assertIsDisplayed()
+        val compactShare=compose.onNodeWithTag("saved-action-share").assertIsDisplayed().assertContentDescriptionEquals(share)
+        val compactA=compactOpen.getUnclippedBoundsInRoot()
+        val compactB=compactShare.getUnclippedBoundsInRoot()
+        assertTrue("Open must not occupy half the card",(compactA.right-compactA.left).value<128f)
+        assertEquals(48f,(compactB.right-compactB.left).value,0.5f)
+        assertEquals(48f,(compactB.bottom-compactB.top).value,0.5f)
+        assertTrue("Compact actions must not overlap",compactA.right<=compactB.left)
+        compactOpen.performClick()
+        compactShare.performClick()
+        assertEquals(listOf("open","share"),actions)
+        compose.runOnIdle { actions.clear();font=2f }
         val openButton=compose.onNodeWithTag("saved-action-open").assertIsDisplayed().assertIsEnabled()
         val shareButton=compose.onNodeWithTag("saved-action-share").assertIsDisplayed().assertIsEnabled()
         val a=openButton.fetchSemanticsNode().boundsInRoot
@@ -193,11 +202,24 @@ class DownloadCardTest {
     @Test fun completedCardKeepsOpenShareAndRemovalInMenu() {
         show(job(QueueStates.COMPLETED).copy(bytesDownloaded=1000,outputUri="content://fixture/book"))
         compose.onNodeWithText(app.getString(R.string.saved_open)).assertIsDisplayed()
-        compose.onNodeWithText(app.getString(R.string.saved_share)).assertIsDisplayed()
+        compose.onNodeWithTag("saved-action-share").assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.saved_share))
         compose.onNodeWithTag("delete-job-fixture").assertDoesNotExist()
         compose.onNodeWithTag("download-more-fixture").performClick()
         compose.onNodeWithTag("delete-job-fixture").assertIsDisplayed().performClick()
         assertEquals(listOf("remove-request"),actions)
+    }
+
+    @Test fun completedNativeM4bUsesCompactSummaryAndNoDuplicateFormat() {
+        show(job(QueueStates.COMPLETED,BookKind.AUDIO).copy(providerId="litres",
+            bytesDownloaded=177230000,outputUri="content://fixture/book",audioQuality="mobile_version_mp4",
+            mergeAudio=true,audioContainer="m4b",chaptersDone=1,chaptersTotal=1))
+        val summary=compose.onNodeWithTag("saved-output-summary").assertIsDisplayed()
+        summary.assertTextContains(app.getString(R.string.audio_source_m4b),substring=true)
+        compose.onNodeWithText(app.getString(R.string.audio_merge_m4b)).assertDoesNotExist()
+        compose.onNodeWithText(app.getString(R.string.audio_files_downloaded,1,1)).assertDoesNotExist()
+        compose.onNodeWithTag("saved-action-open").assertIsEnabled()
+        compose.onNodeWithTag("saved-action-share").assertIsEnabled()
     }
 
     @Test fun unavailableSourceKeepsErrorAndAllowsOnlyRemoval() {
