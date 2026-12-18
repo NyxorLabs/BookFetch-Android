@@ -367,6 +367,34 @@ class CompactSettingsTest {
         compose.onNodeWithTag("settings-version").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun exportTemplateDraftValidationAndSaveAtLargeFont() {
+        var saved: ExportRule?=null
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,2f)) {
+                    var prefs by remember { mutableStateOf(ExportPreferences(common=ExportRule(custom=true))) }
+                    Column(Modifier.width(300.dp).height(600.dp).verticalScroll(rememberScrollState())) {
+                        ExportSettingsEditor(prefs,null,"Downloads",true,
+                            onSeparate={prefs=prefs.copy(separate=it)},
+                            onSave={_,rule->saved=rule;prefs=prefs.copy(common=rule)},
+                            onRootDefault={_,_->},onPickRoot={},folderLabel={it},hasAccess={true})
+                    }
+                }
+            }
+        }
+        val field=compose.onNodeWithTag("export-folders")
+        field.performScrollTo().performTextReplacement("../bad")
+        compose.onNodeWithTag("export-invalid").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("export-save").assertIsNotEnabled()
+        field.performScrollTo().performTextReplacement("{author}")
+        compose.onNodeWithTag("export-preview").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("export-save").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("{author}",saved?.folders) }
+        compose.onNodeWithTag("export-reset").performScrollTo().performClick()
+        compose.runOnIdle { assertFalse(saved!!.custom) }
+    }
+
     @Test fun settingsSectionExpandsAndFitsLargeFont() {
         compose.setContent {
             MaterialTheme {

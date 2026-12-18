@@ -30,3 +30,6 @@ ROADMAP — долговременный перечень, DEVELOPMENT-1.2.0 —
 
 ## STORAGE-002A — alpha.85
 UI-083C emulator accepted: QA commit 0dd7630987fe410e0b28653f82831ec9b6881cb9. RC HOLD. Pure template resolver and JVM tests only; no settings, queue or publication integration yet. Missing metadata omits entire optional segment; filename falls back to supplied localized name. Collision handling and storage integration deferred to STORAGE-002C. CI pending.
+
+## STORAGE-002B — alpha.86
+Alpha.85 CI #167 PASS 5/5, instrumentation 63/63; ExportPathTemplateTest passed. Alpha.86 adds persistent common/per-type naming and separate SAF roots, preview-only UI, legacy defaults, explicit save/reset and validation. Previous grants retained; root changes independent of template draft. Real publishing and job snapshots remain unconnected until C. Expected instrumentation 64/64; CI pending. RC HOLD.

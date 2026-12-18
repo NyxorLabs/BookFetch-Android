@@ -21,7 +21,7 @@ enum class AppTheme {
 
 data class AppSettings(val theme: AppTheme = AppTheme.SYSTEM, val folderUri: String? = null, val parallelDownloads: Int = 1,
     val audioProfiles: List<AudioProfile> = emptyList(), val defaultAudioProfile: String = AudioProfiles.DEFAULT,
-    val searchSourceIds: Set<String>? = null)
+    val searchSourceIds: Set<String>? = null, val exports: ExportPreferences = ExportPreferences())
 private val Context.settingsStore by preferencesDataStore(name = "bookfetch_settings")
 
 class SettingsRepository(context: Context) {
@@ -35,11 +35,53 @@ class SettingsRepository(context: Context) {
     private val defaultProfileKey = stringPreferencesKey("audio_default_profile")
     private val searchSourcesKey = stringSetPreferencesKey("search_source_ids_v1")
     private val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    private val exportSeparateKey = booleanPreferencesKey("export_separate_v1")
+    private fun exportKey(slot: ExportSlot, field: String) =
+        stringPreferencesKey("export_v1_"+slot.name.lowercase(java.util.Locale.ROOT)+"_"+field)
+    private fun exportRule(prefs: Preferences, slot: ExportSlot): ExportRule {
+        val defaults=ExportRule()
+        val rule=ExportRule(prefs[exportKey(slot,"custom")]=="true",
+            prefs[exportKey(slot,"folders")] ?: defaults.folders,
+            prefs[exportKey(slot,"name")] ?: defaults.name,
+            prefs[exportKey(slot,"chapter")] ?: defaults.chapterName,
+            if(slot==ExportSlot.COMMON) null else prefs[exportKey(slot,"root")])
+        // Invalid persisted templates must never become active.
+        return try { rule.validate(); rule } catch(_: IllegalArgumentException) {
+            defaults.copy(root=rule.root)
+        }
+    }
+
+    suspend fun setExportSeparate(separate: Boolean) {
+        store.edit { it[exportSeparateKey]=separate }
+    }
+
+    suspend fun setExportRule(slot: ExportSlot, rule: ExportRule) {
+        rule.validate()
+        store.edit {
+            it[exportKey(slot,"custom")]=rule.custom.toString()
+            it[exportKey(slot,"folders")]=rule.folders
+            it[exportKey(slot,"name")]=rule.name
+            it[exportKey(slot,"chapter")]=rule.chapterName
+            // Root changes are independent and are never overwritten by a stale template draft.
+        }
+    }
+
+    suspend fun setExportRootDefault(slot: ExportSlot, inherit: Boolean) {
+        require(slot!=ExportSlot.COMMON)
+        folderLock.withLock {
+            store.edit {
+                val key=exportKey(slot,"root")
+                if(inherit) it.remove(key) else it[key]=""
+            }
+        }
+    }
 
     val settings: Flow<AppSettings> = store.data.map {
         AppSettings(AppTheme.fromStored(it[themeKey]), it[folderKey], normalizeParallelism(it[parallelKey] ?: 1),
             AudioProfiles.decode(it[profilesKey]), it[defaultProfileKey] ?: AudioProfiles.DEFAULT,
-            it[searchSourcesKey]?.toSet())
+            it[searchSourcesKey]?.toSet(), ExportPreferences(
+                it[exportSeparateKey] ?: false,exportRule(it,ExportSlot.COMMON),
+                exportRule(it,ExportSlot.BOOK),exportRule(it,ExportSlot.AUDIO),exportRule(it,ExportSlot.COMIC)))
     }
 
     suspend fun setSearchSources(ids: Set<String>) {
@@ -76,7 +118,7 @@ class SettingsRepository(context: Context) {
         it.uri.toString() == uri && it.isReadPermission && it.isWritePermission
     }
 
-    suspend fun selectFolder(uri: Uri) = withContext(Dispatchers.IO) {
+    suspend fun selectFolder(uri: Uri, slot: ExportSlot = ExportSlot.COMMON) = withContext(Dispatchers.IO) {
         folderLock.withLock {
             val resolver = app.contentResolver
             val previousFlags = resolver.persistedUriPermissions
@@ -87,7 +129,10 @@ class SettingsRepository(context: Context) {
                 }
             resolver.takePersistableUriPermission(uri, flags)
             try {
-                store.edit { it[folderKey] = uri.toString() }
+                store.edit {
+                    if(slot==ExportSlot.COMMON) it[folderKey] = uri.toString()
+                    else it[exportKey(slot,"root")] = uri.toString()
+                }
             } catch (e: Exception) {
                 val newlyGranted = flags and previousFlags.inv()
                 if (newlyGranted != 0)

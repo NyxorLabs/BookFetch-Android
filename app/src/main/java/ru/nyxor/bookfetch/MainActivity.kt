@@ -378,6 +378,12 @@ internal fun SettingsScreen(repository: SettingsRepository, storage: DownloadSto
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) save { repository.selectFolder(uri) }
     }
+    var pickingExportSlot by rememberSaveable { mutableStateOf<String?>(null) }
+    val exportPicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val slot=ExportSlot.entries.firstOrNull { it.name==pickingExportSlot }
+        pickingExportSlot=null
+        if(uri!=null && slot!=null) save { repository.selectFolder(uri,slot) }
+    }
     val themes=listOf(AppTheme.SYSTEM to R.string.system_default,AppTheme.LIGHT to R.string.light,AppTheme.DARK to R.string.dark)
     val current=AppCompatDelegate.getApplicationLocales().toLanguageTags()
     val languages=listOf("" to R.string.system_default,"ru" to R.string.russian,"en" to R.string.english)
@@ -472,6 +478,22 @@ internal fun SettingsScreen(repository: SettingsRepository, storage: DownloadSto
         }
         probeStatus?.let { Text(stringResource(it), color = if (it == R.string.storage_probe_ok)
             MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+        var exportExpanded by rememberSaveable { mutableStateOf(false) }
+        HorizontalDivider()
+        CompactSettingDisclosure(stringResource(R.string.export_templates),
+            stringResource(if(settings.exports.separate) R.string.export_separate else R.string.export_common),
+            expanded=exportExpanded,onToggle={exportExpanded=!exportExpanded},
+            modifier=Modifier.testTag("settings-export-templates"))
+        if(exportExpanded) ExportSettingsEditor(settings.exports,folder,folderValue,!busy,
+            onSeparate={value->save { repository.setExportSeparate(value) }},
+            onSave={slot,rule->save { repository.setExportRule(slot,rule) }},
+            onRootDefault={slot,inherit->save { repository.setExportRootDefault(slot,inherit) }},
+            onPickRoot={slot->
+                pickingExportSlot=slot.name
+                try { exportPicker.launch(settings.exports.rootFor(slot,folder)?.let { android.net.Uri.parse(it) }) }
+                catch(_: Exception) { pickingExportSlot=null;error=true }
+            },
+            folderLabel={uri->storage.folderLabel(uri)},hasAccess={repository.hasFolderAccess(it)})
     }
     SettingsSection("audio",stringResource(R.string.settings_audio_group),
         profileLabel(defaultProfile.id,settings.audioProfiles),Icons.Default.PlayArrow) {
