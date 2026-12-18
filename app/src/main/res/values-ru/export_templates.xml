@@ -1,6 +1,6 @@
 <resources>
     <string name="export_templates">Шаблоны сохранения</string>
-    <string name="export_pending_note">Новые задания используют выбранную папку. Шаблоны действуют для одиночных файлов; аудиогруппы пока сохраняются со стандартными именами.</string>
+    <string name="export_pending_note">Изменения применяются к новым загрузкам. Существующие файлы не перемещаются.</string>
     <string name="export_mode">Правила</string>
     <string name="export_common">Общие правила</string>
     <string name="export_separate">Раздельно по типам</string>
@@ -59,6 +59,7 @@
     <string name="export_tag_insert_note">Нажмите на тег, чтобы добавить его в конец поля. Папки разделяются знаком /, части имени файла — дефисом.</string>
     <string name="export_tag_example">Пример: %1$s</string>
     <string name="export_tag_chapter_only">Только для имён отдельных глав</string>
-    <string name="export_tag_missing_note">Если данных нет, соответствующая папка пропускается. Если в имени файла не хватает данных, используется название книги. Расширение добавляется автоматически.</string>
+    <string name="export_tag_missing_note">Если данных нет, соответствующая папка пропускается. Если в имени файла не хватает данных, используется название книги или номер главы. Расширение добавляется автоматически.</string>
     <string name="export_tag_close">Закрыть</string>
+    <string name="export_audio_group_note">Аудиокнига сохраняется в отдельной папке: последний сегмент шаблона или название книги, если путь пуст. Если названия главы нет, используется её номер. Для сортировки файлов добавьте тег номера главы.</string>
 </resources>

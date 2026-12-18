@@ -22,12 +22,12 @@ object AudioDirectoryChain {
         return fromPath(path, root, leaf, member)
     }
 
-    fun local(root: File, book: File): List<File> {
+    fun local(root: File, book: File, depth:IntRange=2..3): List<File> {
         val base = root.canonicalFile
         if (book.canonicalFile != book.absoluteFile || !book.path.startsWith(base.path + File.separator))
             return emptyList()
         val parts = book.relativeTo(base).invariantSeparatorsPath.split('/')
-        if (parts.size !in 2..3 || parts.any { it.isBlank() || it == "." || it == ".." }) return emptyList()
+        if (parts.size !in depth || parts.any { it.isBlank() || it == "." || it == ".." }) return emptyList()
         return parts.indices.map { File(base, parts.take(it + 1).joinToString(File.separator)) }
     }
 }

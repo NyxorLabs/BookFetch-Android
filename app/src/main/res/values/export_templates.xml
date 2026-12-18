@@ -1,6 +1,6 @@
 <resources>
     <string name="export_templates">File naming templates</string>
-    <string name="export_pending_note">New jobs use the selected folder. Templates apply to single files; audio groups still use standard names.</string>
+    <string name="export_pending_note">Changes apply to new downloads only. Existing files are not moved.</string>
     <string name="export_mode">Rules</string>
     <string name="export_common">Common rules</string>
     <string name="export_separate">Separate by type</string>
@@ -59,6 +59,7 @@
     <string name="export_tag_insert_note">Tap a tag to add it at the end of this field. Folder tags are separated by /; file name tags by a dash.</string>
     <string name="export_tag_example">Example: %1$s</string>
     <string name="export_tag_chapter_only">Only for individual chapter file names</string>
-    <string name="export_tag_missing_note">If metadata is missing, the corresponding folder segment is omitted. If a file name uses missing metadata, the book title is used instead. The app adds the extension automatically.</string>
+    <string name="export_tag_missing_note">If metadata is missing, the corresponding folder segment is omitted. If a file name uses missing metadata, the book title or chapter number is used instead. The app adds the extension automatically.</string>
     <string name="export_tag_close">Close</string>
+    <string name="export_audio_group_note">An audio group uses its own folder (the last folder segment, or the book title if empty). If a chapter title is unavailable, the chapter number is used. Use the chapter number tag for file-name sorting.</string>
 </resources>

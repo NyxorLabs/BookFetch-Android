@@ -59,7 +59,7 @@ object AudioOutput {
     }
 
     private fun validateDirectories(directories: List<String>) {
-        require(directories.size <= 3 && directories.distinct().size == directories.size)
+        require(directories.size <= 12 && directories.distinct().size == directories.size)
         require(directories.all { it.length in 1..8192 && (it.startsWith("file:///") || it.startsWith("content://")) })
     }
 
@@ -67,7 +67,7 @@ object AudioOutput {
         require(isGroup(reference) && reference.length <= 5 * 1024 * 1024)
         if (!reference.startsWith(PREFIX_V2)) return emptyList()
         val arr = JSONObject(reference.removePrefix(PREFIX_V2)).getJSONArray("directories")
-        require(arr.length() <= 3)
+        require(arr.length() <= 12)
         return (0 until arr.length()).map { arr.getString(it) }.also(::validateDirectories)
     }
 

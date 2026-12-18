@@ -277,6 +277,8 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         check()
     }
 
+    private data class AudioMember(val file:File,val name:String)
+
     private fun audioMime(file: File): String = when {
         file.name == "cover.jpg" -> "image/jpeg"
         file.name == "metadata.json" -> "application/json"
@@ -306,7 +308,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         }.also { created.add(it.toString()) }
     }
 
-    private fun saveSafAudio(folder: String, path: List<String>, files: List<File>,
+    private fun saveSafAudio(folder: String, path: List<String>, files: List<AudioMember>,
         published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>, check: () -> Unit) {
         val tree = Uri.parse(folder)
         var parent = treeDirectory(folder)
@@ -315,25 +317,36 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             parent = safParent(tree, parent, part, created)
             directories.add(parent.toString())
         }
-        // createDocument creates a new document rather than replacing an old one.
-        val book = publicationCreate {
-            DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, path.last())
+        // Reserve a new group directory even when another edition uses the same name.
+        val book = synchronized(singleFileCreateLock) {
+            val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getDocumentId(parent))
+            val occupied=visibleNames(children,DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                .mapTo(hashSetOf()) { it.lowercase(java.util.Locale.ROOT) }
+            val name=(0..9999).asSequence().map { index ->
+                path.last()+if(index==0) "" else " ($index)"
+            }.firstOrNull { it.lowercase(java.util.Locale.ROOT) !in occupied } ?: throw EpubFailure("folder")
+            publicationCreate {
+                DocumentsContract.createDocument(resolver,parent,DocumentsContract.Document.MIME_TYPE_DIR,name)
+            }
         }
         created.add(book.toString())
         directories.add(book.toString())
-        for (file in files) {
+        for (member in files) {
             check()
-            val uri = publicationCreate { DocumentsContract.createDocument(resolver, book, audioMime(file), file.name) }
+            val file=member.file
+            val uri = publicationCreate { DocumentsContract.createDocument(resolver, book, audioMime(file), member.name) }
             published.add(AudioOutputFile(uri.toString(), file.length()))
+            checkPublishedName(uri,member.name)
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use { copyFile(file, it, check) }
+            checkPublishedName(uri,member.name)
         }
     }
 
     @RequiresApi(29)
-    private fun saveMediaAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>,
+    private fun saveMediaAudio(path: List<String>, files: List<AudioMember>, published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>,
         check: () -> Unit) {
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        val base = Environment.DIRECTORY_DOWNLOADS + "/" + path.dropLast(1).joinToString("/") + "/"
+        val base = (listOf(Environment.DIRECTORY_DOWNLOADS)+path.dropLast(1)).joinToString("/")+"/"
         var index = 0
         var relative: String
         // Check visible rows and the directory when accessible. MediaStore insertion
@@ -366,28 +379,31 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         val book = File(root.parentFile, relative)
         if (book.canonicalFile == book.absoluteFile && book.path.startsWith(root.path + File.separator))
             created.add(Uri.fromFile(book).toString())
-        directories.addAll(localDirectoryChain(book))
-        for (file in files) {
+        directories.addAll(AudioDirectoryChain.local(root,book,1..12).map { Uri.fromFile(it).toString() })
+        for (member in files) {
             check()
+            val file=member.file
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, member.name)
                 put(MediaStore.MediaColumns.MIME_TYPE, audioMime(file))
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = publicationCreate { resolver.insert(collection, values) }
             published.add(AudioOutputFile(uri.toString(), file.length()))
+            checkPublishedName(uri,member.name)
             (resolver.openOutputStream(uri, "w") ?: throw EpubFailure("folder")).use { copyFile(file, it, check) }
         }
-        for (entry in published) {
+        for ((i,entry) in published.withIndex()) {
             check()
             val values = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             if (resolver.update(Uri.parse(entry.reference), values, null, null) != 1) throw EpubFailure("folder")
+            checkPublishedName(Uri.parse(entry.reference),files[i].name)
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun saveLegacyAudio(path: List<String>, files: List<File>, published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>,
+    private fun saveLegacyAudio(path: List<String>, files: List<AudioMember>, published: MutableList<AudioOutputFile>, created: MutableList<String>, directories: MutableList<String>,
         check: () -> Unit) {
         if (requiresLegacyPermission(null)) throw EpubFailure("folder")
         val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
@@ -396,6 +412,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         for (part in path.dropLast(1)) {
             check()
             val child = File(parent, part)
+            if (child.canonicalFile != child.absoluteFile) throw EpubFailure("folder")
             if (!child.isDirectory) {
                 if (!child.mkdir()) throw EpubFailure("folder")
                 created.add(Uri.fromFile(child).toString())
@@ -412,10 +429,12 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         } while (!book.mkdir() && book.exists())
         if (!book.isDirectory || book.canonicalFile != book.absoluteFile) throw EpubFailure("folder")
         created.add(Uri.fromFile(book).toString())
-        directories.addAll(localDirectoryChain(book))
-        for (file in files) {
+        directories.addAll(AudioDirectoryChain.local(root,book,1..12).map { Uri.fromFile(it).toString() })
+        for (member in files) {
             check()
-            val target = File(book, file.name)
+            val file=member.file
+            val target = File(book, member.name)
+            if(target.canonicalFile!=target.absoluteFile) throw EpubFailure("folder")
             if (!publicationCreate { target.createNewFile() }) throw EpubFailure("folder")
             published.add(AudioOutputFile(Uri.fromFile(target).toString(), file.length()))
             target.outputStream().use { copyFile(file, it, check) }
@@ -424,7 +443,8 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
 
     suspend fun saveAudioFolder(folder: String?, path: List<String>, files: List<File>,
         cover: File? = null, metadata: File? = null, merged: Boolean = false,
-        jobId: String? = null, warning: String? = null, check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
+        jobId: String? = null, warning: String? = null, chapterTitles:List<String?> = emptyList(),
+        check: () -> Unit): SavedEpub = withContext(Dispatchers.IO) {
         audioPublishLock.withLock {
             if (!hasAccess(folder) || path.size !in 2..3 ||
                 path.any { it.isBlank() || !EpubArchive.safeName(it) || it.contains('/') } ||
@@ -437,17 +457,24 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 throw EpubFailure("folder")
             if (metadata != null && (!metadata.isFile || metadata.name != "metadata.json" || metadata.length() !in 1..AudioMetadata.MAX_BYTES))
                 throw EpubFailure("folder")
-            val outputs = files + listOfNotNull(cover,metadata)
-            val expectedBytes = TransferBytes.sum(outputs.map { it.length() })
+            val snapshot=jobId?.let { exportPlans[it] }
+            if(snapshot!=null && snapshot.root!=folder) throw EpubFailure("folder")
+            val plan=if(snapshot?.rule?.custom==true) try {
+                AudioExportNaming.plan(snapshot,files.map { it.extension },merged,chapterTitles)
+            } catch(_:IllegalArgumentException) { throw EpubFailure("folder") } else null
+            val publishPath=plan?.folders ?: path
+            val outputs=files.mapIndexed { i,file -> AudioMember(file,plan?.names?.get(i) ?: file.name) } +
+                listOfNotNull(cover,metadata).map { AudioMember(it,it.name) }
+            val expectedBytes = TransferBytes.sum(outputs.map { it.file.length() })
             val published = mutableListOf<AudioOutputFile>()
             val created = mutableListOf<String>()
             val directories = mutableListOf<String>()
             var success = false
             try {
                 when {
-                    folder != null -> saveSafAudio(folder, path, outputs, published, created, directories, check)
-                    Build.VERSION.SDK_INT >= 29 -> saveMediaAudio(path, outputs, published, created, directories, check)
-                    else -> saveLegacyAudio(path, outputs, published, created, directories, check)
+                    folder != null -> saveSafAudio(folder, publishPath, outputs, published, created, directories, check)
+                    Build.VERSION.SDK_INT >= 29 -> saveMediaAudio(publishPath, outputs, published, created, directories, check)
+                    else -> saveLegacyAudio(publishPath, outputs, published, created, directories, check)
                 }
                 check()
                 val bytes = TransferBytes.sum(published.map { it.bytes })
@@ -512,7 +539,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                 val file = File(uri.path ?: throw EpubFailure("delete_file"))
                 val canonical = file.canonicalFile
                 if (canonical != file.absoluteFile || !canonical.path.startsWith(root.path + File.separator) ||
-                    !(file.name in setOf("cover.jpg","metadata.json") || AudioOutput.isAudioName(file.name))) throw EpubFailure("delete_file")
+                    !(file.name in setOf("cover.jpg","metadata.json") || AudioExportNaming.isPublishedName(file.name))) throw EpubFailure("delete_file")
                 if (file.exists() && (!file.isFile || file.length() != entry.bytes || !file.delete()))
                     throw EpubFailure("delete_file")
             }
@@ -528,7 +555,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         val directory = File(uri.path ?: return)
         if (directory.canonicalFile != directory.absoluteFile ||
             !directory.path.startsWith(root.path + File.separator) ||
-            directory.relativeTo(root).invariantSeparatorsPath.split('/').size !in 1..3 ||
+            directory.relativeTo(root).invariantSeparatorsPath.split('/').size !in 1..12 ||
             !directory.isDirectory) return
         directory.delete()
     }

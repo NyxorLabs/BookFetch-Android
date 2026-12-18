@@ -498,7 +498,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                     val published = if (merged && outputMode == AudioSaveMode.M4B)
                         listOf(AudioOutput.asM4b(outputs.single())) else outputs
                     storage.saveAudioFolder(folder, path, published, cover, tags, merged = merged,
-                        jobId = job.id, warning = if (mergeFailed) "audio_merge_skipped|" + warning.orEmpty() else warning) { ctx.ensureActive() }
+                        jobId = job.id, warning = if (mergeFailed) "audio_merge_skipped|" + warning.orEmpty() else warning,
+                        chapterTitles=if(merged) emptyList() else chapters.map { it.title }) { ctx.ensureActive() }
                 } finally { taggedDir.deleteRecursively(); mergeDir.deleteRecursively() }
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }

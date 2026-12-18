@@ -44,6 +44,7 @@ EXPECTED |= {("ru.nyxor.bookfetch.ComicPdfIntegrationTest", name) for name in (
 
 EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "duplicateMediaStoreBooksKeepExtensionAndOriginalContents"))
 EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "customSingleFilePathsPreserveBytesAndCollisionSuffix"))
+EXPECTED.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "customAudioGroupsPreserveOrderedBytesAndUniqueNames"))
 
 
 SAVED_ACCESS_TESTS = {("ru.nyxor.bookfetch.SavedBookAccessTest", name) for name in (
@@ -75,6 +76,7 @@ EBOOK_TESTS.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingExportSna
 EXPECTED.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingExportSnapshotPreservesLegacyRowsAndSupportsNullRoot"))
 EBOOK_TESTS |= SAVED_ACCESS_TESTS
 EBOOK_TESTS.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "customSingleFilePathsPreserveBytesAndCollisionSuffix"))
+EBOOK_TESTS.add(("ru.nyxor.bookfetch.SingleFileStorageTest", "customAudioGroupsPreserveOrderedBytesAndUniqueNames"))
 LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) for name in (
     "pagedLibraryQuickOpensConfirmationWithoutDetails",
     "snapshotLibraryQuickOpensOriginalFormatWithoutDetails",

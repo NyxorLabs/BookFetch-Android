@@ -150,14 +150,23 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
         val mainValues=samples.filterKeys { !it.startsWith("chapter_") && !it.startsWith("episode_") }
         val ext=when(slot){ExportSlot.AUDIO->"m4b";ExportSlot.COMIC->"cbz";else->"epub"}
         val mainPreview=if(valid)preview(name,ext,mainValues)else null
+        fun audioPreview(merged:Boolean):String? = try {
+            val plan=AudioExportNaming.plan(ExportJobSnapshot(null,draft.copy(root=null),mainValues),
+                listOf(if(merged) "m4b" else "mp3"),merged,
+                if(merged) emptyList() else listOf(samples["chapter_title"]))
+            (listOf(rootLabel)+plan.folders+plan.names.single()).joinToString("/")
+        } catch(_:IllegalArgumentException) { null }
+        val displayedMain=if(valid && slot==ExportSlot.AUDIO)audioPreview(true)else mainPreview
         val chapterPreview=if(valid && (slot==ExportSlot.AUDIO || slot==ExportSlot.COMMON))
-            preview(chapter,"mp3",samples)else null
+            audioPreview(false)else null
         Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerHigh)) {
             Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.export_preview),style=MaterialTheme.typography.titleSmall)
-                if(mainPreview!=null) Text(mainPreview,Modifier.testTag("export-preview"),style=MaterialTheme.typography.bodyMedium)
+                if(displayedMain!=null) Text(displayedMain,Modifier.testTag("export-preview"),style=MaterialTheme.typography.bodyMedium)
                 else Text(stringResource(R.string.export_invalid),Modifier.testTag("export-invalid"),color=MaterialTheme.colorScheme.error)
                 if(chapterPreview!=null) Text(chapterPreview,Modifier.testTag("export-chapter-preview"),style=MaterialTheme.typography.bodySmall)
+                if(slot==ExportSlot.AUDIO || slot==ExportSlot.COMMON)
+                    Text(stringResource(R.string.export_audio_group_note),style=MaterialTheme.typography.bodySmall)
             }
         }
         TextButton(onClick={tagTarget="help"},enabled=enabled,
