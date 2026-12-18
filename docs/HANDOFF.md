@@ -27,3 +27,6 @@ ROADMAP — долговременный перечень, DEVELOPMENT-1.2.0 —
 - UI-083B alpha.83: emulator PASS with scroll-edge clipping noted, CI 5/5, instrumentation 61/61, сохранены 38 записей/474 файла. QA [Attempt-01](https://github.com/NyxorLabs/BookFetch-QA/blob/74aabf56d4cbb458a34163e8045c55e5671d6f06/android/1.2.0-alpha.83-qa/attempt-01/REPORT.md). Реальное подтверждение загрузок, реальный комикс и физический телефон не проверены.
 - Alpha.84 UI-083C: общие компактные карточки источников, раскрываемая диагностика, переход в точную вкладку библиотеки, сохранение source-owned auth. CI/QA ещё не подтверждены. Ожидается 63/63 instrumentation. Не менять main, не публиковать RC. Следующий обмен QA 10 после точного CI gate.
 - RC HOLD; далее STORAGE-002, TRANSFER-002, UI-084, UI-AUDIT-003 и физическая приёмка. Не забыть UI-082 live recovery и live notification; не запускать реальные загрузки без отдельного согласования.
+
+## STORAGE-002A — alpha.85
+UI-083C emulator accepted: QA commit 0dd7630987fe410e0b28653f82831ec9b6881cb9. RC HOLD. Pure template resolver and JVM tests only; no settings, queue or publication integration yet. Missing metadata omits entire optional segment; filename falls back to supplied localized name. Collision handling and storage integration deferred to STORAGE-002C. CI pending.
