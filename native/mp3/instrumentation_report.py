@@ -124,6 +124,7 @@ SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
     "groupedSettingsExposeExistingControlsAndSourceShortcuts",
     "sourceAdvancedStartsCollapsedAndLargeActionsRemainReachable",
     "exportTemplateDraftValidationAndSaveAtLargeFont",
+    "exportSettingsShowCommonOrThreeCardsWithoutOpeningEditor",
     "settingsSectionExpandsAndFitsLargeFont",
 )}
 EBOOK_TESTS |= SETTINGS_TESTS

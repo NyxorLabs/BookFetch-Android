@@ -1,6 +1,6 @@
 <resources>
     <string name="export_templates">Шаблоны сохранения</string>
-    <string name="export_pending_note">В этой QA-сборке только предпросмотр. Загрузки пока используют прежние правила сохранения.</string>
+    <string name="export_pending_note">Новые имена и отдельные папки пока только для предпросмотра.</string>
     <string name="export_mode">Правила</string>
     <string name="export_common">Общие правила</string>
     <string name="export_separate">Раздельно по типам</string>
@@ -13,7 +13,7 @@
     <string name="export_own_root">Отдельная папка</string>
     <string name="export_pick_root">Выбрать папку для этого типа</string>
     <string name="export_naming">Именование файлов</string>
-    <string name="export_legacy">Прежние правила</string>
+    <string name="export_legacy">Стандартное сохранение</string>
     <string name="export_custom">Свои шаблоны</string>
     <string name="export_folders">Шаблон папок</string>
     <string name="export_filename">Имя файла без расширения</string>
@@ -37,4 +37,21 @@
     <string name="export_var_chapter_title">Название главы</string>
     <string name="export_var_episode_number">Номер эпизода (для будущего раздельного режима)</string>
     <string name="export_var_episode_title">Название эпизода (для будущего раздельного режима)</string>
+    <string name="export_names">Имена файлов и папок</string>
+    <string name="export_separate_toggle">Отдельные настройки по типам</string>
+    <string name="export_general_short">Общая папка загрузок</string>
+    <string name="export_edit_names">Настроить имена файлов и папок</string>
+    <string name="export_back">Назад к сохранению</string>
+    <string name="export_discard_title">Отменить изменения?</string>
+    <string name="export_discard_note">Несохранённые изменения шаблонов будут потеряны.</string>
+    <string name="export_discard">Отменить изменения</string>
+    <string name="export_keep_editing">Продолжить редактирование</string>
+    <string name="export_sample_author">Александр Иванов</string>
+    <string name="export_sample_title">Ночная библиотека</string>
+    <string name="export_sample_series">Библиотека</string>
+    <string name="export_sample_narrator">Сергей Петров</string>
+    <string name="export_sample_publisher">Пример издательства</string>
+    <string name="export_sample_source">Пример источника</string>
+    <string name="export_sample_chapter">Глава 1</string>
+    <string name="export_sample_episode">Эпизод 1</string>
 </resources>

@@ -478,13 +478,8 @@ internal fun SettingsScreen(repository: SettingsRepository, storage: DownloadSto
         }
         probeStatus?.let { Text(stringResource(it), color = if (it == R.string.storage_probe_ok)
             MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
-        var exportExpanded by rememberSaveable { mutableStateOf(false) }
         HorizontalDivider()
-        CompactSettingDisclosure(stringResource(R.string.export_templates),
-            stringResource(if(settings.exports.separate) R.string.export_separate else R.string.export_common),
-            expanded=exportExpanded,onToggle={exportExpanded=!exportExpanded},
-            modifier=Modifier.testTag("settings-export-templates"))
-        if(exportExpanded) ExportSettingsEditor(settings.exports,folder,folderValue,!busy,
+        ExportSettingsEditor(settings.exports,folder,folderValue,!busy,
             onSeparate={value->save { repository.setExportSeparate(value) }},
             onSave={slot,rule->save { repository.setExportRule(slot,rule) }},
             onRootDefault={slot,inherit->save { repository.setExportRootDefault(slot,inherit) }},

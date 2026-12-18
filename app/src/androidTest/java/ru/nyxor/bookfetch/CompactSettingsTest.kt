@@ -367,6 +367,34 @@ class CompactSettingsTest {
         compose.onNodeWithTag("settings-version").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun exportSettingsShowCommonOrThreeCardsWithoutOpeningEditor() {
+        var picked:ExportSlot?=null
+        compose.setContent {
+            MaterialTheme {
+                var prefs by remember { mutableStateOf(ExportPreferences()) }
+                Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                    ExportSettingsEditor(prefs,null,"Downloads",true,
+                        onSeparate={prefs=prefs.copy(separate=it)},onSave={_,_->},
+                        onRootDefault={_,_->},onPickRoot={picked=it},folderLabel={it},hasAccess={true})
+                }
+            }
+        }
+        compose.onNodeWithTag("export-card-COMMON").assertExists()
+        compose.onNodeWithTag("export-card-AUDIO").assertDoesNotExist()
+        compose.onNodeWithTag("export-folders").assertDoesNotExist()
+        compose.onNodeWithTag("export-mode").performScrollTo().performClick()
+        compose.onNodeWithTag("export-card-COMMON").assertDoesNotExist()
+        for(slot in listOf("BOOK","AUDIO","COMIC")) compose.onNodeWithTag("export-card-"+slot).assertExists()
+        compose.onNodeWithTag("export-slot-AUDIO").performScrollTo().performClick()
+        compose.onNodeWithTag("export-root-AUDIO").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("export-folders").assertDoesNotExist()
+        compose.onNodeWithTag("export-edit-AUDIO").performScrollTo().performClick()
+        compose.onNodeWithTag("export-naming").performScrollTo().performClick()
+        compose.onNodeWithTag("export-chapter").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("export-variables").assertExists()
+        compose.runOnIdle { assertNull(picked) }
+    }
+
     @Test fun exportTemplateDraftValidationAndSaveAtLargeFont() {
         var saved: ExportRule?=null
         compose.setContent {
@@ -383,6 +411,8 @@ class CompactSettingsTest {
                 }
             }
         }
+        compose.onNodeWithTag("export-slot-COMMON").performScrollTo().performClick()
+        compose.onNodeWithTag("export-edit-COMMON").performScrollTo().performClick()
         val field=compose.onNodeWithTag("export-folders")
         field.performScrollTo().performTextReplacement("../bad")
         compose.onNodeWithTag("export-invalid").performScrollTo().assertIsDisplayed()
@@ -392,6 +422,7 @@ class CompactSettingsTest {
         compose.onNodeWithTag("export-save").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("{author}",saved?.folders) }
         compose.onNodeWithTag("export-reset").performScrollTo().performClick()
+        compose.onNodeWithTag("export-save").performScrollTo().performClick()
         compose.runOnIdle { assertFalse(saved!!.custom) }
     }
 

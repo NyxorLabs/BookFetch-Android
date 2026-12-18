@@ -33,3 +33,6 @@ UI-083C emulator accepted: QA commit 0dd7630987fe410e0b28653f82831ec9b6881cb9. R
 
 ## STORAGE-002B — alpha.86
 Alpha.85 CI #167 PASS 5/5, instrumentation 63/63; ExportPathTemplateTest passed. Alpha.86 adds persistent common/per-type naming and separate SAF roots, preview-only UI, legacy defaults, explicit save/reset and validation. Previous grants retained; root changes independent of template draft. Real publishing and job snapshots remain unconnected until C. Expected instrumentation 64/64; CI pending. RC HOLD.
+
+## STORAGE-002B UX correction — alpha.86.1
+Owner found alpha.86 storage settings confusing despite CI 5/5, instrumentation 64/64. Pause C. Alpha.86.1 removes the extra templates disclosure and mode/type menus, presents a single separate-settings switch and common or three type cards; dedicated naming editor with sample preview, explicit save/reset and discard confirmation. Existing preference schema and publication unchanged. QA versionCode 2370; next candidate alpha.87 must use at least 2380. Expected instrumentation 65/65. Owner visual review before C; RC HOLD.

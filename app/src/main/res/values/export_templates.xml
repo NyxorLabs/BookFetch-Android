@@ -1,6 +1,6 @@
 <resources>
     <string name="export_templates">File naming templates</string>
-    <string name="export_pending_note">Preview only in this QA build. Downloads still use the existing storage rules.</string>
+    <string name="export_pending_note">New naming and per-type folders are preview only.</string>
     <string name="export_mode">Rules</string>
     <string name="export_common">Common rules</string>
     <string name="export_separate">Separate by type</string>
@@ -13,7 +13,7 @@
     <string name="export_own_root">Separate folder</string>
     <string name="export_pick_root">Choose folder for this type</string>
     <string name="export_naming">Naming</string>
-    <string name="export_legacy">Existing naming</string>
+    <string name="export_legacy">Standard naming</string>
     <string name="export_custom">Custom templates</string>
     <string name="export_folders">Folder template</string>
     <string name="export_filename">File name without extension</string>
@@ -37,4 +37,21 @@
     <string name="export_var_chapter_title">Chapter title</string>
     <string name="export_var_episode_number">Episode number (reserved for separate episodes)</string>
     <string name="export_var_episode_title">Episode title (reserved for separate episodes)</string>
+    <string name="export_names">File and folder names</string>
+    <string name="export_separate_toggle">Separate settings by book type</string>
+    <string name="export_general_short">General download folder</string>
+    <string name="export_edit_names">Edit file and folder names</string>
+    <string name="export_back">Back to saving settings</string>
+    <string name="export_discard_title">Discard changes?</string>
+    <string name="export_discard_note">Your unsaved naming changes will be lost.</string>
+    <string name="export_discard">Discard</string>
+    <string name="export_keep_editing">Keep editing</string>
+    <string name="export_sample_author">Alex Morgan</string>
+    <string name="export_sample_title">The Night Library</string>
+    <string name="export_sample_series">The Library</string>
+    <string name="export_sample_narrator">Sam Taylor</string>
+    <string name="export_sample_publisher">Example publisher</string>
+    <string name="export_sample_source">Example source</string>
+    <string name="export_sample_chapter">Chapter 1</string>
+    <string name="export_sample_episode">Episode 1</string>
 </resources>
