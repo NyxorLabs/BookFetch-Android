@@ -18,7 +18,7 @@
     <string name="export_folders">Folder template</string>
     <string name="export_filename">File name without extension</string>
     <string name="export_chapter">Chapter file name without extension</string>
-    <string name="export_variables">Available variables</string>
+    <string name="export_variables">Available tags and examples</string>
     <string name="export_preview">Example path (sample metadata)</string>
     <string name="export_invalid">Invalid template. Check variables, folder separators and file names.</string>
     <string name="export_legacy_note">The current file naming rules are unchanged.</string>
@@ -54,4 +54,11 @@
     <string name="export_sample_source">Example source</string>
     <string name="export_sample_chapter">Chapter 1</string>
     <string name="export_sample_episode">Episode 1</string>
+    <string name="export_add_tag">Add tag</string>
+    <string name="export_tag_help">Tags are replaced with book metadata. See an example of each available tag below. Chapter tags are for individual audio files; episode tags are reserved for a future mode.</string>
+    <string name="export_tag_insert_note">Tap a tag to add it at the end of this field. Folder tags are separated by /; file name tags by a dash.</string>
+    <string name="export_tag_example">Example: %1$s</string>
+    <string name="export_tag_chapter_only">Only for individual chapter file names</string>
+    <string name="export_tag_missing_note">If metadata is missing, the corresponding folder segment is omitted. If a file name uses missing metadata, the book title is used instead. The app adds the extension automatically.</string>
+    <string name="export_tag_close">Close</string>
 </resources>

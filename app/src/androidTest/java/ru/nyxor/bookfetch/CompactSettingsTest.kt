@@ -395,6 +395,40 @@ class CompactSettingsTest {
         compose.runOnIdle { assertNull(picked) }
     }
 
+    @Test fun exportTagPickerAddsToCorrectFieldAndKeepsChapterTagsScoped() {
+        var saved:ExportRule?=null
+        compose.setContent {
+            MaterialTheme {
+                var prefs by remember { mutableStateOf(ExportPreferences(common=ExportRule(custom=true))) }
+                Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
+                    ExportSettingsEditor(prefs,null,"Downloads",true,
+                        onSeparate={prefs=prefs.copy(separate=it)},
+                        onSave={_,rule->saved=rule;prefs=prefs.copy(common=rule)},
+                        onRootDefault={_,_->},onPickRoot={},folderLabel={it},hasAccess={true})
+                }
+            }
+        }
+        compose.onNodeWithTag("export-slot-COMMON").performScrollTo().performClick()
+        compose.onNodeWithTag("export-edit-COMMON").performScrollTo().performClick()
+        compose.onNodeWithTag("export-add-tag-folders").performScrollTo().performClick()
+        compose.onNodeWithTag("export-tag-chapter_number").assertDoesNotExist()
+        compose.onNodeWithTag("export-tag-author").performScrollTo().performClick()
+        compose.onNodeWithTag("export-add-tag-folders").performScrollTo().performClick()
+        compose.onNodeWithTag("export-tag-series").performScrollTo().performClick()
+        compose.onNodeWithTag("export-add-tag-name").performScrollTo().performClick()
+        compose.onNodeWithTag("export-tag-author").performScrollTo().performClick()
+        compose.onNodeWithTag("export-add-tag-chapter").performScrollTo().performClick()
+        compose.onNodeWithTag("export-tag-chapter_number").assertExists()
+        compose.onNodeWithTag("export-tag-episode_number").assertDoesNotExist()
+        compose.onNodeWithTag("export-tag-author").performScrollTo().performClick()
+        compose.onNodeWithTag("export-save").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals("{author}/{series}",saved?.folders)
+            assertEquals("{title} - {author}",saved?.name)
+            assertEquals("{chapter_number} - {chapter_title} - {author}",saved?.chapterName)
+        }
+    }
+
     @Test fun exportTemplateDraftValidationAndSaveAtLargeFont() {
         var saved: ExportRule?=null
         compose.setContent {

@@ -36,3 +36,6 @@ Alpha.85 CI #167 PASS 5/5, instrumentation 63/63; ExportPathTemplateTest passed.
 
 ## STORAGE-002B UX correction — alpha.86.1
 Owner found alpha.86 storage settings confusing despite CI 5/5, instrumentation 64/64. Pause C. Alpha.86.1 removes the extra templates disclosure and mode/type menus, presents a single separate-settings switch and common or three type cards; dedicated naming editor with sample preview, explicit save/reset and discard confirmation. Existing preference schema and publication unchanged. QA versionCode 2370; next candidate alpha.87 must use at least 2380. Expected instrumentation 65/65. Owner visual review before C; RC HOLD.
+
+## STORAGE-002B tag assistance — alpha.86.2
+Alpha.86.1 CI #169 PASS 5/5, instrumentation 65/65; owner generally accepts layout, requests clearer available tags. Alpha.86.2 adds field-specific insert-at-end dialogs with localized descriptions/examples and an all-tags reference; chapter tags insertable only into individual chapter names, episode tags reference-only pending SERIAL-002. Preserves existing preferences; publishing still disconnected. versionCode 2380; alpha.87 must use at least 2390. Expected instrumentation 66/66. RC HOLD.

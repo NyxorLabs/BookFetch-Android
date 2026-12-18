@@ -1,6 +1,8 @@
 package ru.nyxor.bookfetch
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -115,7 +117,7 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
     var folders by rememberSaveable(slot.name,rule.folders) { mutableStateOf(rule.folders) }
     var name by rememberSaveable(slot.name,rule.name) { mutableStateOf(rule.name) }
     var chapter by rememberSaveable(slot.name,rule.chapterName) { mutableStateOf(rule.chapterName) }
-    var advanced by rememberSaveable(slot.name) { mutableStateOf(false) }
+    var tagTarget by rememberSaveable(slot.name) { mutableStateOf<String?>(null) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val draft=rule.copy(custom=custom,folders=folders,name=name,chapterName=chapter)
     val changed=draft!=rule
@@ -158,28 +160,33 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
                 if(chapterPreview!=null) Text(chapterPreview,Modifier.testTag("export-chapter-preview"),style=MaterialTheme.typography.bodySmall)
             }
         }
+        TextButton(onClick={tagTarget="help"},enabled=enabled,
+            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-variables")) {
+            Text(stringResource(R.string.export_variables))
+        }
         Text(stringResource(R.string.export_folders),style=MaterialTheme.typography.bodyMedium)
         OutlinedTextField(folders,{folders=it.take(2048)},enabled=enabled,
             modifier=Modifier.fillMaxWidth().testTag("export-folders"),minLines=1)
+        AddExportTagButton("folders",enabled) { tagTarget="folders" }
         Text(stringResource(R.string.export_filename),style=MaterialTheme.typography.bodyMedium)
         OutlinedTextField(name,{name=it.take(512)},enabled=enabled,
             modifier=Modifier.fillMaxWidth().testTag("export-filename"),minLines=1)
+        AddExportTagButton("name",enabled) { tagTarget="name" }
         if(slot==ExportSlot.AUDIO || slot==ExportSlot.COMMON) {
             Text(stringResource(R.string.export_chapter),style=MaterialTheme.typography.bodyMedium)
             OutlinedTextField(chapter,{chapter=it.take(512)},enabled=enabled,
                 modifier=Modifier.fillMaxWidth().testTag("export-chapter"),minLines=1)
+            AddExportTagButton("chapter",enabled) { tagTarget="chapter" }
         }
-        CompactSettingDisclosure(stringResource(R.string.export_variables),null,advanced,
-            {advanced=!advanced},Modifier.testTag("export-variables"))
-        if(advanced) {
-            val descriptions=listOf(
-                "author" to R.string.export_var_author,"title" to R.string.export_var_title,
-                "series" to R.string.export_var_series,"series_index" to R.string.export_var_index,
-                "narrator" to R.string.export_var_narrator,"publisher" to R.string.export_var_publisher,
-                "year" to R.string.export_var_year,"provider" to R.string.export_var_provider,
-                "chapter_number" to R.string.export_var_chapter_number,"chapter_title" to R.string.export_var_chapter_title,
-                "episode_number" to R.string.export_var_episode_number,"episode_title" to R.string.export_var_episode_title)
-            descriptions.forEach{(key,res)->Text("{"+key+"} — "+stringResource(res),style=MaterialTheme.typography.bodySmall)}
+        tagTarget?.let { target ->
+            ExportTagDialog(target,slot,samples,enabled,onClose={tagTarget=null},onInsert={key->
+                when(target) {
+                    "folders" -> folders=appendExportTag(folders,key,true).take(2048)
+                    "name" -> name=appendExportTag(name,key,false).take(512)
+                    "chapter" -> chapter=appendExportTag(chapter,key,false).take(512)
+                }
+                tagTarget=null
+            })
         }
     } else Text(stringResource(R.string.export_legacy_note),style=MaterialTheme.typography.bodySmall)
     Button(enabled=enabled && valid && changed,onClick={onSave(draft)},
@@ -192,4 +199,78 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
     },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-reset")) {
         Text(stringResource(R.string.export_reset))
     }
+}
+
+private fun appendExportTag(value:String,key:String,folder:Boolean):String {
+    val prefix=if(value.isBlank()) "" else if(folder) {
+        if(value.endsWith('/')) value else value+"/"
+    } else {
+        if(value.endsWith(' ') || value.endsWith('-') || value.endsWith('_')) value else value+" - "
+    }
+    return prefix+"{"+key+"}"
+}
+
+@Composable
+private fun AddExportTagButton(field:String,enabled:Boolean,onClick:()->Unit) {
+    TextButton(onClick=onClick,enabled=enabled,
+        modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-add-tag-"+field)) {
+        Text(stringResource(R.string.export_add_tag))
+    }
+}
+
+@Composable
+private fun ExportTagDialog(target:String,slot:ExportSlot,samples:Map<String,String>,enabled:Boolean,
+    onClose:()->Unit,onInsert:(String)->Unit) {
+    val descriptions=listOf(
+        "author" to R.string.export_var_author,"title" to R.string.export_var_title,
+        "series" to R.string.export_var_series,"series_index" to R.string.export_var_index,
+        "narrator" to R.string.export_var_narrator,"publisher" to R.string.export_var_publisher,
+        "year" to R.string.export_var_year,"provider" to R.string.export_var_provider,
+        "chapter_number" to R.string.export_var_chapter_number,"chapter_title" to R.string.export_var_chapter_title,
+        "episode_number" to R.string.export_var_episode_number,"episode_title" to R.string.export_var_episode_title)
+    val fieldLabel=when(target) {
+        "folders" -> R.string.export_folders
+        "name" -> R.string.export_filename
+        "chapter" -> R.string.export_chapter
+        else -> R.string.export_variables
+    }
+    val chapterAllowed=slot==ExportSlot.AUDIO || slot==ExportSlot.COMMON
+    AlertDialog(onDismissRequest=onClose,
+        title={Text(stringResource(fieldLabel))},
+        text={
+            Column(Modifier.fillMaxWidth().heightIn(max=360.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(if(target=="help") R.string.export_tag_help else R.string.export_tag_insert_note),
+                    style=MaterialTheme.typography.bodySmall)
+                for((key,res) in descriptions) {
+                    val chapter=key.startsWith("chapter_")
+                    val episode=key.startsWith("episode_")
+                    val canInsert=target!="help" && !episode && (!chapter || chapterAllowed && target=="chapter")
+                    val label=stringResource(res)
+                    val example=stringResource(R.string.export_tag_example,samples[key].orEmpty())
+                    if(canInsert) {
+                        TextButton(onClick={onInsert(key)},enabled=enabled,
+                            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-tag-"+key),
+                            contentPadding=PaddingValues(horizontal=4.dp,vertical=6.dp)) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(label+"  {"+key+"}",style=MaterialTheme.typography.bodyMedium)
+                                Text(example,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth().padding(4.dp)) {
+                            Text(label+"  {"+key+"}",style=MaterialTheme.typography.bodyMedium)
+                            Text(example,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            if(!episode && chapter && target!="help") Text(stringResource(R.string.export_tag_chapter_only),
+                                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                Text(stringResource(R.string.export_tag_missing_note),style=MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton={TextButton(onClick=onClose,modifier=Modifier.heightIn(min=48.dp)) {
+            Text(stringResource(R.string.export_tag_close))
+        }})
 }

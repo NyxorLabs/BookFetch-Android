@@ -18,7 +18,7 @@
     <string name="export_folders">Шаблон папок</string>
     <string name="export_filename">Имя файла без расширения</string>
     <string name="export_chapter">Имя файла главы без расширения</string>
-    <string name="export_variables">Доступные переменные</string>
+    <string name="export_variables">Доступные теги и примеры</string>
     <string name="export_preview">Пример пути (тестовые данные)</string>
     <string name="export_invalid">Некорректный шаблон. Проверьте переменные, разделители папок и имена файлов.</string>
     <string name="export_legacy_note">Текущие правила именования файлов не меняются.</string>
@@ -54,4 +54,11 @@
     <string name="export_sample_source">Пример источника</string>
     <string name="export_sample_chapter">Глава 1</string>
     <string name="export_sample_episode">Эпизод 1</string>
+    <string name="export_add_tag">Добавить тег</string>
+    <string name="export_tag_help">Теги заменяются данными книги. Ниже примеры каждого тега. Теги глав предназначены для отдельных аудиофайлов, теги эпизодов — для будущего раздельного режима.</string>
+    <string name="export_tag_insert_note">Нажмите на тег, чтобы добавить его в конец поля. Папки разделяются знаком /, части имени файла — дефисом.</string>
+    <string name="export_tag_example">Пример: %1$s</string>
+    <string name="export_tag_chapter_only">Только для имён отдельных глав</string>
+    <string name="export_tag_missing_note">Если данных нет, соответствующая папка пропускается. Если в имени файла не хватает данных, используется название книги. Расширение добавляется автоматически.</string>
+    <string name="export_tag_close">Закрыть</string>
 </resources>
