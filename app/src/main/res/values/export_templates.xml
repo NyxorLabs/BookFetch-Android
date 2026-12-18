@@ -62,4 +62,6 @@
     <string name="export_tag_missing_note">If metadata is missing, the corresponding folder segment is omitted. If a file name uses missing metadata, the book title or chapter number is used instead. The app adds the extension automatically.</string>
     <string name="export_tag_close">Close</string>
     <string name="export_audio_group_note">An audio group uses its own folder (the last folder segment, or the book title if empty). If a chapter title is unavailable, the chapter number is used. Use the chapter number tag for file-name sorting.</string>
+    <string name="export_field_invalid">Invalid template. Check tags and separators.</string>
+    <string name="export_preview_unavailable">Preview unavailable</string>
 </resources>

@@ -121,7 +121,20 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val draft=rule.copy(custom=custom,folders=folders,name=name,chapterName=chapter)
     val changed=draft!=rule
+    fun validTemplate(folder:String,file:String):Boolean = try {
+        ExportPathTemplate.resolve(folder,file,ExportRule.exampleMetadata,"epub","Book")
+        true
+    } catch(_:IllegalArgumentException) { false }
+    val folderValid=validTemplate(folders,"{title}")
+    val nameValid=validTemplate("",name)
+    val chapterValid=validTemplate("",chapter)
     val valid=try { draft.validate();true } catch(_:IllegalArgumentException) { false }
+    val firstInvalid=when {
+        !folderValid -> "folders"
+        !nameValid -> "name"
+        !chapterValid -> "chapter"
+        else -> null
+    }
     if(confirmDiscard) AlertDialog(onDismissRequest={confirmDiscard=false},
         title={Text(stringResource(R.string.export_discard_title))},
         text={Text(stringResource(R.string.export_discard_note))},
@@ -163,10 +176,8 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
             Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.export_preview),style=MaterialTheme.typography.titleSmall)
                 if(displayedMain!=null) Text(displayedMain,Modifier.testTag("export-preview"),style=MaterialTheme.typography.bodyMedium)
-                else Text(stringResource(R.string.export_invalid),Modifier.testTag("export-invalid"),color=MaterialTheme.colorScheme.error)
+                else Text(stringResource(R.string.export_preview_unavailable),color=MaterialTheme.colorScheme.error)
                 if(chapterPreview!=null) Text(chapterPreview,Modifier.testTag("export-chapter-preview"),style=MaterialTheme.typography.bodySmall)
-                if(slot==ExportSlot.AUDIO || slot==ExportSlot.COMMON)
-                    Text(stringResource(R.string.export_audio_group_note),style=MaterialTheme.typography.bodySmall)
             }
         }
         TextButton(onClick={tagTarget="help"},enabled=enabled,
@@ -174,19 +185,27 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
             Text(stringResource(R.string.export_variables))
         }
         Text(stringResource(R.string.export_folders),style=MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(folders,{folders=it.take(2048)},enabled=enabled,
+        OutlinedTextField(folders,{folders=it.take(2048)},enabled=enabled,isError=!folderValid,
             modifier=Modifier.fillMaxWidth().testTag("export-folders"),minLines=1)
+        if(!folderValid) ExportFieldError(firstInvalid=="folders")
         AddExportTagButton("folders",enabled) { tagTarget="folders" }
         Text(stringResource(R.string.export_filename),style=MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(name,{name=it.take(512)},enabled=enabled,
+        OutlinedTextField(name,{name=it.take(512)},enabled=enabled,isError=!nameValid,
             modifier=Modifier.fillMaxWidth().testTag("export-filename"),minLines=1)
+        if(!nameValid) ExportFieldError(firstInvalid=="name")
         AddExportTagButton("name",enabled) { tagTarget="name" }
         if(slot==ExportSlot.AUDIO || slot==ExportSlot.COMMON) {
             Text(stringResource(R.string.export_chapter),style=MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(chapter,{chapter=it.take(512)},enabled=enabled,
+            OutlinedTextField(chapter,{chapter=it.take(512)},enabled=enabled,isError=!chapterValid,
                 modifier=Modifier.fillMaxWidth().testTag("export-chapter"),minLines=1)
+            if(!chapterValid) ExportFieldError(firstInvalid=="chapter")
             AddExportTagButton("chapter",enabled) { tagTarget="chapter" }
+            Text(stringResource(R.string.export_audio_group_note),style=MaterialTheme.typography.bodySmall)
         }
+        // Keep a visible validation reason even for a cross-field error or an
+        // invalid stored chapter template hidden in the non-audio editor.
+        if(!valid && (firstInvalid==null || firstInvalid=="chapter" &&
+            slot!=ExportSlot.AUDIO && slot!=ExportSlot.COMMON)) ExportFieldError(true)
         tagTarget?.let { target ->
             ExportTagDialog(target,slot,samples,enabled,onClose={tagTarget=null},onInsert={key->
                 when(target) {
@@ -208,6 +227,13 @@ private fun NamingEditor(slot:ExportSlot,rule:ExportRule,rootLabel:String,enable
     },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("export-reset")) {
         Text(stringResource(R.string.export_reset))
     }
+}
+
+@Composable
+private fun ExportFieldError(first:Boolean) {
+    Text(stringResource(R.string.export_field_invalid),
+        modifier=if(first) Modifier.testTag("export-invalid") else Modifier,
+        color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
 }
 
 private fun appendExportTag(value:String,key:String,folder:Boolean):String {
