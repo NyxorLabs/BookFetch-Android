@@ -13,6 +13,15 @@ interface ProviderAccountUi {
     @Composable fun Status()
     @Composable fun Description()
     @Composable fun Content(onLogin: () -> Unit)
+    /** Compact source cards keep credentials and actions inside the owning module.
+     * Older/prototype providers retain their existing account controls. */
+    @Composable fun CompactContent(onLogin: () -> Unit,onLibrary: () -> Unit,
+        diagnostics: @Composable () -> Unit) {
+        SourceAccountAdvanced {
+            Content(onLogin)
+            diagnostics()
+        }
+    }
 }
 
 class ProviderAccountRegistry(

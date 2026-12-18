@@ -256,6 +256,31 @@ class LibraryDownloadActionsTest {
         assertEquals(0,writes.get())
     }
 
+    @Test fun requestedSourceLibraryOpensExactProviderAndKeepsSelection() {
+        val first=Fixture(true,BookKind.TEXT)
+        val second=Fixture(false,BookKind.TEXT)
+        val sources=listOf(first,second)
+        val queue=fixtureQueue(emptyList())
+        var request by mutableStateOf<String?>(second.id)
+        val consumed=AtomicInteger()
+        compose.setContent {
+            MaterialTheme {
+                MyBooksScreen(emptyList(),app.coverLoader,rememberLazyListState(),
+                    Modifier.fillMaxSize(),ProviderRegistry(sources),sources,queue,AppSettings(),
+                    rememberCoroutineScope(),{}, {},requestedSourceId=request,
+                    onRequestedSourceHandled={consumed.incrementAndGet();request=null})
+            }
+        }
+        compose.waitUntil(10000) { consumed.get()==1 }
+        compose.onNodeWithTag("library-source-"+second.id).assertIsSelected()
+        compose.onNodeWithTag("library-source-"+first.id).assertIsNotSelected()
+        compose.runOnIdle { request=first.id }
+        compose.waitUntil(10000) { consumed.get()==2 }
+        compose.onNodeWithTag("library-source-"+first.id).assertIsSelected()
+        compose.onNodeWithTag("library-source-"+second.id).assertIsNotSelected()
+        assertEquals(0,writes.get())
+    }
+
     private fun showNavigation(paged: Fixture,snapshot: Fixture) {
         val queue=fixtureQueue(emptyList())
         val sources=listOf(paged,snapshot)

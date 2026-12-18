@@ -24,8 +24,15 @@ import ru.nyxor.bookfetch.provider.*
 internal fun MyBooksScreen(jobs: List<DownloadJobEntity>,imageLoader: ImageLoader,
     localScroll: LazyListState,modifier: Modifier,providers: ProviderRegistry,
     accountSources: List<BookProvider>,queue: DownloadQueue,settings: AppSettings,scope: CoroutineScope,
-    onAccounts:(String)->Unit,onDownloads:()->Unit,onOpenDownload: ((String)->Unit)?=null) {
+    onAccounts:(String)->Unit,onDownloads:()->Unit,onOpenDownload: ((String)->Unit)?=null,
+    requestedSourceId: String?=null,onRequestedSourceHandled: ()->Unit = {}) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(requestedSourceId,accountSources) {
+        if(requestedSourceId!=null) {
+            if(accountSources.any { it.id==requestedSourceId }) selected=requestedSourceId
+            onRequestedSourceHandled()
+        }
+    }
     val sourceStates=rememberSaveableStateHolder()
     val source=accountSources.firstOrNull { it.id==selected }
     val language=LocalConfiguration.current.locales[0].language

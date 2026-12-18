@@ -1,0 +1,11 @@
+<resources>
+    <string name="source_account_advanced">Additional settings</string>
+    <string name="source_account_expanded">Expanded</string>
+    <string name="source_account_collapsed">Collapsed</string>
+    <string name="source_account_library">My library</string>
+    <string name="source_account_switch">Switch account</string>
+    <string name="source_account_disconnect">Disconnect</string>
+    <string name="source_account_disconnect_title">Disconnect account?</string>
+    <string name="source_account_disconnect_note">Only the session on this device will be removed. Existing downloads will be kept.</string>
+    <string name="source_account_cancel">Cancel</string>
+</resources>

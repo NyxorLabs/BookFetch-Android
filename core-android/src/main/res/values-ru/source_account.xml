@@ -1,0 +1,11 @@
+<resources>
+    <string name="source_account_advanced">Дополнительные настройки</string>
+    <string name="source_account_expanded">Развёрнуто</string>
+    <string name="source_account_collapsed">Свёрнуто</string>
+    <string name="source_account_library">Моя библиотека</string>
+    <string name="source_account_switch">Сменить аккаунт</string>
+    <string name="source_account_disconnect">Отключить</string>
+    <string name="source_account_disconnect_title">Отключить аккаунт?</string>
+    <string name="source_account_disconnect_note">Будет удалена только сессия на этом устройстве. Скачанные файлы сохранятся.</string>
+    <string name="source_account_cancel">Отмена</string>
+</resources>

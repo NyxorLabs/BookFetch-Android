@@ -18,6 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.nyxor.bookfetch.ProviderAccountUi
+import ru.nyxor.bookfetch.SourceAccountAdvanced
+import ru.nyxor.bookfetch.SourceAccountActions
+import ru.nyxor.bookfetch.SourceAccountAction
+import ru.nyxor.bookfetch.SourceAccountLibrary
+import ru.nyxor.bookfetch.core.android.R as SharedR
 
 /** Isolated native sign-in QA. No credentials in rememberSaveable or host state. */
 internal class FoundationAccountUi(private val account: FoundationAccount, private val coverLoader: ImageLoader) : ProviderAccountUi {
@@ -79,11 +84,35 @@ internal class FoundationAccountUi(private val account: FoundationAccount, priva
     }
 
     @Composable override fun Content(onLogin: () -> Unit) {
+        AccountContent(null,{})
+    }
+
+    @Composable override fun CompactContent(onLogin: () -> Unit,onLibrary: () -> Unit,
+        diagnostics: @Composable () -> Unit) {
+        AccountContent(onLibrary,diagnostics)
+    }
+
+    @Composable private fun AccountContent(onLibrary: (() -> Unit)?,diagnostics: @Composable () -> Unit) {
         val scope = rememberCoroutineScope()
         var login by remember { mutableStateOf("") }
         var password by remember { mutableStateOf("") }
         var showPassword by remember { mutableStateOf(false) }
         var libraryOpen by remember { mutableStateOf(false) }
+        var switching by remember { mutableStateOf(false) }
+        var confirmDisconnect by remember { mutableStateOf(false) }
+        if(confirmDisconnect) AlertDialog(
+            onDismissRequest={confirmDisconnect=false},
+            title={Text(stringResource(SharedR.string.source_account_disconnect_title))},
+            text={Text(stringResource(SharedR.string.source_account_disconnect_note))},
+            confirmButton={TextButton(enabled=!busy,onClick={
+                confirmDisconnect=false
+                switching=false;login="";password="";showPassword=false
+                scope.launch { operate { account.signOut() } }
+            },modifier=Modifier.heightIn(min=48.dp)) { Text(stringResource(SharedR.string.source_account_disconnect)) }},
+            dismissButton={TextButton(onClick={confirmDisconnect=false},modifier=Modifier.heightIn(min=48.dp)) {
+                Text(stringResource(SharedR.string.source_account_cancel))
+            }}
+        )
         if (libraryOpen) FoundationLibraryDialog(account, coverLoader,
             onClose = { libraryOpen = false },
             onAccountOutcome = { result, currentState ->
@@ -91,11 +120,18 @@ internal class FoundationAccountUi(private val account: FoundationAccount, priva
                 state = currentState
             })
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Status()
-            Description()
+            if(onLibrary==null) Status()
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-
-            if (state == FoundationAccountState.SIGNED_OUT) {
+            val saved=state==FoundationAccountState.SAVED_UNVERIFIED
+            val verified=saved && outcome==FoundationAccountOutcome.Verified
+            if(verified && !switching) SourceAccountLibrary(!busy) {
+                if(onLibrary!=null) onLibrary() else libraryOpen=true
+            }
+            if(saved && !switching) SourceAccountActions(!busy,{switching=true},{confirmDisconnect=true})
+            if(state==FoundationAccountState.STORAGE_UNAVAILABLE) {
+                SourceAccountAction(stringResource(R.string.litres_clear_session),"source-account-disconnect",!busy,{confirmDisconnect=true})
+            }
+            if (state == FoundationAccountState.SIGNED_OUT || switching) {
                 OutlinedTextField(login, { login = it }, enabled = !busy, singleLine = true,
                     label = { Text(stringResource(R.string.litres_login)) },
                     modifier = Modifier.fillMaxWidth())
@@ -116,30 +152,25 @@ internal class FoundationAccountUi(private val account: FoundationAccount, priva
                         val p = password
                         password = ""
                         showPassword = false
-                        scope.launch { operate { account.signIn(l, p) } }
+                        scope.launch {
+                            operate { account.signIn(l,p) }
+                            if(outcome==FoundationAccountOutcome.Verified) {
+                                switching=false
+                                login=""
+                            }
+                        }
                     }
-                }) { Text(stringResource(R.string.litres_sign_in)) }
+                },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.litres_sign_in)) }
+                if(switching) SourceAccountAction(stringResource(SharedR.string.source_account_cancel),
+                    "source-account-cancel-switch",!busy,{switching=false;login="";password="";showPassword=false})
             }
 
-            if (state == FoundationAccountState.SAVED_UNVERIFIED) {
-                if (outcome == FoundationAccountOutcome.Verified) {
-                    Button(enabled = !busy, onClick = { libraryOpen = true },
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.litres_library_title))
-                    }
+            if(saved && !verified && !switching) {
+                // Recovery is a primary action when the saved session is not verified.
+                Button(enabled=!busy,onClick={scope.launch { operate { account.restore() } }},
+                    modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                    Text(stringResource(R.string.litres_foundation_check))
                 }
-                OutlinedButton(enabled = !busy, onClick = {
-                    scope.launch { operate { account.restore() } }
-                }) { Text(stringResource(R.string.litres_foundation_check)) }
-            }
-            if (state == FoundationAccountState.SAVED_UNVERIFIED ||
-                state == FoundationAccountState.STORAGE_UNAVAILABLE) {
-                OutlinedButton(enabled = !busy, onClick = {
-                    login = ""; password = ""; showPassword = false
-                    scope.launch { operate { account.signOut() } }
-                }) { Text(stringResource(R.string.litres_clear_session)) }
-                Text(stringResource(R.string.litres_local_logout_note),
-                    style = MaterialTheme.typography.bodySmall)
             }
             val message = when (val result = outcome) {
                 FoundationAccountOutcome.StorageFailure -> R.string.litres_storage_failure
@@ -160,6 +191,13 @@ internal class FoundationAccountUi(private val account: FoundationAccount, priva
             }
             if (message != null) Text(stringResource(message),
                 color = MaterialTheme.colorScheme.error)
+            SourceAccountAdvanced {
+                if(saved && verified) SourceAccountAction(stringResource(R.string.litres_foundation_check),
+                    "source-account-refresh",!busy,{scope.launch { operate { account.restore() } }})
+                diagnostics()
+                Description()
+                Text(stringResource(R.string.litres_local_logout_note),style=MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

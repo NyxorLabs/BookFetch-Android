@@ -71,4 +71,9 @@ class YandexAccountUi(
     @Composable override fun Content(onLogin: () -> Unit) {
         YandexAccountScreen(account, legacyVault, imageLoader, onLogin)
     }
+
+    @Composable override fun CompactContent(onLogin: () -> Unit,onLibrary: () -> Unit,
+        diagnostics: @Composable () -> Unit) {
+        YandexAccountScreen(account,legacyVault,imageLoader,onLogin,onLibrary,diagnostics)
+    }
 }

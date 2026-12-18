@@ -56,6 +56,36 @@ class CompactSettingsTest {
         }
     }
 
+    @Test fun sourceAdvancedStartsCollapsedAndLargeActionsRemainReachable() {
+        var switched=0
+        var disconnected=0
+        var library=0
+        compose.setContent {
+            MaterialTheme {
+                val density=LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density,2f)) {
+                    Column(Modifier.width(300.dp).height(600.dp).verticalScroll(rememberScrollState())) {
+                        SourceAccountLibrary(true){library++}
+                        SourceAccountActions(true,{switched++},{disconnected++})
+                        SourceAccountAdvanced { Text("Fixture diagnostics",Modifier.testTag("fixture-diagnostics")) }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("fixture-diagnostics").assertDoesNotExist()
+        for(tag in listOf("source-account-library","source-account-switch","source-account-disconnect","source-account-advanced")) {
+            val node=compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            val bounds=node.getUnclippedBoundsInRoot()
+            assertTrue("Target height: "+tag,(bounds.bottom-bounds.top).value>=47.5f)
+            assertTrue("Target width: "+tag,(bounds.right-bounds.left).value>=47.5f)
+            node.performClick()
+        }
+        compose.onNodeWithTag("fixture-diagnostics").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("source-account-advanced").performScrollTo().performClick()
+        compose.onNodeWithTag("fixture-diagnostics").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(1,library);assertEquals(1,switched);assertEquals(1,disconnected) }
+    }
+
     @Test fun shortLandscapeNavigationShowsEveryDestinationAndKeepsSelection() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val destinations = listOf(

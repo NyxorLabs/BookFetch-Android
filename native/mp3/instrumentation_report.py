@@ -82,6 +82,7 @@ LIBRARY_ACTION_TESTS = {("ru.nyxor.bookfetch.LibraryDownloadActionsTest", name) 
     "localLibraryFiltersCompletedRecordsAndRestoresSelectionAcrossSources",
     "localLibraryAlternateUsesExactSavedEditionAndExcludesExistingFormats",
     "localLibraryAlternateNoOtherFormatDisablesConfirm",
+    "requestedSourceLibraryOpensExactProviderAndKeepsSelection",
     "libraryFiltersUseTwoAlignedRowsOnNormalPhone",
     "libraryFiltersStackAtLargeFontAndRemainSelectable",
     "pagedLibraryRefreshFailureRetainsListAndAuthClearsIt",
@@ -121,6 +122,7 @@ SETTINGS_TESTS = {("ru.nyxor.bookfetch.CompactSettingsTest", name) for name in (
     "sharedCardKeepsEditionIdentityAndSeparateQuickActionAtLargeFont",
     "choicesShowOnlyCurrentValueUntilOpenedAndDisclosureKeepsActionsReachable",
     "groupedSettingsExposeExistingControlsAndSourceShortcuts",
+    "sourceAdvancedStartsCollapsedAndLargeActionsRemainReachable",
     "settingsSectionExpandsAndFitsLargeFont",
 )}
 EBOOK_TESTS |= SETTINGS_TESTS

@@ -206,6 +206,7 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     var unifiedQuery by rememberSaveable { mutableStateOf("") }
     val unifiedSourceIds=effectiveSearchSources(settings.searchSourceIds,searchSources)
     var catalogOpened by rememberSaveable { mutableStateOf<String?>(null) }
+    var requestedLibrarySource by rememberSaveable { mutableStateOf<String?>(null) }
     val openedProvider = catalogOpened?.let(app.providers::get)
     val catalogsScroll=rememberScrollState()
     val accountScroll=rememberScrollState()
@@ -298,7 +299,8 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                         queue=queue,settings=settings,scope=searchScope,
                                         onAccounts={ catalogOpened=it;selected=Page.CATALOGS.name },
                                         onDownloads={ selected=Page.DOWNLOADS.name },
-                                        onOpenDownload={id -> localDownloadTarget=id;selected=Page.DOWNLOADS.name})
+                                        onOpenDownload={id -> localDownloadTarget=id;selected=Page.DOWNLOADS.name},
+                                        requestedSourceId=requestedLibrarySource,onRequestedSourceHandled={requestedLibrarySource=null})
                                 }
                                 Page.CATALOGS,Page.SETTINGS -> {
                                     val scroll=if(page==Page.SETTINGS) settingsScroll else if(openedProvider!=null) accountScroll else catalogsScroll
@@ -308,7 +310,8 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                         if(page==Page.SETTINGS) SettingsScreen(app.settings,app.downloadStorage,settings,
                                             onOpenAccounts={catalogOpened=null;selected=Page.CATALOGS.name},
                                             onOpenSearch={selected=Page.SEARCH.name})
-                                        else CatalogsScreen(app.providers,app.accountUis,catalogCount,openedProvider?.id,{catalogOpened=it},onSourceLogin)
+                                        else CatalogsScreen(app.providers,app.accountUis,catalogCount,openedProvider?.id,{catalogOpened=it},onSourceLogin,
+                                            onSourceLibrary={id -> requestedLibrarySource=id;selected=Page.LIBRARY.name})
                                     }
                                 }
                             }

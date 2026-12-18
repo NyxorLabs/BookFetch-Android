@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
-    imageLoader: ImageLoader, onLogin: () -> Unit) {
+    imageLoader: ImageLoader, onLogin: () -> Unit,
+    onLibrary: (() -> Unit)?=null,diagnostics: @Composable ()->Unit = {}) {
     val state by account.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var legacyStatus by remember { mutableStateOf("loading") }
@@ -65,16 +66,7 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
             }
         )
     }
-    Text(stringResource(R.string.yandex_account), style = MaterialTheme.typography.titleMedium)
-    state.profile?.let { profile ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            profile.avatarUrl?.let { AsyncImage(model = it, imageLoader = imageLoader,
-                contentDescription = null, modifier = Modifier.size(56.dp)) }
-            Text(profile.name.ifBlank { stringResource(R.string.yandex_account) },
-                style = MaterialTheme.typography.titleMedium)
-        }
-    }
-    Text(stringResource(when(state.status) {
+    if(onLibrary==null) Text(stringResource(when(state.status) {
         "connected" -> R.string.yandex_id_connected
         "expired", "invalid" -> R.string.yandex_expired
         "error" -> R.string.yandex_profile_error
@@ -82,32 +74,42 @@ fun YandexAccountScreen(account: YandexIdAccount, legacyVault: YandexTokenVault,
         else -> R.string.catalog_account_disconnected
     }))
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    Button(onClick = onLogin, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(if (state.status == "connected") R.string.yandex_switch else R.string.yandex_sdk_login))
-    }
-    if (state.status != "empty" && !busy) {
-        OutlinedButton(onClick = { account.refresh() }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.yandex_profile_refresh))
+    if(state.status=="connected" && onLibrary!=null) {
+        SourceAccountLibrary(!busy,onLibrary)
+        SourceAccountActions(!busy,onLogin,{confirmDisconnect=true})
+    } else {
+        Button(onClick=onLogin,enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+            Text(stringResource(if(state.status=="connected") R.string.yandex_switch else R.string.yandex_sdk_login))
         }
-        OutlinedButton(onClick = { confirmDisconnect=true }, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.yandex_local_logout))
-        }
-    }
-    Text(stringResource(R.string.yandex_books_separate), style = MaterialTheme.typography.bodySmall)
-    HorizontalDivider()
-    Text(stringResource(R.string.account_diagnostics), style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.books_current_account_note), style = MaterialTheme.typography.bodySmall)
-    Text(stringResource(when(legacyStatus) {
-        "loading" -> R.string.yandex_probe_checking
-        "stored" -> R.string.catalog_export_token_stored
-        "expired" -> R.string.catalog_export_token_expired
-        "error" -> R.string.yandex_vault_error
-        else -> R.string.catalog_export_token_empty
-    }))
-    if (legacyStatus != "empty" && legacyStatus != "loading") {
-        OutlinedButton(enabled = !legacyBusy, onClick = { confirmLegacy=true }) {
-            Text(stringResource(R.string.yandex_legacy_clear))
+        if(state.status!="empty" && !busy) {
+            SourceAccountAction(stringResource(R.string.yandex_local_logout),"source-account-disconnect",true,{confirmDisconnect=true})
         }
     }
-    if (legacyError) Text(stringResource(R.string.yandex_vault_error), color = MaterialTheme.colorScheme.error)
+    SourceAccountAdvanced {
+        state.profile?.let { profile ->
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                profile.avatarUrl?.let { AsyncImage(model=it,imageLoader=imageLoader,
+                    contentDescription=null,modifier=Modifier.size(44.dp)) }
+                Text(profile.name.ifBlank { stringResource(R.string.yandex_account) },Modifier.weight(1f))
+            }
+        }
+        if(state.status!="empty" && !busy) {
+            SourceAccountAction(stringResource(R.string.yandex_profile_refresh),"source-account-refresh",true,{account.refresh()})
+        }
+        diagnostics()
+        Text(stringResource(R.string.account_diagnostics),style=MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.yandex_books_separate),style=MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.books_current_account_note),style=MaterialTheme.typography.bodySmall)
+        Text(stringResource(when(legacyStatus) {
+            "loading" -> R.string.yandex_probe_checking
+            "stored" -> R.string.catalog_export_token_stored
+            "expired" -> R.string.catalog_export_token_expired
+            "error" -> R.string.yandex_vault_error
+            else -> R.string.catalog_export_token_empty
+        }))
+        if(legacyStatus!="empty" && legacyStatus!="loading") {
+            SourceAccountAction(stringResource(R.string.yandex_legacy_clear),"source-account-clear-legacy",!legacyBusy,{confirmLegacy=true})
+        }
+        if(legacyError) Text(stringResource(R.string.yandex_vault_error),color=MaterialTheme.colorScheme.error)
+    }
 }
