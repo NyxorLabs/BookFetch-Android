@@ -45,7 +45,8 @@ data class DownloadJobEntity(
     val transcodeReusedChapters: Int? = null,
     val comicFormat: String? = null,
     @ColumnInfo(defaultValue = "'unknown'") val bookKind: String = legacyBookKind(providerId, bookId),
-    val ebookFormat: String? = null
+    val ebookFormat: String? = null,
+    val exportSnapshot: String? = null
 )
 
 /** Copy only transfer inputs; providers cannot access or mutate persisted queue state. */
@@ -91,12 +92,17 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 14, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 15, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_14_15 = object : Migration(14,15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN exportSnapshot TEXT")
+            }
+        }
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // Legacy records retain their original provider-specific default (EPUB).

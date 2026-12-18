@@ -68,7 +68,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     private val publicationJournal: PublicationJournal? = null,
     private val providers: ProviderRegistry = ProviderRegistry(),
     private val onFailure: (DownloadJobEntity)->Unit = {},
-    private val onFailureCleared: (String)->Unit = {}) {
+    private val onFailureCleared: (String)->Unit = {},
+    private val captureExportSnapshot: suspend (BookReference)->String? = { null }) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     // One lock for recovery, state changes and final removal.
@@ -289,7 +290,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             // Serialized with other queue writes. Existing IDs, outputs and cache ownership stay intact.
             if(dao.observeAll().first().any { row -> row.providerId==book.providerId &&
                 row.bookId==book.id && DownloadVariant.of(row)==variant }) return@withLock false
-            dao.upsert(candidate)
+            // Capture only when inserting a new edition/variant; duplicate requests
+            // and retries never replace the original storage snapshot.
+            dao.upsert(candidate.copy(exportSnapshot=captureExportSnapshot(book)))
             true
         }
         return inserted

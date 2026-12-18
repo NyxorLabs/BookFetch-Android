@@ -39,3 +39,6 @@ Owner found alpha.86 storage settings confusing despite CI 5/5, instrumentation 
 
 ## STORAGE-002B tag assistance — alpha.86.2
 Alpha.86.1 CI #169 PASS 5/5, instrumentation 65/65; owner generally accepts layout, requests clearer available tags. Alpha.86.2 adds field-specific insert-at-end dialogs with localized descriptions/examples and an all-tags reference; chapter tags insertable only into individual chapter names, episode tags reference-only pending SERIAL-002. Preserves existing preferences; publishing still disconnected. versionCode 2380; alpha.87 must use at least 2390. Expected instrumentation 66/66. RC HOLD.
+
+## STORAGE-002C1 — alpha.87
+Alpha.86.2 CI #170 PASS 5/5, instrumentation 66/66; owner accepts UI. C1 persists an immutable export snapshot with new queue entries (Room v15 nullable exportSnapshot; no backfill or destructive migration). New jobs use snapshot root, including explicit Downloads; old jobs keep legacy runtime root. Naming metadata and templates captured but not yet used by publication. C2 must implement nested single-file and audio publication with safe names, collision protection, recovery, actual chapter metadata, and tests. Do not mark STORAGE-002 complete yet. Expected instrumentation 67/67. RC HOLD.
