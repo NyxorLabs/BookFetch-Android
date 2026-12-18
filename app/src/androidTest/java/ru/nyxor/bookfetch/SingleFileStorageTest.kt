@@ -14,6 +14,48 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SingleFileStorageTest {
+    @Test fun customSingleFilePathsPreserveBytesAndCollisionSuffix() = kotlinx.coroutines.runBlocking {
+        assumeTrue(Build.VERSION.SDK_INT>=29)
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val storage=DownloadStorage(context,SettingsRepository(context))
+        val resolver=context.contentResolver
+        val fixture=File.createTempFile("storage-custom-",".bin",context.cacheDir)
+        val bytes=byteArrayOf(11,22,33)
+        fixture.writeBytes(bytes)
+        val folder="BookFetch-fixture-"+UUID.randomUUID()
+        val created=mutableListOf<Uri>()
+        try {
+            val snapshot=ExportJobSnapshot(null,ExportRule(custom=true,folders="{author}/{series}",name="{title}"),
+                mapOf("author" to folder,"series" to "Серия","title" to "Книга"))
+            for((index,stem) in listOf("Книга","Книга (1)").withIndex()) {
+                val id="fixture-"+index
+                val output=storage.withExportSnapshot(id,snapshot) {
+                    storage.saveEpub(null,"Legacy name",fixture,id) {}
+                }
+                val uri=Uri.parse(output.uri)
+                created.add(uri)
+                resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME,
+                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH),null,null,null)!!.use {
+                    assertTrue(it.moveToFirst())
+                    assertEquals(stem+".epub",it.getString(0))
+                    assertEquals("Download/"+folder+"/Серия/",it.getString(1))
+                }
+                assertArrayEquals(bytes,resolver.openInputStream(uri)!!.use { it.readBytes() })
+            }
+            // Same ID outside the scope must not inherit the previous plan.
+            val legacy=storage.saveEpub(null,folder+"-legacy",fixture,"fixture-0") {}
+            val uri=Uri.parse(legacy.uri)
+            created.add(uri)
+            resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)!!.use {
+                assertTrue(it.moveToFirst())
+                assertEquals(folder+"-legacy.epub",it.getString(0))
+            }
+        } finally {
+            for(uri in created.asReversed()) resolver.delete(uri,null,null)
+            fixture.delete()
+        }
+    }
+
     @Test fun duplicateMediaStoreBooksKeepExtensionAndOriginalContents() {
         assumeTrue(Build.VERSION.SDK_INT>=29)
         val context=InstrumentationRegistry.getInstrumentation().targetContext

@@ -27,6 +27,26 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     private val resolver = app.contentResolver
     private val audioPublishLock = Mutex()
     private val singleFileCreateLock = Any()
+    // Immutable per-job plans registered only for the lifetime of a transfer.
+    // Key by queue identity, never use a global current plan or thread-local.
+    private val exportPlans = java.util.concurrent.ConcurrentHashMap<String, ExportJobSnapshot>()
+
+    suspend fun <T> withExportSnapshot(jobId: String, snapshot: ExportJobSnapshot?, transfer: suspend () -> T): T {
+        if(snapshot==null) return transfer()
+        check(exportPlans.putIfAbsent(jobId,snapshot)==null)
+        try { return transfer() }
+        finally { exportPlans.remove(jobId,snapshot) }
+    }
+
+    private fun singleFilePlan(folder:String?, jobId:String?, extension:String, fallback:String):ExportPathTemplate.Result? {
+        val snapshot=jobId?.let { exportPlans[it] } ?: return null
+        if(snapshot.root!=folder) throw EpubFailure("folder")
+        if(!snapshot.rule.custom) return null
+        return try {
+            ExportPathTemplate.resolve(snapshot.rule.folders,snapshot.rule.name,snapshot.metadata,
+                extension.removePrefix("."),fallback)
+        } catch(_:IllegalArgumentException) { throw EpubFailure("folder") }
+    }
 
     fun requiresLegacyPermission(folder: String?): Boolean =
         folder == null && Build.VERSION.SDK_INT <= 28 &&
@@ -59,10 +79,15 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     private fun writeDocument(folder: String, name: String, mime: String, keep: Boolean,
-        write: (OutputStream) -> Unit): Uri {
-        val parent = treeDirectory(folder)
+        folders:List<String>, write: (OutputStream) -> Unit): Uri {
         val uri = synchronized(singleFileCreateLock) {
-            val children=DocumentsContract.buildChildDocumentsUriUsingTree(Uri.parse(folder),DocumentsContract.getDocumentId(parent))
+            val tree=Uri.parse(folder)
+            var parent=treeDirectory(folder)
+            // Empty newly created ancestors may remain after a failed transfer.
+            // Never recursively delete a shared export directory.
+            val created=mutableListOf<String>()
+            for(part in folders) parent=safParent(tree,parent,part,created)
+            val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getDocumentId(parent))
             val free=SingleFileNames.available(name,visibleNames(children,DocumentsContract.Document.COLUMN_DISPLAY_NAME))
             publicationCreate { DocumentsContract.createDocument(resolver,parent,mime,free) }
         }
@@ -83,9 +108,9 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
 
     @RequiresApi(29)
     private fun writeDownloads(name: String, mime: String, keep: Boolean,
-        write: (OutputStream) -> Unit): Uri {
+        folders:List<String>, write: (OutputStream) -> Unit): Uri {
         val collection=MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        val relative=Environment.DIRECTORY_DOWNLOADS + "/"
+        val relative=(listOf(Environment.DIRECTORY_DOWNLOADS)+folders).joinToString("/")+"/"
         val uri=synchronized(singleFileCreateLock) {
             val occupied=visibleNames(collection,MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.RELATIVE_PATH+"=?",arrayOf(relative))
@@ -115,10 +140,22 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     @Suppress("DEPRECATION")
-    private fun writeLegacy(name: String, keep: Boolean, write: (OutputStream) -> Unit): Uri {
+    private fun writeLegacy(name: String, keep: Boolean, folders:List<String>, write: (OutputStream) -> Unit): Uri {
         if (requiresLegacyPermission(null)) throw EpubFailure("folder")
-        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (!dir.isDirectory && !dir.mkdirs()) throw EpubFailure("folder")
+        val root = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile
+        if (!root.isDirectory && !root.mkdirs()) throw EpubFailure("folder")
+        val dir=synchronized(singleFileCreateLock) {
+            var parent=root
+            for(part in folders) {
+                val child=File(parent,part)
+                if(child.canonicalFile!=child.absoluteFile || !child.path.startsWith(root.path+File.separator))
+                    throw EpubFailure("folder")
+                if(!child.isDirectory && !child.mkdir() && !child.isDirectory) throw EpubFailure("folder")
+                if(child.canonicalFile!=child.absoluteFile) throw EpubFailure("folder")
+                parent=child
+            }
+            parent
+        }
         var index = 0
         var file: File
         do {
@@ -136,13 +173,13 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     private fun write(folder: String?, name: String, mime: String, keep: Boolean,
-        content: (OutputStream) -> Unit): Uri {
+        folders:List<String> = emptyList(),content: (OutputStream) -> Unit): Uri {
         if (!hasAccess(folder)) throw EpubFailure("folder")
         return try {
             when {
-                folder != null -> writeDocument(folder, name, mime, keep, content)
-                Build.VERSION.SDK_INT >= 29 -> writeDownloads(name, mime, keep, content)
-                else -> writeLegacy(name, keep, content)
+                folder != null -> writeDocument(folder, name, mime, keep, folders, content)
+                Build.VERSION.SDK_INT >= 29 -> writeDownloads(name, mime, keep, folders, content)
+                else -> writeLegacy(name, keep, folders, content)
             }
         } catch (e: CancellationException) { throw e }
         catch (e: EpubFailure) { throw e }
@@ -150,7 +187,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     fun saveEpub(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =
-        saveFile(folder, fileStem, file, ".epub", "application/epub+zip", check).also {
+        saveFile(folder, fileStem, file, ".epub", "application/epub+zip", jobId, check).also {
             recordPublication(jobId,it)
         }
 
@@ -164,7 +201,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         check()
         beforePublish()
         check()
-        return saveFile(folder,fileStem,file,format.extension,format.mediaType,check).also {
+        return saveFile(folder,fileStem,file,format.extension,format.mediaType,jobId,check).also {
             recordPublication(jobId,it)
         }
     }
@@ -189,27 +226,30 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
     }
 
     fun saveCbz(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =
-        saveFile(folder,fileStem,file,".cbz","application/vnd.comicbook+zip",check).also {
+        saveFile(folder,fileStem,file,".cbz","application/vnd.comicbook+zip",jobId,check).also {
             recordPublication(jobId,it)
         }
 
     fun savePdf(folder: String?, fileStem: String, file: File, jobId: String? = null, check: () -> Unit): SavedEpub =
-        saveFile(folder,fileStem,file,".pdf","application/pdf",check).also { recordPublication(jobId,it) }
+        saveFile(folder,fileStem,file,".pdf","application/pdf",jobId,check).also { recordPublication(jobId,it) }
 
     /** Publish an already validated original audio archive. No extraction. */
     fun saveAudioZip(folder: String?, fileStem: String, file: File, jobId: String? = null,
         check: () -> Unit): SavedEpub {
         if (!file.isFile || file.name != "01.zip" || file.length() <= 0) throw EpubFailure("audio_invalid")
-        return saveFile(folder,fileStem,file,".zip","application/zip",check).also { recordPublication(jobId,it) }
+        return saveFile(folder,fileStem,file,".zip","application/zip",jobId,check).also { recordPublication(jobId,it) }
     }
 
     private fun recordPublication(jobId: String?, output: SavedEpub) {
         if (publicationJournal != null) publicationJournal.record(requireNotNull(jobId),output)
     }
 
-    private fun saveFile(folder: String?, fileStem: String, file: File, extension: String, mime: String, check: () -> Unit): SavedEpub {
+    private fun saveFile(folder: String?, fileStem: String, file: File, extension: String, mime: String, jobId:String?,check: () -> Unit): SavedEpub {
         val size = file.length()
-        val uri = write(folder, EpubMetadata.fileStem(fileStem, emptyList()) + extension, mime, true) { output ->
+        val legacyStem=EpubMetadata.fileStem(fileStem,emptyList())
+        val plan=singleFilePlan(folder,jobId,extension,legacyStem)
+        check()
+        val uri = write(folder,plan?.fileName ?: legacyStem+extension,mime,true,plan?.folders.orEmpty()) { output ->
             file.inputStream().use { input ->
                 val buffer = ByteArray(65536)
                 while (true) {
@@ -252,8 +292,10 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
         val matches = mutableListOf<Pair<String, String>>()
         resolver.query(children, fields, null, null, null)?.use { cursor ->
             while (cursor.moveToNext()) {
-                if (cursor.getString(1) == name) matches.add(cursor.getString(0) to cursor.getString(2))
+                if (cursor.getString(1).equals(name,ignoreCase=true)) matches.add(cursor.getString(0) to cursor.getString(2))
             }
+            if(cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING,false) ||
+                cursor.extras.containsKey(DocumentsContract.EXTRA_ERROR)) throw EpubFailure("folder")
         } ?: throw EpubFailure("folder")
         if (matches.size > 1 || matches.any { it.second != DocumentsContract.Document.MIME_TYPE_DIR })
             throw EpubFailure("folder")
@@ -613,7 +655,7 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
                     val file = File(path)
                     val canonical = file.canonicalFile
                     // Refuse links, changed sizes, directories and non-output paths.
-                    if (canonical != file.absoluteFile || canonical.parentFile != directory ||
+                    if (canonical != file.absoluteFile || !canonical.path.startsWith(directory.path + File.separator) ||
                         !(file.name.endsWith(".epub", ignoreCase = true) || file.name.endsWith(".fb2", ignoreCase = true) || file.name.endsWith(".cbz", ignoreCase = true) || file.name.endsWith(".pdf", ignoreCase = true) || file.name.endsWith(".zip", ignoreCase = true)) ||
                         !file.isFile || file.length() != expectedBytes || !file.delete())
                         throw EpubFailure("delete_file")

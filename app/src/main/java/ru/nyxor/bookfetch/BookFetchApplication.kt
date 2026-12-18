@@ -26,11 +26,14 @@ class BookFetchApplication : Application() {
     val downloadQueue by lazy {
         val handlers = modules.transferIds.associateWith {
             DownloadHandler { job, progress ->
-                val folder = if(job.exportSnapshot==null) settings.settings.first().folderUri else {
-                    try { ExportJobSnapshot.decode(job.exportSnapshot).root }
+                val snapshot=job.exportSnapshot?.let {
+                    try { ExportJobSnapshot.decode(it) }
                     catch(_: Exception) { throw EpubFailure("folder") }
                 }
-                modules.download(job.toProviderDownloadRequest(), folder, progress)
+                val folder=if(snapshot==null) settings.settings.first().folderUri else snapshot.root
+                downloadStorage.withExportSnapshot(job.id,snapshot) {
+                    modules.download(job.toProviderDownloadRequest(),folder,progress)
+                }
             }
         }
         DownloadQueue(database.downloads(), handlers, deleteOutput = downloadStorage::deleteSavedOutput,

@@ -1,6 +1,6 @@
 <resources>
     <string name="export_templates">Шаблоны сохранения</string>
-    <string name="export_pending_note">Новые задания используют выбранную папку. Шаблоны имён пока только для предпросмотра.</string>
+    <string name="export_pending_note">Новые задания используют выбранную папку. Шаблоны действуют для одиночных файлов; аудиогруппы пока сохраняются со стандартными именами.</string>
     <string name="export_mode">Правила</string>
     <string name="export_common">Общие правила</string>
     <string name="export_separate">Раздельно по типам</string>
