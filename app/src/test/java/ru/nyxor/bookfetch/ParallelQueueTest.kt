@@ -26,6 +26,90 @@ class ParallelQueueTest {
         }
     }
 
+    @Test fun yandexSingleFileNetworkFailureKeepsVerifiedPartialAndSnapshot() = runBlocking {
+        withTimeout(10000) {
+            val root = java.nio.file.Files.createTempDirectory("queue-partial-resume").toFile()
+            try {
+                val cache = EpubPartialCache(root)
+                for ((kind,format) in listOf("TextBook" to null,"ComicBook" to "cbz","ComicBook" to "pdf")) {
+                    val dao = FakeDao()
+                    var attempts = 0
+                    val queue = DownloadQueue(dao,mapOf("yandex" to DownloadHandler { job, progress ->
+                        attempts++
+                        val binding=cache.identity(job.bookId,"synthetic-account")
+                        assertEquals("fixture-export-snapshot",job.exportSnapshot)
+                        if (attempts == 1) {
+                            cache.begin(job.id,binding,"\"fixture-v1\"",6)
+                            cache.file(job.id).writeBytes(byteArrayOf(1,2,3))
+                            // Persisted UI progress can lag the actual private file.
+                            progress(EpubProgress("download",1,6))
+                            throw EpubFailure("network")
+                        }
+                        assertEquals(PartialTransfer(3,6,"\"fixture-v1\""),cache.load(job.id,binding))
+                        assertArrayEquals(byteArrayOf(1,2,3),cache.file(job.id).readBytes())
+                        assertEquals(3L,job.bytesDownloaded)
+                        SavedEpub("content://fixture/"+job.id,6)
+                    }),deleteOutput={_,_->error("Unexpected published output deletion")},
+                        clearPartial={ cache.clear(it) },
+                        readPartial={ id ->
+                            val partial=cache.load(id)
+                            if(partial==null) { cache.clear(id); 0L to null } else partial.bytes to partial.total
+                        },captureExportSnapshot={ "fixture-export-snapshot" })
+                    val book=BookReference("yandex","$kind:fixture","Fixture",kind=kind)
+                    assertTrue(queue.enqueue(book,true,comicFormat=format))
+                    queue.runUntilIdle()
+                    val failed=dao.observeAll().first().single()
+                    assertEquals(QueueStates.FAILED,failed.state)
+                    assertEquals("network",failed.errorCode)
+                    assertEquals(3L,failed.bytesDownloaded)
+                    assertEquals(6L,failed.totalBytes)
+                    assertTrue(QueueStates.canResume(failed))
+                    assertNotNull(cache.load(failed.id))
+                    queue.resume(failed.id)
+                    queue.runUntilIdle()
+                    val completed=dao.observeAll().first().single()
+                    assertEquals(failed.id,completed.id)
+                    assertEquals(failed.exportSnapshot,completed.exportSnapshot)
+                    assertEquals(QueueStates.COMPLETED,completed.state)
+                    assertEquals(2,attempts)
+                    assertFalse(cache.file(failed.id).exists())
+                }
+            } finally { root.deleteRecursively() }
+        }
+    }
+
+    @Test fun startupReconcilesSingleFilePartialInventoryWithoutChangingCompletedHistory() = runBlocking {
+        withTimeout(10000) {
+            val root=java.nio.file.Files.createTempDirectory("queue-partial-recovery").toFile()
+            try {
+                val dao=FakeDao()
+                val cache=EpubPartialCache(root)
+                val interrupted=DownloadJobEntity(java.util.UUID.randomUUID().toString(),"yandex",
+                    "TextBook:interrupted","Fixture",createdAt=1,state=QueueStates.INTERRUPTED,
+                    bytesDownloaded=1,totalBytes=8,exportAuthorized=true,exportSnapshot="fixture-snapshot")
+                val failed=interrupted.copy(id=java.util.UUID.randomUUID().toString(),
+                    bookId="TextBook:failed",state=QueueStates.FAILED,stage="download",errorCode="network",
+                    bytesDownloaded=5)
+                val ready=interrupted.copy(id=java.util.UUID.randomUUID().toString(),
+                    state=QueueStates.COMPLETED,bytesDownloaded=8,outputUri="content://fixture/already-saved")
+                for(row in listOf(interrupted,failed,ready)) dao.upsert(row)
+                cache.begin(interrupted.id,cache.identity(interrupted.bookId,"synthetic-account"),"\"v1\"",8)
+                cache.file(interrupted.id).writeBytes(byteArrayOf(1,2,3,4))
+                val queue=DownloadQueue(dao,mapOf("yandex" to DownloadHandler { _,_->error("Unexpected transfer") }),
+                    deleteOutput={_,_->error("Unexpected published output deletion")},
+                    clearPartial={cache.clear(it)},readPartial={ id ->
+                        val partial=cache.load(id)
+                        if(partial==null) { cache.clear(id); 0L to null } else partial.bytes to partial.total
+                    })
+                queue.runUntilIdle()
+                assertEquals(interrupted.copy(bytesDownloaded=4),dao.find(interrupted.id))
+                assertEquals(failed.copy(bytesDownloaded=0,totalBytes=null),dao.find(failed.id))
+                assertFalse(QueueStates.canResume(requireNotNull(dao.find(failed.id))))
+                assertEquals(ready,dao.find(ready.id))
+            } finally { root.deleteRecursively() }
+        }
+    }
+
     @Test fun alternateEbookFormatsPreserveOriginalCompletedJobAndRejectExactDuplicates()=runBlocking {
         withTimeout(10000) {
             val dao=FakeDao()

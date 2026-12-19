@@ -4,6 +4,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class QueueStatesTest {
+    @Test fun yandexDefaultBookAndComicRetainOnlyRecoverableTransferFailures() {
+        val base = DownloadJobEntity("job","yandex","TextBook:fixture","Fixture",
+            state=QueueStates.FAILED,createdAt=1,bytesDownloaded=10,exportAuthorized=true)
+        val variants = listOf(base,
+            base.copy(bookId="ComicBook:fixture",bookKind="ComicBook",comicFormat="cbz"),
+            base.copy(bookId="ComicBook:fixture",bookKind="ComicBook",comicFormat="pdf"))
+        for (row in variants) {
+            for (code in listOf("network","rate","storage_full")) {
+                assertTrue(code,QueueStates.canResume(row.copy(errorCode=code)))
+            }
+            for (code in listOf("books_403","denied","protected","invalid","publication_uncertain")) {
+                assertFalse(code,QueueStates.canResume(row.copy(errorCode=code)))
+            }
+            assertFalse(QueueStates.canResume(row.copy(errorCode="network",bytesDownloaded=0)))
+        }
+    }
+
     @Test fun originalEbookMayResumeTransientFailureButNotDenial() {
         val row=DownloadJobEntity("job","fixture","book","Fixture",createdAt=1,
             state=QueueStates.FAILED,bookKind=ru.nyxor.bookfetch.provider.BookKind.TEXT,
