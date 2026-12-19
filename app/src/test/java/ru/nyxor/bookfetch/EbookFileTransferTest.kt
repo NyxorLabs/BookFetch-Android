@@ -168,4 +168,20 @@ class EbookFileTransferTest {
             assertFalse(f.cache.file(job.id).exists())
         }
     }
+
+    @Test fun requestTimeoutIsTransient() {
+        val timeout=Fixture(temp.newFolder()) { response(it,408,byteArrayOf()) }
+        assertEquals("network",assertThrows(EpubFailure::class.java) {
+            runBlocking { timeout.transfer.fetch(job,grant()) {} }
+        }.code)
+    }
+
+    @Test fun localProgressIoFailureIsNotRetriedAsNetwork() {
+        val f=Fixture(temp.newFolder()) { response(it,200,payload) }
+        val error=assertThrows(EpubFailure::class.java) {
+            runBlocking { f.transfer.fetch(job,grant()) { throw java.io.IOException("local write") } }
+        }
+        assertEquals("epub_prepare",error.code)
+        assertEquals(1,f.requests.size)
+    }
 }
