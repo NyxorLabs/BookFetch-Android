@@ -34,7 +34,7 @@
 | UI-002 | Карточки загрузок, прогресс и действия | alpha.70.3 — CI #119 PASS; .70.3.1 — CI #120 PASS, физический QA ожидается |
 | UI-003 | Настройки, единый компактный стиль | alpha.70.4 — код внесён, CI ожидается |
 | STORAGE-002 | Независимые папки и шаблоны для трёх типов | alpha.87.3-qa: CI PASS 5/5; Attempt-03 — 6/6 synthetic API 29 AVD probes PASS. Физическая/live-provider приёмка и открытые вопросы Attempt-01/02 остаются; RC HOLD; [отчёт](https://github.com/NyxorLabs/BookFetch-QA/blob/3ca9e81f89ab5d63ef6c3c2190b55fa5b8eda799/android/1.2.0-alpha.87.3-qa/attempt-03/REPORT.md) |
-| TRANSFER-002 | Надёжность загрузок и восстановления | alpha.88: A — сохранение пригодных частичных EPUB/CBZ и сверка кэша при запуске. [RED 3/3](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50428292353); целевой GREEN; полный host 277/278 — старый тест границы вложенности исправлен, повторный CI и независимая приёмка ожидаются; RC HOLD. |
+| TRANSFER-002 | Надёжность загрузок и восстановления | alpha.88: A — сохранение пригодных частичных EPUB/CBZ и сверка кэша при запуске. [RED 3/3](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50428292353); целевой и полный host PASS; [CI 5/5](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50429445532), Android 69/69, signed APK готов. Независимая приёмка ожидается; RC HOLD. |
 | AUDIO-003 | Независимые от исходника профили M4A/M4B/MP3, объединение и разбиение | alpha.70.6 и последующие .70.x |
 | SERIAL-002 | Раздельные EPUB эпизоды | Сохранено в плане; не включено автоматически в обязательный состав 1.2.0 |
 | RELEASE-1.2.0 | Полный QA, аудит, RC и стабильный выпуск | alpha.71 → RC → Stable |

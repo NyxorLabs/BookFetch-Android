@@ -1,5 +1,5 @@
 # BookFetch Android — передача разработки между чатами
-Обновлено: 2026-12-10.
+Обновлено: 2026-12-19.
 ## Начало каждого нового чата
 1. Прочитать [актуальный план](DEVELOPMENT-1.2.0.md), [ROADMAP](ROADMAP.md), [требования экспорта](EXPORT-SETTINGS.md) и этот файл из актуальной рабочей ветки.
 2. Проверить фактический head ветки feature/litres-001, последнюю версию app/build.gradle.kts и CI, не полагаться на запомненный SHA. Не менять main.
@@ -70,3 +70,9 @@ Alpha.87.2 CI #173 failed ebook-integration (68/69); new audio group publication
 ### TRANSFER-002A — first CI result and host-test correction
 
 [Run 50428722035](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50428722035) on `7e88f22a3c11d1ce642c3fef88977a9ca89cdd02`: **4/5 jobs**, Android instrumentation 69/69 PASS; combined targeted host regression PASS (including the three RED tests); full host regression **277/278 PASS**, failed `AudioDirectoryLedgerTest.rejectsDuplicateAndUnboundedDirectoryRecords`. The unmodified STORAGE-002C2b production ledger explicitly permits up to 12 directory entries, but the older test still expected 4 entries to throw. Correct the fixture to check 12 accepted with an exact round trip, 13 rejected on encoding and decoding, and keep duplicate rejection. No runtime, directory limit or publication logic change in the correction. Signing was skipped after the full host failure, so this test-only repair retains alpha.88 and versionCode 2430. Re-run the five-job CI; RC HOLD.
+
+### TRANSFER-002A — final CI (19.12.2026)
+
+- Candidate `1.2.0-alpha.88-qa` (2430), exact signed source commit `b450a411423604411b504b83e8f8a15d4e20be1a`. [CI 50429445532](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50429445532): **5/5 PASS** (yandex, litres, all, empty, ebook-integration); targeted host regressions and full combined host suite PASS, Android API 29 instrumentation **69/69 PASS**.
+- Signed all-provider QA artifact [17285887028](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50429445532/artifacts/17285887028), verified package/version and signer by CI, includes APK/checksums; matching [LAME source artifact 17285841344](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50429445532/artifacts/17285841344). APK was not installed on a real device or live account. The test-only directory boundary repair did not alter candidate runtime or version.
+- TRANSFER-002A implementation and CI accepted for continuation, not physical or live-provider acceptance. Next: review TRANSFER-002B (bounded transient reconnect/retry and failure classification for single-file/serial transfers, with cancellation and rights checks unchanged); do not repeat already-passed A probes absent defect. UI-084 and final independent QA remain pending. STORAGE-002 Attempt-01 LitRes/DataStore deviation stays open. RC HOLD; do not merge main/publish release.
