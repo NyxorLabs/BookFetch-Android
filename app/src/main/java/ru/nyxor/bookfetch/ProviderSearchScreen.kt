@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -608,8 +609,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         return
     }
     val editionCounts=remember(books) { books.groupingBy { listOf(it.providerId,it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
-    LazyColumn(modifier=modifier,state=scroll,contentPadding=PaddingValues(if(unified!=null) 12.dp else 20.dp),
-        verticalArrangement=Arrangement.spacedBy(if(unified!=null) 6.dp else 16.dp)) {
+    val searchItems: LazyListScope.() -> Unit = {
         item(key="search-header",contentType="header") {
             if (unified != null) {
                 UnifiedSearchHeader(unified,registry,sources,selectedIds,query,onQueryChange,
@@ -823,6 +823,16 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     }
                 }
             }
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (unified != null) UnifiedSearchPendingPage(unified, registry)
+        LazyColumn(
+            modifier = Modifier.weight(1f).then(modifier),
+            state = scroll,
+            contentPadding = PaddingValues(if (unified != null) 12.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (unified != null) 6.dp else 16.dp),
+            content = searchItems
+        )
     }
 }
 

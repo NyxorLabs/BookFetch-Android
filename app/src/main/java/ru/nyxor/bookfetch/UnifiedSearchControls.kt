@@ -20,7 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -202,8 +205,10 @@ internal fun UnifiedSearchHeader(session: UnifiedSearchSession, registry: Provid
                 session.category=SearchType.ALL
             }) { Text(stringResource(R.string.search_options_reset)) }
         }
-        if (session.busy) OutlinedButton(onClick={session.cancel()}) { Text(stringResource(R.string.search_cancel_action)) }
-        if (session.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (session.busy && session.pendingFooter == null) {
+            OutlinedButton(onClick={session.cancel()}) { Text(stringResource(R.string.search_cancel_action)) }
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
         if (session.settingsError) Text(stringResource(R.string.settings_error),color=MaterialTheme.colorScheme.error)
         if (sourceOpenError || session.failure!=null) Text(stringResource(R.string.search_failed),color=MaterialTheme.colorScheme.error)
         snapshot?.let { active ->
@@ -259,6 +264,37 @@ private fun SourceSearchStatusText(name: String, results: SearchResults, unsuppo
         color=if(results.status==SearchStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Keep page progress in the viewport when any source inserts results above the footer. */
+@Composable
+internal fun UnifiedSearchPendingPage(session: UnifiedSearchSession, registry: ProviderRegistry) {
+    val pending = session.pendingFooter ?: return
+    val language = LocalConfiguration.current.locales[0].language
+    val retrySource = pending.sources.singleOrNull()?.let(registry::get)?.takeIf { pending.retry }
+    val label = if (retrySource == null) stringResource(R.string.search_loading_more)
+        else stringResource(R.string.search_retrying_source, retrySource.displayName(language))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            Modifier.weight(1f).testTag("multi-page-progress")
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
+        TextButton(
+            onClick = session::cancel,
+            modifier = Modifier.widthIn(max = 144.dp).heightIn(min = 48.dp).testTag("multi-next-cancel")
+        ) {
+            Text(stringResource(R.string.search_cancel_request))
+        }
+    }
+}
+
 @Composable
 internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: ProviderRegistry,
     selectedIds: Set<String>,query: String,scope: CoroutineScope,
@@ -278,11 +314,7 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
             .heightIn(min=48.dp).testTag("multi-next-all"),onClick={
                 session.more(registry,selectedIds,query,moreIds,false,scope,onPage)
             }) {
-                if(paging) {
-                    CircularProgressIndicator(Modifier.size(18.dp).testTag("multi-next-progress"),strokeWidth=2.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(stringResource(if(paging) R.string.search_loading_more else R.string.series_load_more))
+                Text(stringResource(R.string.series_load_more))
             }
         snapshot.sources.forEach { (id,source) ->
             val provider=registry.get(id) ?: return@forEach
@@ -301,17 +333,8 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
                 .heightIn(min=48.dp).testTag("multi-next-"+id),onClick={
                     session.more(registry,selectedIds,query,setOf(id),true,scope,onPage)
                 }) {
-                    if(retrying) {
-                        CircularProgressIndicator(Modifier.size(18.dp).testTag("multi-retry-progress-"+id),strokeWidth=2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(if(retrying) stringResource(R.string.search_retrying_source,provider.displayName(language))
-                        else stringResource(R.string.search_retry_source,provider.displayName(language)))
+                    Text(stringResource(R.string.search_retry_source,provider.displayName(language)))
                 }
-        }
-        if(pending!=null) TextButton(onClick={session.cancel()},
-            modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("multi-next-cancel")) {
-            Text(stringResource(R.string.search_cancel_request))
         }
     }
 }

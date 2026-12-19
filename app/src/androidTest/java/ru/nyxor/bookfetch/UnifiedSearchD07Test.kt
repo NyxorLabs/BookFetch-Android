@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -73,6 +75,14 @@ class UnifiedSearchD07Test {
     private fun footer(tag: String): SemanticsNodeInteraction {
         compose.onNodeWithTag("qa-d07").performScrollToKey("search-unified-more")
         return compose.onNodeWithTag(tag).performScrollTo()
+    }
+
+    private fun pageProgress(label: String) {
+        compose.onNodeWithTag("multi-page-progress").assertIsDisplayed()
+            .assertTextContains(label)
+            .assert(SemanticsMatcher.expectValue(
+                SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test fun delayedSearchCancellationRetryAndPagingKeepFrozenCyrillicQuery() {
@@ -179,15 +189,13 @@ class UnifiedSearchD07Test {
         footer("multi-next-all").assertIsEnabled().performClick()
         compose.waitUntil(10000) { nextStarted.isCompleted && session.busy }
         footer("multi-next-all").assertIsDisplayed().assertIsNotEnabled()
-            .assertTextContains(app.getString(R.string.search_loading_more))
-        compose.onNodeWithTag("multi-next-progress",useUnmergedTree=true).assertIsDisplayed()
-        footer("multi-next-cancel").assertIsEnabled()
+        pageProgress(app.getString(R.string.search_loading_more))
+        compose.onNodeWithTag("multi-next-cancel").assertIsDisplayed().assertIsEnabled()
         compose.runOnIdle {
             assertEquals(setOf(aFirst, bFirst), session.snapshot!!.books.toSet())
             assertEquals(2,a.requests.size)
             assertFalse(session.pendingFooter!!.retry)
         }
-        headerText(app.getString(R.string.search_cancel_action)).assertIsDisplayed()
         releaseNext.complete(Unit)
         compose.waitUntil(10000) {
             !session.busy && session.snapshot?.books?.size == 3
@@ -267,7 +275,7 @@ class UnifiedSearchD07Test {
         loadMore.assertTextContains(app.getString(R.string.series_load_more))
             .performTouchInput { click() }
         compose.waitUntil(10000) { fastStarted.isCompleted && slowStarted.isCompleted }
-        loadMore.assertIsNotEnabled().performTouchInput { click() }
+        footer("multi-next-all").assertIsNotEnabled().performTouchInput { click() }
         compose.runOnIdle {
             assertEquals(2, fast.requests.size)
             assertEquals(2, slow.requests.size)
@@ -278,9 +286,7 @@ class UnifiedSearchD07Test {
         compose.waitUntil(10000) { session.busy && session.snapshot?.books?.size == 22 }
         // Check the current viewport after the fast page moves the lazy footer.
         // Scrolling to a progress node here would hide the defect.
-        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
-            .assertIsDisplayed()
-        compose.onNodeWithText(app.getString(R.string.search_loading_more)).assertIsDisplayed()
+        pageProgress(app.getString(R.string.search_loading_more))
         compose.runOnIdle {
             assertEquals(2, fast.requests.size)
             assertEquals(2, slow.requests.size)
@@ -288,12 +294,14 @@ class UnifiedSearchD07Test {
 
         releaseError.complete(Unit)
         compose.waitUntil(10000) { !session.busy }
+        compose.onNodeWithTag("multi-page-progress").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals((listOf(first, other) + extra).toSet(), session.snapshot!!.books.toSet())
         }
         footer("multi-footer-status-b").assertTextContains(app.getString(R.string.search_network), substring = true)
         footer("multi-next-b").assertIsEnabled().performClick()
         compose.waitUntil(10000) { session.busy && slow.requests.size == 3 }
+        pageProgress(app.getString(R.string.search_retrying_source, "Fixture b"))
         releaseRetry.complete(Unit)
         compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size == 23 }
         compose.runOnIdle {
@@ -301,6 +309,7 @@ class UnifiedSearchD07Test {
             assertEquals(listOf(null, "a-page"), fast.requests.map { it.cursor })
             assertEquals(listOf(null, "b-page", "b-page"), slow.requests.map { it.cursor })
         }
+        compose.onNodeWithTag("multi-page-progress").assertDoesNotExist()
         compose.onNodeWithTag("multi-footer-status-b").assertDoesNotExist()
         footer("multi-next-all").assertIsEnabled()
     }
@@ -350,6 +359,7 @@ class UnifiedSearchD07Test {
                 val density=LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density,2f)) {
                     Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
+                        UnifiedSearchPendingPage(session, registry)
                         UnifiedSearchFooter(session,registry,ids,term,scope,{})
                     }
                 }
@@ -367,8 +377,7 @@ class UnifiedSearchD07Test {
         control("multi-next-all").assertIsEnabled().performClick()
         compose.waitUntil(10000) { pending.isCompleted && session.busy }
         control("multi-next-all").assertIsNotEnabled()
-            .assertTextContains(app.getString(R.string.search_loading_more))
-        compose.onNodeWithTag("multi-next-progress",useUnmergedTree=true).assertIsDisplayed()
+        pageProgress(app.getString(R.string.search_loading_more))
         target("multi-next-cancel")
         compose.runOnIdle {
             session.more(registry,ids,term,ids,false,scope)
@@ -391,8 +400,7 @@ class UnifiedSearchD07Test {
         control("multi-next-a").assertIsEnabled().performClick()
         compose.waitUntil(10000) { retryPending.isCompleted && session.busy }
         control("multi-next-a").assertIsNotEnabled()
-            .assertTextContains(app.getString(R.string.search_retrying_source,"Fixture a"))
-        compose.onNodeWithTag("multi-retry-progress-a",useUnmergedTree=true).assertIsDisplayed()
+        pageProgress(app.getString(R.string.search_retrying_source, "Fixture a"))
         control("multi-next-cancel").assertIsEnabled()
         releaseRetry.complete(Unit)
         compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size==2 }
