@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.graphicsLayer
@@ -128,7 +129,10 @@ internal fun SettingsSection(id: String,title: String,summary: String,icon: Imag
             val titleStyle=if(density.fontScale>=1.8f) MaterialTheme.typography.titleSmall else normalTitleStyle
             val titleWidth=with(density) { measurer.measure(title,style=titleStyle,softWrap=false).size.width.toDp() }
             BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min=64.dp)
-                .testTag("settings-section-"+id).semantics { stateDescription=state }
+                .testTag("settings-section-"+id).semantics {
+                    heading()
+                    stateDescription=state
+                }
                 .clickable(role=Role.Button,onClick={expanded=!expanded})) {
                 if(maxWidth>=titleWidth+100.dp && density.fontScale<1.8f) {
                     Row(Modifier.fillMaxWidth().align(Alignment.Center).padding(horizontal=12.dp,vertical=10.dp),

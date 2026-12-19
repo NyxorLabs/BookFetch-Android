@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
@@ -110,7 +111,9 @@ internal fun CompactBottomNavigation(selectedName: String, onSelect: (String) ->
     val longest = labels.maxOf { measurer.measure(it, style = style).size.width }
     val labelWidth = with(density) { longest.toDp() }
     Surface(color = NavigationBarDefaults.containerColor) {
-        BoxWithConstraints(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(
+            WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
             val fiveFit = maxWidth >= (labelWidth + 8.dp) * 5
             if (fiveFit && density.fontScale < 1.8f) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(),
@@ -221,8 +224,12 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
     // Do not attach a restored history/list position to an initial empty snapshot.
     val jobs=queue.jobs.collectAsStateWithLifecycle(initialValue=null as List<DownloadJobEntity>?)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide=maxWidth>=600.dp
-        val shortWide=wide && maxHeight<480.dp
+        val shortWindow=maxHeight<480.dp
+        val wide=maxWidth>=600.dp || (shortWindow && maxWidth>=400.dp && maxWidth>maxHeight)
+        val labeledRail=wide && (maxHeight<600.dp || LocalDensity.current.fontScale>=1.3f)
+        val railLimit=maxWidth * 0.38f
+        val bottomLimit=if(shortWindow) maxHeight * 0.45f else maxHeight
+        val safeBars=WindowInsets.systemBars.union(WindowInsets.displayCutout)
         val navLabels = Page.entries.map { stringResource(it.title) }
         val navStyle = MaterialTheme.typography.labelMedium
         val navMeasurer = rememberTextMeasurer()
@@ -233,11 +240,14 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
         Scaffold(
             // The route already has a heading. On short landscape windows,
             // reclaim the redundant app bar and let Scaffold apply safe insets.
-            topBar={if(!shortWide) TopAppBar(title={Text(stringResource(R.string.app_name))},
+            contentWindowInsets=safeBars,
+            topBar={if(!shortWindow) TopAppBar(title={Text(stringResource(R.string.app_name))},
                 expandedHeight=if(page==Page.SEARCH && useUnifiedSearch) 48.dp else 64.dp)},
             bottomBar={
                 if (!wide) {
-                    if (compactLabels) CompactBottomNavigation(page.name) { selected=it }
+                    if (compactLabels) Box(Modifier.heightIn(max=bottomLimit)) {
+                        CompactBottomNavigation(page.name) { selected=it }
+                    }
                     else NavigationBar {
                         Page.entries.forEach { item ->
                             val label=stringResource(item.title)
@@ -250,13 +260,13 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                 }
             }
         ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                if(shortWide) CompactLandscapeNavigation(page.name) { selected=it }
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                if(labeledRail) CompactLandscapeNavigation(page.name, widthLimit=railLimit) { selected=it }
                 else if(wide) NavigationRail {
                     Page.entries.forEach { item ->
                         NavigationRailItem(selected=page==item,onClick={selected=item.name},
                             modifier=Modifier.testTag("nav-"+item.name),
-                            icon={Icon(item.icon,contentDescription=stringResource(item.title))},
+                            icon={Icon(item.icon,contentDescription=if(page==item) null else stringResource(item.title))},
                             label={Text(stringResource(item.title),maxLines=2)},alwaysShowLabel=false)
                     }
                 }
@@ -289,7 +299,7 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                 Page.DOWNLOADS,Page.LIBRARY -> {
                                     val snapshot=jobs.value
                                     if(snapshot==null) Column(modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                                        Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
+                                        Text(stringResource(page.title),Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall)
                                         LinearProgressIndicator(Modifier.fillMaxWidth())
                                     } else if(page==Page.DOWNLOADS) DownloadsScreen(queue,app.coverLoader,snapshot,downloadsScroll,modifier,app.providers,
                                         targetJobId=targetDownloadId ?: localDownloadTarget,
@@ -306,7 +316,7 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
                                     val scroll=if(page==Page.SETTINGS) settingsScroll else if(openedProvider!=null) accountScroll else catalogsScroll
                                     Column(modifier.verticalScroll(scroll).padding(horizontal=if(page==Page.SETTINGS) 12.dp else 20.dp,vertical=if(page==Page.SETTINGS) 8.dp else 20.dp),
                                         verticalArrangement=Arrangement.spacedBy(if(page==Page.SETTINGS) 8.dp else 16.dp)) {
-                                        Text(stringResource(page.title),style=MaterialTheme.typography.headlineSmall)
+                                        Text(stringResource(page.title),Modifier.semantics { heading() },style=MaterialTheme.typography.headlineSmall)
                                         if(page==Page.SETTINGS) SettingsScreen(app.settings,app.downloadStorage,settings,
                                             onOpenAccounts={catalogOpened=null;selected=Page.CATALOGS.name},
                                             onOpenSearch={selected=Page.SEARCH.name})
@@ -326,14 +336,15 @@ internal fun BookFetchApp(app: BookFetchApplication, settings: AppSettings, open
 /** Short landscape windows use a labeled, independently scrollable rail.
  * Keep at least 48 dp targets and allow localized labels to wrap at large font scales. */
 @Composable
-internal fun CompactLandscapeNavigation(selected: String,onSelect: (String)->Unit) {
+internal fun CompactLandscapeNavigation(selected: String,
+    widthLimit: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Infinity,onSelect: (String)->Unit) {
     val labels = Page.entries.map { stringResource(it.title) }
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
     val longest = labels.maxOf { measurer.measure(it, style = style).size.width }
     // Outer 8 dp + inner 16 dp + icon 24 dp + spacing 8 dp + rounding margin.
-    val railWidth = maxOf(144.dp, with(density) { longest.toDp() } + 60.dp)
+    val railWidth = minOf(widthLimit,maxOf(144.dp, with(density) { longest.toDp() } + 60.dp))
     Surface(color=MaterialTheme.colorScheme.surfaceContainer,modifier=Modifier.width(railWidth).fillMaxHeight()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup().padding(horizontal=4.dp,vertical=4.dp),
             verticalArrangement=Arrangement.spacedBy(4.dp)) {
