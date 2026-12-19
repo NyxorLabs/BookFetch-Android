@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -120,31 +121,44 @@ class CompactSettingsTest {
     @Test fun shortWindowPreservesContentAndTabSemanticsAtDoubleFont() {
         val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
         var dark by mutableStateOf(false)
+        var widthDp by mutableStateOf(520)
+        var pixelsPerDp=1f
         compose.setContent {
             MaterialTheme(colorScheme=if(dark) darkColorScheme() else lightColorScheme()) {
-                CompositionLocalProvider(LocalDensity provides Density(1f,2f)) {
-                    Box(Modifier.width(520.dp).height(280.dp)) {
-                        BookFetchApp(app,AppSettings(),false,{},app.downloadQueue,{})
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // A fixed 1 px/dp would silently clamp a 520 dp fixture on smaller AVDs.
+                    val scale=minOf(1f,constraints.maxWidth.toFloat()/widthDp,constraints.maxHeight/280f)
+                    SideEffect { pixelsPerDp=scale }
+                    CompositionLocalProvider(LocalDensity provides Density(scale,2f)) {
+                        Box(Modifier.width(widthDp.dp).height(280.dp).testTag("fixture-window")) {
+                            BookFetchApp(app,AppSettings(),false,{},app.downloadQueue,{})
+                        }
                     }
                 }
             }
         }
-        for(mode in listOf(false,true)) {
-            compose.runOnIdle { dark=mode }
+        for(width in listOf(520,320)) for(mode in listOf(false,true)) {
+            compose.runOnIdle { dark=mode; widthDp=width }
+            val frame=compose.onNodeWithTag("fixture-window").fetchSemanticsNode().boundsInRoot
+            val scale=pixelsPerDp
+            assertEquals(width.toFloat(),frame.width/scale,1.5f)
+            assertEquals(280f,frame.height/scale,1.5f)
             for(route in listOf("SEARCH","CATALOGS","DOWNLOADS","LIBRARY","SETTINGS")) {
                 val node=compose.onNodeWithTag("nav-"+route).performScrollTo().assertIsDisplayed()
                 node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role,Role.Tab))
                     .assertHasClickAction()
                 val bounds=node.fetchSemanticsNode().boundsInRoot
-                assertTrue("Small tab "+route,bounds.height>=47.5f && bounds.width>=47.5f)
+                assertTrue("Small tab $route at $width dp: $bounds",bounds.height>=48f*scale-1f && bounds.width>=48f*scale-1f)
                 assertTrue("Missing label "+route,node.fetchSemanticsNode().config[SemanticsProperties.Text]
                     .single().text.isNotBlank())
             }
             compose.onNodeWithTag("nav-SETTINGS").performScrollTo().performClick().assertIsSelected()
             val content=compose.onNodeWithTag("route-SETTINGS").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            val rail=compose.onNodeWithTag("nav-SETTINGS").fetchSemanticsNode().boundsInRoot
-            assertTrue("Settings must remain usable",content.width>=260f && content.height>=120f)
-            assertTrue("Navigation overlaps content",rail.right<=content.left || rail.left>=content.right)
+            val tab=compose.onNodeWithTag("nav-SETTINGS").fetchSemanticsNode().boundsInRoot
+            val detail="width=$width frame=$frame scale=$scale settings=$content tab=$tab"
+            assertTrue(detail,content.width>=260f*scale-1f && content.height>=120f*scale-1f)
+            if(width==520) assertTrue(detail,tab.right<=content.left || tab.left>=content.right)
+            else assertTrue(detail,tab.top>=content.bottom)
         }
     }
 

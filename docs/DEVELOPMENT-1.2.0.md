@@ -104,3 +104,7 @@ Branch `qa/transfer-alpha89` from alpha.88 handoff e71cf2f. [RED](https://github
 ## UI-084 — 1.2.0-alpha.90-qa (2450)
 
 Branch `qa/ui-alpha90` based on alpha.89 handoff 1ebb896. [Baseline](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50432330341) reproduced hidden Settings content at 520 × 280 dp with 200% font and missing accessibility headings. Short landscape windows from 400 dp use a scrollable labeled rail capped at 38% width. Smaller short windows limit compact bottom navigation height. Consume scaffold padding and respect system bars and cutouts. Avoid repeating selected rail labels and expose settings sections as headings with expanded state. Tests cover tab roles, labels, touch bounds, selection, visible content in both themes and settings semantics. CI pending. Physical TalkBack speech, OEM system bars, live providers and Attempt-01 review remain open. RC HOLD.
+
+### UI-084 — alpha.90.1-qa (2460)
+
+[Alpha.90 CI](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50433054108) instrumentation 69/70. Settings became visible and the heading test passed. The layout assertion assumed a side rail without verifying the constrained frame width. Scale fixtures to the AVD, explicitly verify their bounds, exercise 520 × 280 dp side navigation and 320 × 280 dp bottom navigation in both themes at 200% font, and assert non-overlap on the appropriate axis. Runtime layout unchanged from alpha.90. CI pending. RC HOLD.
