@@ -16,6 +16,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.*
 import androidx.compose.ui.unit.dp
@@ -111,6 +115,37 @@ class CompactSettingsTest {
             node.performClick().assertIsSelected()
         }
         compose.onNodeWithTag("nav-SEARCH").assertIsNotSelected()
+    }
+
+    @Test fun shortWindowPreservesContentAndTabSemanticsAtDoubleFont() {
+        val app=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
+        var dark by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme(colorScheme=if(dark) darkColorScheme() else lightColorScheme()) {
+                CompositionLocalProvider(LocalDensity provides Density(1f,2f)) {
+                    Box(Modifier.width(520.dp).height(280.dp)) {
+                        BookFetchApp(app,AppSettings(),false,{},app.downloadQueue,{})
+                    }
+                }
+            }
+        }
+        for(mode in listOf(false,true)) {
+            compose.runOnIdle { dark=mode }
+            for(route in listOf("SEARCH","CATALOGS","DOWNLOADS","LIBRARY","SETTINGS")) {
+                val node=compose.onNodeWithTag("nav-"+route).performScrollTo().assertIsDisplayed()
+                node.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role,Role.Tab))
+                    .assertHasClickAction()
+                val bounds=node.fetchSemanticsNode().boundsInRoot
+                assertTrue("Small tab "+route,bounds.height>=47.5f && bounds.width>=47.5f)
+                assertTrue("Missing label "+route,node.fetchSemanticsNode().config[SemanticsProperties.Text]
+                    .single().text.isNotBlank())
+            }
+            compose.onNodeWithTag("nav-SETTINGS").performScrollTo().performClick().assertIsSelected()
+            val content=compose.onNodeWithTag("route-SETTINGS").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val rail=compose.onNodeWithTag("nav-SETTINGS").fetchSemanticsNode().boundsInRoot
+            assertTrue("Settings must remain usable",content.width>=260f && content.height>=120f)
+            assertTrue("Navigation overlaps content",rail.right<=content.left || rail.left>=content.right)
+        }
     }
 
     @Test fun compactBottomNavigationKeepsAllLabelsAtLargeFont() {
@@ -475,7 +510,13 @@ class CompactSettingsTest {
             }
         }
         val header=compose.onNodeWithTag("settings-section-fixture")
-        header.assertIsDisplayed().performClick()
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        header.assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+                context.getString(R.string.settings_collapsed))).performClick()
+        header.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription,
+            context.getString(R.string.settings_expanded)))
         compose.onNodeWithText("QA section content").assertIsDisplayed()
         header.performScrollTo().performClick()
         compose.onNodeWithText("QA section content").assertDoesNotExist()
