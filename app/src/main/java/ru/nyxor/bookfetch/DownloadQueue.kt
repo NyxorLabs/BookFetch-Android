@@ -53,7 +53,7 @@ internal object QueueStates {
             retainsEbookCache(job,job.errorCode)) && job.bytesDownloaded > 0))
     fun canRemove(state: String) = canRetry(state) || state == COMPLETED || state == PAUSED
     fun canPause(job: DownloadJobEntity) = job.state == QUEUED ||
-        (job.state == RUNNING && (job.stage in setOf("metadata", "metadata_network_retry", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify") ||
+        (job.state == RUNNING && (job.stage in setOf("metadata", "transfer_network_retry", "metadata_network_retry", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect", "audio_network_retry", "download", "audio_verify") ||
             (job.stage == "audio_transcode" && job.isAudio &&
                 AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer) == AudioSaveMode.MP3_CHAPTERS)))
     fun canDeleteFile(job: DownloadJobEntity) = job.state == COMPLETED && !job.outputUri.isNullOrBlank()
@@ -575,7 +575,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
 /** A system-stopped transfer may return to the queue, but never automatically
  * repeat a potentially partially published final save. */
 internal fun interruptedTransferState(row: DownloadJobEntity, reschedule: Boolean): String =
-    if (reschedule && row.stage in setOf("metadata", "metadata_network_retry", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect",
+    if (reschedule && row.stage in setOf("metadata", "transfer_network_retry", "metadata_network_retry", "comic_resource", "comic_archive_metadata", "comic_archive_connect", "audio_cache_check", "audio_connect",
             "audio_network_retry", "download", "audio_verify", "audio_cover", "audio_metadata", "audio_merge",
             "audio_merge_finalize", "audio_merge_verify", "audio_transcode", "comic_pdf", "comic_pdf_verify"))
         QueueStates.QUEUED else QueueStates.INTERRUPTED

@@ -782,7 +782,7 @@ private fun compactQueueStatus(job: DownloadJobEntity): Int = when(job.state) {
         "audio_cache_check" -> R.string.queue_card_cache
         "audio_connect" -> R.string.queue_card_connect
         "audio_network_retry" -> R.string.queue_card_retry
-        "metadata_network_retry" -> R.string.queue_card_retry
+        "transfer_network_retry", "metadata_network_retry" -> R.string.queue_card_retry
         "audio_verify" -> R.string.queue_card_verify
         "audio_cover" -> R.string.queue_card_cover
         "audio_metadata" -> R.string.queue_card_tags
@@ -1114,6 +1114,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "transfer_network_retry" -> R.string.audio_network_retry
             "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage
@@ -1295,6 +1296,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         Text(stringResource(if(singleAudioFile) R.string.audio_stage_file else R.string.audio_stage_chapter, stringResource(when(job.stage) {
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "transfer_network_retry" -> R.string.audio_network_retry
             "metadata_network_retry" -> R.string.metadata_network_retry
             else -> R.string.audio_verify
         }), job.currentChapter, chapters), style = MaterialTheme.typography.bodySmall)
@@ -1317,6 +1319,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "transfer_network_retry" -> R.string.audio_network_retry
             "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage

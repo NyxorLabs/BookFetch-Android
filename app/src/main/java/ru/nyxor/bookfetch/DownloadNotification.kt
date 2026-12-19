@@ -29,6 +29,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "audio_cache_check" -> R.string.audio_cache_check
             "audio_connect" -> R.string.audio_connect
             "audio_network_retry" -> R.string.audio_network_retry
+            "transfer_network_retry" -> R.string.audio_network_retry
             "metadata_network_retry" -> R.string.metadata_network_retry
             "audio_verify" -> R.string.audio_verify
             "audio_cover" -> R.string.audio_cover_stage

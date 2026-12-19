@@ -111,7 +111,7 @@ class OriginalEbookIntegrationTest {
                 Request.Builder().url("https://fixture.invalid/export").build(),wireFormat,
                 if (format==EbookFormat.PDF) fixturePdfBytes else null,
                 if (format==EbookFormat.PDF) "fixture-release" else null)
-        },storage,EbookFileTransfer(partials,client))
+        },storage,EbookFileTransfer(partials,client),retryWait={})
         val modules=ProviderModuleRegistry(listOf(ProviderModule(catalog,transfer=downloader)))
         val dao=db.downloads()
         val queue=DownloadQueue(dao,mapOf(catalog.id to DownloadHandler { job,progress ->
@@ -208,6 +208,10 @@ class OriginalEbookIntegrationTest {
             val split=payload.size/2
             scenario(format,{request,call ->
                 if (call==1) response(request,200,payload.copyOfRange(0,split),format,total=payload.size.toLong())
+                else if (call in 2..4) {
+                    assertEquals("bytes="+split+"-",request.header("Range"))
+                    response(request,503,byteArrayOf(),format)
+                }
                 else {
                     assertEquals("bytes="+split+"-",request.header("Range"))
                     assertEquals("\"fixture-v1\"",request.header("If-Range"))
@@ -223,7 +227,23 @@ class OriginalEbookIntegrationTest {
                 assertEquals(format.id,failed.ebookFormat)
                 assertNull(failed.outputUri)
                 assertTrue(QueueStates.canResume(failed))
+                assertEquals(4,requests.get())
+                assertEquals(4,grants.get())
                 queue.resume(failed.id)
+                queue.runUntilIdle()
+                completed(dao,book,format,payload,partials,journal)
+                assertEquals(5,requests.get())
+                assertEquals(5,grants.get())
+            }
+            scenario(format,{request,call ->
+                if(call==1) response(request,200,payload.copyOfRange(0,split),format,total=payload.size.toLong())
+                else {
+                    assertEquals("bytes="+split+"-",request.header("Range"))
+                    assertEquals("\"fixture-v1\"",request.header("If-Range"))
+                    response(request,206,payload.copyOfRange(split,payload.size),format,
+                        "bytes "+split+"-"+(payload.size-1)+"/"+payload.size)
+                }
+            }) { queue,dao,partials,journal,book,requests,grants ->
                 queue.runUntilIdle()
                 completed(dao,book,format,payload,partials,journal)
                 assertEquals(2,requests.get())

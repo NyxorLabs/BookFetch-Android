@@ -184,4 +184,99 @@ class EbookFileTransferTest {
         assertEquals("epub_prepare",error.code)
         assertEquals(1,f.requests.size)
     }
+
+    @Test fun reconnectRechecksGrantAndUsesOnlyExactValidatedBytes() {
+        var calls=0
+        val f=Fixture(temp.newFolder()) { req ->
+            when (++calls) {
+                1 -> interrupted(req)
+                2 -> response(req,503,byteArrayOf())
+                else -> remaining(req)
+            }
+        }
+        val events=mutableListOf<EpubProgress>()
+        val waits=mutableListOf<Long>()
+        var grants=0
+        val file=runBlocking {
+            f.transfer.fetchAuthorized(job,EbookExportResolver { _,_ -> grants++; grant() },
+                { events.add(it) },wait={ waits.add(it) })
+        }
+        assertArrayEquals(payload,file.first.readBytes())
+        assertEquals(EbookFormat.FB2,file.second)
+        assertEquals(3,grants)
+        assertEquals(listOf(5000L,15000L),waits)
+        assertEquals(2,events.count { it.stage=="transfer_network_retry" })
+        assertEquals(listOf(split.toLong(),split.toLong()),events.filter { it.stage=="transfer_network_retry" }.map { it.bytes })
+        assertEquals(3,f.requests.size)
+        for(req in f.requests.drop(1)) {
+            assertEquals("bytes=$split-",req.header("Range"))
+            assertEquals(etag,req.header("If-Range"))
+        }
+    }
+
+    @Test fun renewedDenialStopsBeforeAnotherContentRequest() {
+        val f=Fixture(temp.newFolder()) { interrupted(it) }
+        var grants=0
+        val e=assertThrows(EpubFailure::class.java) {
+            runBlocking {
+                f.transfer.fetchAuthorized(job,EbookExportResolver { _,_ ->
+                    if (++grants>1) throw EpubFailure("denied")
+                    grant()
+                },{},wait={})
+            }
+        }
+        assertEquals("denied",e.code)
+        assertEquals(2,grants)
+        assertEquals(1,f.requests.size)
+    }
+
+    @Test fun retriesAreBoundedAndCancellationInterruptsBackoff() {
+        val f=Fixture(temp.newFolder()) { response(it,503,byteArrayOf()) }
+        val waits=mutableListOf<Long>()
+        val resolver=EbookExportResolver { _,_ -> grant() }
+        val e=assertThrows(EpubFailure::class.java) {
+            runBlocking { f.transfer.fetchAuthorized(job,resolver,{},wait={ waits.add(it) }) }
+        }
+        assertEquals("network",e.code)
+        assertEquals(listOf(5000L,15000L,30000L),waits)
+        assertEquals(4,f.requests.size)
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            runBlocking { f.transfer.fetchAuthorized(job,resolver,{},wait={ throw kotlinx.coroutines.CancellationException() }) }
+        }
+        assertEquals(5,f.requests.size)
+    }
+
+    @Test fun permanentResponsesAndStorageErrorsNeverEnterBackoff() {
+        for(code in listOf(400,401,403,404,429,501,505)) {
+            val f=Fixture(temp.newFolder()) { response(it,code,byteArrayOf()) }
+            assertThrows(EpubFailure::class.java) {
+                runBlocking { f.transfer.fetchAuthorized(job,EbookExportResolver { _,_ -> grant() },
+                    {},wait={ fail("Unexpected retry for $code") }) }
+            }
+            assertEquals(1,f.requests.size)
+        }
+        for(code in listOf("protected","storage_full","epub_prepare","publication_uncertain","folder")) {
+            val failure=assertThrows(EpubFailure::class.java) {
+                runBlocking { retryFileNetwork<Unit>(onRetry={ fail("Unexpected retry") }) { throw EpubFailure(code) } }
+            }
+            assertEquals(code,failure.code)
+        }
+    }
+
+    @Test fun brokenSocketRetriesButTlsAndLocalExceptionsStopImmediately() {
+        var attempts=0
+        val f=Fixture(temp.newFolder()) {
+            if (++attempts==1) throw java.net.SocketTimeoutException()
+            response(it,200,payload)
+        }
+        val resolver=EbookExportResolver { _,_ -> grant() }
+        val file=runBlocking { f.transfer.fetchAuthorized(job,resolver,{},wait={}).first }
+        assertArrayEquals(payload,file.readBytes())
+        assertEquals(2,attempts)
+        val tls=Fixture(temp.newFolder()) { throw javax.net.ssl.SSLHandshakeException("fixture") }
+        assertThrows(EpubFailure::class.java) {
+            runBlocking { tls.transfer.fetchAuthorized(job,resolver,{},wait={ fail("TLS retry") }) }
+        }
+        assertEquals(1,tls.requests.size)
+    }
 }

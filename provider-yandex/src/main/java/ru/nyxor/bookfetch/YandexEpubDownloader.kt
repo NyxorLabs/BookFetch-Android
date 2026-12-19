@@ -65,7 +65,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             404 -> "unavailable"
             429 -> "rate"
             in 300..399 -> "redirect"
-            else -> "network"
+            else -> if (transientFileStatus(response.code)) "network" else "invalid"
         })
         if (!response.header("Content-Encoding", "identity").equals("identity", true))
             throw EpubFailure("invalid")
@@ -91,31 +91,38 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             var prepared = temp
             var metadataFile: File? = null
             try {
-                progress(EpubProgress(if(comic) "comic_resource" else "metadata"))
-                val base = "https://api.bookmate.yandex.net/api/v5/" + (if(comic) "comicbooks/" else "books/") + uid
-                val resource = fetchMetadata(base,token)
-                val explicitArchive=if(comic) YandexComicExport.directArchive(resource,uid) else null
-                val archive = if(comic) {
-                    explicitArchive ?: run {
-                        progress(EpubProgress("comic_archive_metadata"))
-                        val metadata=try { fetchMetadata(base+"/metadata.json",token) }
-                        catch(e: EpubFailure) {
-                            if(e.code=="unavailable") throw EpubFailure("cbz_metadata_missing")
-                            if(e.code=="invalid") throw EpubFailure("cbz_metadata_invalid")
-                            throw e
-                        } catch(_: org.json.JSONException) {
-                            throw EpubFailure("cbz_metadata_invalid")
+                var retained = partials.load(jobId)
+                val details = retryFileNetwork(onRetry = {
+                    retained = partials.load(jobId)
+                    progress(EpubProgress("transfer_network_retry",retained?.bytes ?: 0L,retained?.total))
+                }) {
+                    progress(EpubProgress(if(comic) "comic_resource" else "metadata",retained?.bytes ?: 0L,retained?.total))
+                    val base = "https://api.bookmate.yandex.net/api/v5/" + (if(comic) "comicbooks/" else "books/") + uid
+                    val resource = fetchMetadata(base,token)
+                    val explicitArchive=if(comic) YandexComicExport.directArchive(resource,uid) else null
+                    val archive = if(comic) {
+                        explicitArchive ?: run {
+                            progress(EpubProgress("comic_archive_metadata",retained?.bytes ?: 0L,retained?.total))
+                            val metadata=try { fetchMetadata(base+"/metadata.json",token) }
+                            catch(e: EpubFailure) {
+                                if(e.code=="unavailable") throw EpubFailure("cbz_metadata_missing")
+                                if(e.code=="invalid") throw EpubFailure("cbz_metadata_invalid")
+                                throw e
+                            } catch(_: org.json.JSONException) {
+                                throw EpubFailure("cbz_metadata_invalid")
+                            }
+                            YandexComicExport.archiveUrl(resource,metadata,uid)
                         }
-                        YandexComicExport.archiveUrl(resource,metadata,uid)
-                    }
-                } else exportUrl(resource, uid)
-                // Never resume an archive against a different URL/representation.
-                // The cache identity is hashed by EpubPartialCache; no URL/token on disk.
-                val binding = partials.identity(if(comic) "comic:"+uid+":"+archive else uid,token)
-                val details = YandexBookMetadata.epub(resource)
-                progress(EpubProgress(if(comic) "comic_archive_connect" else "metadata", coverUrl = YandexCoverPolicy.sourceCover(resource)))
-                ctx.ensureActive()
-                transfer(jobId, archive, token, binding, progress, comic, explicitArchive!=null, exportAuthorized)
+                    } else exportUrl(resource, uid)
+                    // Never resume an archive against a different URL/representation.
+                    // The cache identity is hashed by EpubPartialCache; no URL/token on disk.
+                    val binding = partials.identity(if(comic) "comic:"+uid+":"+archive else uid,token)
+                    val details = YandexBookMetadata.epub(resource)
+                    progress(EpubProgress(if(comic) "comic_archive_connect" else "metadata",retained?.bytes ?: 0L,retained?.total, coverUrl = YandexCoverPolicy.sourceCover(resource)))
+                    ctx.ensureActive()
+                    transfer(jobId, archive, token, binding, progress, comic, explicitArchive!=null, exportAuthorized)
+                    details
+                }
                 progress(EpubProgress("validate", temp.length()))
                 val result = if(pdf) {
                     ComicPdf.prepare(temp,details,book.title,{ ctx.ensureActive() },{ done,total ->
@@ -139,7 +146,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
             } catch (e: CancellationException) { throw e }
             catch (e: EpubFailure) { ctx.ensureActive(); throw e }
             catch (_: SecurityException) { ctx.ensureActive(); throw EpubFailure("folder") }
-            catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
+            catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("epub_prepare") }
             catch (_: Exception) { ctx.ensureActive(); throw EpubFailure("invalid") }
             finally {
                 metadataFile?.delete()
@@ -158,7 +165,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                         val buffer = ByteArray(8192)
                         while (true) {
                             ctx.ensureActive()
-                            val n = input.read(buffer)
+                            val n = fileTransport { input.read(buffer) }
                             if (n < 0) break
                             if (raw.size() + n > 1048576) throw EpubFailure("invalid")
                             raw.write(buffer, 0, n)
@@ -173,7 +180,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { call.cancel() }
         }
-        try { call.execute().use { block(it) } }
+        try { fileTransport { call.execute() }.use { block(it) } }
         finally { watcher.cancel() }
     }
 
@@ -235,7 +242,7 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                         val buffer = ByteArray(65536)
                         while (true) {
                             ctx.ensureActive()
-                            val n = input.read(buffer)
+                            val n = fileTransport { input.read(buffer) }
                             if (n < 0) break
                             done = TransferBytes.advance(done,n,total,"invalid")
                             out.write(buffer, 0, n)
@@ -247,7 +254,8 @@ class YandexEpubDownloader(context: Context, private val account: YandexIdAccoun
                         }
                     }
                 }
-                if (done == 0L || (total != null && done != total)) throw EpubFailure("invalid")
+                if (total != null && done != total) throw EpubFailure("network")
+                if (done == 0L) throw EpubFailure("invalid")
                 progress(EpubProgress("download", done, total))
                 true
             }

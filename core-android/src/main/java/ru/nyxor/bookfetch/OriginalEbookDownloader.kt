@@ -77,8 +77,25 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
         val watcher = launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { call.cancel() }
         }
-        try { call.execute().use { block(it) } }
+        try { fileTransport { call.execute() }.use { block(it) } }
         finally { watcher.cancel() }
+    }
+
+    suspend fun fetchAuthorized(job: ProviderDownloadRequest, resolver: EbookExportResolver,
+        progress: suspend (EpubProgress) -> Unit,
+        wait: suspend (Long) -> Unit = { delay(it) }): Pair<File,EbookFormat> {
+        val format = selectedFormat(job)
+        var bytes = job.bytesDownloaded
+        return retryFileNetwork(onRetry = {
+            val partial = partials.load(job.id)
+            bytes = partial?.bytes ?: 0L
+            progress(EpubProgress("transfer_network_retry",bytes,partial?.total))
+        },wait = wait) {
+            progress(EpubProgress("metadata",bytes))
+            val grant = resolver.resolve(job,format)
+            currentCoroutineContext().ensureActive()
+            fetch(job,grant,progress) to grant.transferFormat
+        }
     }
 
     suspend fun fetch(job: ProviderDownloadRequest, grant: EbookExportGrant,
@@ -123,7 +140,7 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
                             404 -> "unavailable"
                             429 -> "rate"
                             in 300..399 -> "redirect"
-                            in 500..599 -> "network"
+                            408,500,502,503,504 -> "network"
                             else -> "ebook_invalid"
                         })
                     if (!response.header("Content-Encoding","identity").equals("identity",true))
@@ -153,7 +170,7 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
                             val buffer = ByteArray(65536)
                             while (true) {
                                 ctx.ensureActive()
-                                val n = input.read(buffer)
+                                val n = fileTransport { input.read(buffer) }
                                 if (n < 0) break
                                 done = TransferBytes.advance(done,n,total,"ebook_invalid")
                                 out.write(buffer,0,n)
@@ -178,7 +195,7 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
             throw EpubFailure("ebook_invalid")
         } catch (e: CancellationException) { throw e }
         catch (e: EpubFailure) { ctx.ensureActive(); throw e }
-        catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("network") }
+        catch (_: IOException) { ctx.ensureActive(); throw EpubFailure("epub_prepare") }
         catch (_: Exception) { ctx.ensureActive(); throw EpubFailure("ebook_invalid") }
     }
 }
@@ -190,19 +207,17 @@ class EbookFileTransfer(private val partials: EpubPartialCache,
 class OriginalEbookDownloader(
     private val resolver: EbookExportResolver,
     private val storage: DownloadStorage,
-    private val transfer: EbookFileTransfer
+    private val transfer: EbookFileTransfer,
+    private val retryWait: suspend (Long) -> Unit = { delay(it) }
 ) : ProviderTransfer {
     override suspend fun download(job: ProviderDownloadRequest, folder: String?,
         progress: suspend (EpubProgress) -> Unit): SavedEpub = withContext(Dispatchers.IO) {
         val ctx = currentCoroutineContext()
         val format = selectedFormat(job)
         if (!storage.hasAccess(folder)) throw EpubFailure("folder")
-        progress(EpubProgress("metadata"))
-        val grant = resolver.resolve(job,format)
-        ctx.ensureActive()
-        val file = transfer.fetch(job,grant,progress)
+        val (file,wireFormat) = transfer.fetchAuthorized(job,resolver,progress,retryWait)
         progress(EpubProgress("validate",file.length(),file.length()))
-        val extracted = if (grant.transferFormat == EbookFormat.FB2_ZIP && format == EbookFormat.FB2)
+        val extracted = if (wireFormat == EbookFormat.FB2_ZIP && format == EbookFormat.FB2)
             File(file.parentFile, file.name + ".fb2.part") else null
         try {
             if (extracted != null) {

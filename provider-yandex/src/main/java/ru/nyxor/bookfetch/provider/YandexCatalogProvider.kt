@@ -72,7 +72,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         val result=if(view==AccountLibraryView.SERIES) {
             url.addPathSegments("series/following").addQueryParameter("page","1")
                 .addQueryParameter("per_page","20").addQueryParameter("lang","ru")
-            fetchJson(request(url.build().toString()).build(),true,::normalizeFollowedSeries)
+            fetchJson(request(url.build().toString()).build(),true,parse=::normalizeFollowedSeries)
         } else if(view==AccountLibraryView.AUDIO) {
             loadAudioLibrary(token) { request(it).build() }
         } else if(view==AccountLibraryView.COMIC) {
@@ -268,7 +268,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         fun request(url: HttpUrl) = Request.Builder().url(url)
             .header("Accept","application/json").header("User-Agent","BookFetch-Android/1")
             .header("auth-token",token).build()
-        val book=fetchJson(request(base)) { root ->
+        val book=fetchJson(request(base),false,true) { root ->
             val resource=root.optJSONObject("book") ?: root
             if (resource.optString("source_type")!="serial" ||
                 resource.optString("uuid",uid)!=uid) throw CatalogFailure("invalid")
@@ -287,7 +287,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
         for (page in 1..4) {
             val url=base.newBuilder().addPathSegment("episodes").addQueryParameter("per_page","50")
                 .addQueryParameter("page",page.toString()).build()
-            val rows=fetchJson(request(url)) { root -> normalizeSerialPage(root,uid,total) }
+            val rows=fetchJson(request(url),false,true) { root -> normalizeSerialPage(root,uid,total) }
             for (row in rows) {
                 if (!ids.add(row.id) || !positions.add(row.position)) throw CatalogFailure("serial_incomplete")
                 episodes.add(row)
@@ -299,23 +299,24 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     }
 
     private suspend fun <T> fetchJson(request: Request, parse: (JSONObject)->T): T =
-        fetchJson(request,false,parse)
+        fetchJson(request,false,parse=parse)
 
     /** Only the QA library operation exposes bounded diagnostic categories.
      * Never include a response body, request URL, login, cursor or token. */
-    private suspend fun <T> fetchJson(request: Request, libraryDiagnostics: Boolean, parse: (JSONObject)->T): T =
+    private suspend fun <T> fetchJson(request: Request, libraryDiagnostics: Boolean, serialTransfer: Boolean = false, parse: (JSONObject)->T): T =
         suspendCancellableCoroutine { continuation ->
             val call = client.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(CatalogFailure("network"))
+                    if (continuation.isActive) continuation.resumeWithException(CatalogFailure(if(serialTransfer && e is javax.net.ssl.SSLException) "unavailable" else "network"))
                 }
                 override fun onResponse(call: Call, response: Response) {
                     try {
                         val page = response.use { r ->
                             if (libraryDiagnostics && !r.isSuccessful)
                                 throw CatalogFailure("library_http_"+r.code.coerceIn(100,599))
+                            if (serialTransfer && ru.nyxor.bookfetch.transientFileStatus(r.code)) throw CatalogFailure("network")
                             if (r.code == 429) throw CatalogFailure("rate")
                             if (r.code == 401 || r.code == 403) throw CatalogFailure("auth")
                             if (!r.isSuccessful) throw CatalogFailure("unavailable")
@@ -339,7 +340,9 @@ class YandexCatalogProvider(private val client: OkHttpClient,
                         if (continuation.isActive) continuation.resumeWithException(
                             if (libraryDiagnostics && (e !is CatalogFailure || e.code=="invalid"))
                                 CatalogFailure("library_invalid_response")
-                            else if (e is CatalogFailure) e else CatalogFailure("invalid"))
+                            else if (e is CatalogFailure) e
+                            else if (serialTransfer && e is IOException && e !is javax.net.ssl.SSLException) CatalogFailure("network")
+                            else CatalogFailure("invalid"))
                     }
                 }
             })
