@@ -2,12 +2,16 @@
 Обновлено: 2026-12-19.
 ## Начало каждого нового чата
 1. Прочитать [актуальный план](DEVELOPMENT-1.2.0.md), [ROADMAP](ROADMAP.md), [требования экспорта](EXPORT-SETTINGS.md) и этот файл из актуальной рабочей ветки.
-2. Проверить фактический head ветки feature/litres-001, последнюю версию app/build.gradle.kts и CI, не полагаться на запомненный SHA. Не менять main.
+2. Сверить фактический head рабочей линии `qa/ui-alpha90`, версию в `app/build.gradle.kts` и CI на кодовом SHA кандидата. Стабильные выпуски идут по отдельному процессу.
 3. Проверить последнее доказательство в приватном NyxorLabs/BookFetch-QA. Различать «реализовано», «CI PASS», «физический QA PASS», «BLOCKED», «NOT TESTED».
 4. Продолжить первую незакрытую задачу плана; не повторять уже сделанное и не перескакивать обязательные этапы.
 5. После каждой сборки, решения владельца или QA обновлять план/статус, этот handoff (версия, SHA, CI, отчёт, открытые риски, следующий шаг). Документационные изменения не увеличивают версию сами по себе.
 
-## Текущая точка
+## Кандидат для независимого QA
+
+Актуальное задание и идентичность APK — в разделе [D07 · alpha.91.1-qa](#d07--alpha911-qa). Запись о ветке feature/litres-001 в платформенном AGENTS относится к прежней линии.
+
+## Историческая точка alpha.70.4
 - Последняя кодовая версия: 1.2.0-alpha.70.4-qa, versionCode 2060, ru.nyxor.bookfetch.qa.
 - Код alpha.70.4 — коммит, содержащий эту запись; фактический SHA проверить по истории ветки. Предыдущий проверенный коммит: bae2b0010c9b1b1839eb233dd6a0993c7e0bf608 ([CI #120](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/48622581538) PASS).
 - [CI #113](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/48610282349): success (проверено 10.12.2026).
@@ -88,3 +92,32 @@ Branch `qa/ui-alpha90` based on alpha.89 handoff 1ebb896. [Baseline](https://git
 ### UI-084 — alpha.90.1-qa (2460)
 
 [Alpha.90 CI](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50433054108) instrumentation 69/70. Settings became visible and the heading test passed. The layout assertion assumed a side rail without verifying the constrained frame width. Scale fixtures to the AVD, explicitly verify their bounds, exercise 520 × 280 dp side navigation and 320 × 280 dp bottom navigation in both themes at 200% font, and assert non-overlap on the appropriate axis. Runtime layout unchanged from alpha.90. [CI 50433863874](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50433863874) on `d0b05ab3478f685b1fb4572d04451e2fef989202` passed 5/5 jobs, including 70/70 isolated API 29 tests. [Signed all-provider QA APK archive](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50433863874/artifacts/17286614024) for `ru.nyxor.bookfetch.qa`, versionCode 2460. The signed build was not installed in this step. Next UI-AUDIT-003. Physical device acceptance including TalkBack speech and OEM bars, live providers and Attempt-01 LitRes/DataStore review remain open. RC HOLD.
+
+## D07 · alpha.91.1-qa
+
+**Состояние.** CI PASS, независимый QA NOT TESTED, RC HOLD.
+
+| Поле | Значение |
+|---|---|
+| Рабочая линия и база | `qa/ui-alpha90`, `b6b23e481c09719ac67f313a8e02392e860ebbcc` |
+| Исходный SHA APK | [`079d4c482d42a60aaedb3a4d4a26759d8ab3032e`](https://github.com/NyxorLabs/BookFetch-Android/commit/079d4c482d42a60aaedb3a4d4a26759d8ab3032e) |
+| GitHub Actions | [`50459020781`](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50459020781), 5/5 заданий, 71/71 тестов instrumentation на API 29 |
+| Артефакт APK | [`17297653012` · BookFetch-All-1.2.0-alpha.91.1-qa](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50459020781/artifacts/17297653012), срок по Actions `2026-12-26T07:23:36Z` |
+| Package | `ru.nyxor.bookfetch.qa` |
+| Версия | `1.2.0-alpha.91.1-qa`, `versionCode 2480` |
+| SHA-256 APK | `1d154e481af30430cbf9490107abe81712628b6efa66f3ba97c4ca9cbec655a2` |
+| SHA-256 сертификата подписанта | `6cce7d100e88a1c07de442bc090ffa647e861b586aa42216ab4e76dde1e7f20f` |
+
+ZIP с подписанным APK и ZIP с соответствующими исходниками LAME сверены с digest GitHub. Локальная копия с APK и квитанциями проверки хранится с ограниченным доступом в `/var/backups/bookfetch/artifacts/android/1.2.0-alpha.91.1-qa`.
+
+### Что показала регрессия
+
+- Attempt-02 обследовал общую выдачу по `Sherlock` на подписанном alpha.90.1. В кадре 10 кнопка обрезана снизу. В кадре 11 у неё видны признаки доступного действия, но в XML отсутствует `ProgressBar`. В кадре 12 видны дополнительные результаты. По сохранённым данным нельзя восстановить точные границы запроса. [UI-AUDIT-003 Attempt-02](https://github.com/NyxorLabs/BookFetch-QA/blob/5cc1242b3464e811c12151a5716e512ecfd7831c/android/pre-release-ui-audit/attempt-02/REPORT.md)
+- Прежний fixture прокручивал список к footer для проверки и удерживал одну догружаемую страницу. Новый тест нажимает настоящую кнопку через touch input. Пока один источник ждёт, другой возвращает 20 новых книг и повтор первой книги. На runtime alpha.90.1 текст «Загружаем ещё…» оказался вне видимой области. RED показал одну ошибку из 71, два прежних D07-теста прошли. [Прежний fixture](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/49076607651), [RED](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50457632872), [GREEN](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50459020781)
+- Статус ожидания и отмена находятся над прокручиваемым списком. Индикатор имеет семантику неопределённого прогресса и `liveRegion`. Тест проверяет отсутствие повторных запросов при повторном касании, сохранение выдачи после сетевой ошибки, повтор с тем же курсором, удаление дублей по паре `providerId` и `id`, возврат доступного действия после завершения.
+
+- Сборка alpha.91 прошла подписание. CI выявил, что `ProgressBarRangeInfo` находится отдельно от текстового статуса. В alpha.91.1 семантика прогресса и текст ожидания объединены в одном узле. В независимую проверку передаётся alpha.91.1. [CI alpha.91](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50458386401)
+
+### Объём независимой проверки
+
+В отдельной QA-сессии сверить APK по таблице до установки. На согласованном изолированном стенде открыть общий поиск и проверить «Загрузить ещё» при задержке, частичном ответе, полном успехе и ошибке с повтором. Проверить RU/EN, доступность статуса без прокрутки, сохранность предыдущих карточек и число запросов. Синтетические ответы должны включать повтор книги между страницами. Зафиксировать TalkBack отдельно от проверки дерева доступности. Записать новую попытку с доказательствами в BookFetch-QA по [протоколу QA](https://github.com/NyxorLabs/BookFetch-Product/blob/main/docs/QA.md). UO-01 остаётся на независимую оценку.

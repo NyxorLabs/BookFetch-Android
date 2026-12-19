@@ -1,8 +1,8 @@
 # BookFetch Android 1.2.0 — актуальный план разработки
-Обновлено: 2026-12-10. Владелец утвердил объединённую приёмку после исправлений, обновление карточек загрузок, улучшение настроек, раздельные папки/шаблоны и независимые аудиопрофили до alpha.71.
+Обновлено: 2026-12-19. Владелец утвердил объединённую приёмку после исправлений, обновление карточек загрузок, улучшение настроек, раздельные папки/шаблоны и независимые аудиопрофили до alpha.71.
 
 ## Цель и границы
-BookFetch остаётся загрузчиком, не читалкой/аудиоплеером. Рабочая ветка feature/litres-001; стабильную main, релизы и существующие файлы не изменять без отдельного согласования. Модульные адаптеры источников отвечают за разрешённое получение исходников, общий core/core-android за обработку и публикацию. Не обходить DRM, не извлекать данные из защищённого воспроизведения, не подменять отсутствие права экспорта доступом к чтению. Никаких внешних аккаунтов, токенов, секретов в QA-материалах. Сборка QA изолирована ru.nyxor.bookfetch.qa. Сохранять совместимость БД, настроек, подписей APK, очереди, файлов, отмены и восстановления.
+BookFetch остаётся загрузчиком, не читалкой/аудиоплеером. Рабочая ветка `qa/ui-alpha90`; стабильную main, релизы и существующие файлы не изменять без отдельного согласования. Модульные адаптеры источников отвечают за разрешённое получение исходников, общий core/core-android за обработку и публикацию. Не обходить DRM, не извлекать данные из защищённого воспроизведения, не подменять отсутствие права экспорта доступом к чтению. Никаких внешних аккаунтов, токенов, секретов в QA-материалах. Сборка QA изолирована ru.nyxor.bookfetch.qa. Сохранять совместимость БД, настроек, подписей APK, очереди, файлов, отмены и восстановления.
 
 ## Состояние / очередность
 | ID | Этап | Статус и обязательный результат |
@@ -108,3 +108,7 @@ Branch `qa/ui-alpha90` based on alpha.89 handoff 1ebb896. [Baseline](https://git
 ### UI-084 — alpha.90.1-qa (2460)
 
 [Alpha.90 CI](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50433054108) instrumentation 69/70. Settings became visible and the heading test passed. The layout assertion assumed a side rail without verifying the constrained frame width. Scale fixtures to the AVD, explicitly verify their bounds, exercise 520 × 280 dp side navigation and 320 × 280 dp bottom navigation in both themes at 200% font, and assert non-overlap on the appropriate axis. Runtime layout unchanged from alpha.90. [CI 50433863874](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50433863874) on `d0b05ab3478f685b1fb4572d04451e2fef989202` passed 5/5 jobs, including 70/70 isolated API 29 tests. [Signed all-provider QA APK archive](https://github.com/NyxorLabs/BookFetch-Android/actions/runs/50433863874/artifacts/17286614024) for `ru.nyxor.bookfetch.qa`, versionCode 2460. The signed build was not installed in this step. Next UI-AUDIT-003. Physical device acceptance including TalkBack speech and OEM bars, live providers and Attempt-01 LitRes/DataStore review remain open. RC HOLD.
+
+### D07 · alpha.91.1-qa (2480)
+
+Фикс удерживает доступный статус догрузки над выдачей во время частичных ответов. CI PASS, независимый повтор D07 ожидается, UO-01 на независимой оценке, RC HOLD. [Идентичность APK и задание QA](HANDOFF.md#d07--alpha911-qa).
