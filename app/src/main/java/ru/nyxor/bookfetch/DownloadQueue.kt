@@ -36,10 +36,18 @@ internal object QueueStates {
         if (usesEpisodeCache(job)) error in setOf("network","rate","folder","storage_full","serial_cache","epub_prepare","serial_merge")
         else job.isAudio && retainsAudioCache(error)
     fun retainsAudioCache(error: String?) = error in setOf("network", "rate", "folder", "storage_full", "audio_cache", "audio_invalid", "audio_metadata", "audio_transcode", "audio_transcode_limit")
+    /** Single-file transfers use the same private validator-bound cache.
+     * Yandex's original EPUB/CBZ (and CBZ-to-PDF) route predates explicit
+     * ebookFormat; a null format is intentional for those jobs. */
+    fun usesEbookCache(job: DownloadJobEntity): Boolean = when (job.bookKind) {
+        BookKind.TEXT -> job.ebookFormat?.let { EbookFormat.fromId(it) }?.let { it != EbookFormat.PDF } == true ||
+            (job.providerId == "yandex" && job.ebookFormat == null)
+        BookKind.COMIC -> (job.comicFormat == "pdf" && job.ebookFormat == "pdf") ||
+            (job.providerId == "yandex" && job.ebookFormat == null && job.comicFormat in setOf(null,"cbz","pdf"))
+        else -> false
+    }
     fun retainsEbookCache(job: DownloadJobEntity, error: String?) =
-        ((job.bookKind == BookKind.TEXT && job.ebookFormat?.let { EbookFormat.fromId(it) }?.let { it != EbookFormat.PDF } == true) ||
-            (job.bookKind == BookKind.COMIC && job.comicFormat == "pdf" && job.ebookFormat == "pdf")) &&
-            error in setOf("network","rate","storage_full")
+        usesEbookCache(job) && error in setOf("network","rate","storage_full")
     fun canResume(job: DownloadJobEntity) = job.errorCode != "publication_uncertain" && (canResume(job.state) ||
         (job.state == FAILED && (retainsChapterCache(job,job.errorCode) ||
             retainsEbookCache(job,job.errorCode)) && job.bytesDownloaded > 0))
@@ -115,7 +123,20 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                     dao.upsert(row.copy(state = QueueStates.PAUSED, stage = null))
                 continue
             }
-            if (!QueueStates.usesChapterCache(row) || row.errorCode == "publication_uncertain") continue
+            if (row.errorCode == "publication_uncertain") continue
+            if (!QueueStates.usesChapterCache(row)) {
+                // A crash or Android cache eviction can make the persisted byte
+                // count stale. Reconcile only resumable single-file jobs with
+                // their actual validator-bound private partial; never touch a
+                // completed output or an authorization/protection failure.
+                val resumableState = row.state in setOf(QueueStates.PAUSED, QueueStates.INTERRUPTED, QueueStates.QUEUED) ||
+                    (row.state == QueueStates.FAILED && QueueStates.retainsEbookCache(row,row.errorCode))
+                if (QueueStates.usesEbookCache(row) && resumableState) {
+                    val refreshed = retained(row,row.state,row.errorCode).copy(stage = row.stage)
+                    if (refreshed != row) dao.upsert(refreshed)
+                }
+                continue
+            }
             if (row.state == QueueStates.CANCELED || row.state == QueueStates.COMPLETED ||
                 (row.state == QueueStates.FAILED && !QueueStates.retainsChapterCache(row,row.errorCode))) {
                 clearPartial(row.id)
