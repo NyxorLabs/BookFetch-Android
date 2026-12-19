@@ -141,6 +141,7 @@ EXPECTED |= SETTINGS_TESTS
 D07_TEST = {("ru.nyxor.bookfetch.UnifiedSearchD07Test", name) for name in (
     "delayedSearchCancellationRetryAndPagingKeepFrozenCyrillicQuery",
     "paginationFooterCancelsRetriesAndRejectsDuplicateAtLargeFont",
+    "paginationProgressStaysVisibleWhenFastSourcePushesFooterOffscreen",
 )}
 EBOOK_TESTS |= D07_TEST
 EXPECTED |= D07_TEST

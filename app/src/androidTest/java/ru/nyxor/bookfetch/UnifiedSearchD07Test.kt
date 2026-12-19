@@ -203,6 +203,108 @@ class UnifiedSearchD07Test {
         compose.onNodeWithTag("book-details-" + unifiedBookKey(aNext)).assertIsDisplayed()
     }
 
+    @Test fun paginationProgressStaysVisibleWhenFastSourcePushesFooterOffscreen() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
+        val term = "Sherlock"
+        val first = BookReference("a", "first", term, kind = BookKind.TEXT)
+        val other = BookReference("b", "first", term, kind = BookKind.TEXT)
+        val extra = List(20) { BookReference("a", "extra-$it", term, kind = BookKind.TEXT) }
+        val last = BookReference("b", "last", term, kind = BookKind.TEXT)
+        val fastStarted = CompletableDeferred<Unit>()
+        val slowStarted = CompletableDeferred<Unit>()
+        val releaseFast = CompletableDeferred<Unit>()
+        val releaseError = CompletableDeferred<Unit>()
+        val releaseRetry = CompletableDeferred<Unit>()
+        val fast = Fixture("a") { request, attempt ->
+            check(request.query == term)
+            when (attempt) {
+                1 -> SearchResponse(listOf(first), nextCursor = "a-page")
+                2 -> {
+                    check(request.cursor == "a-page")
+                    fastStarted.complete(Unit)
+                    releaseFast.await()
+                    SearchResponse(listOf(first) + extra, nextCursor = "a-after")
+                }
+                else -> error("Unexpected extra request to fast source")
+            }
+        }
+        val slow = Fixture("b") { request, attempt ->
+            check(request.query == term)
+            when (attempt) {
+                1 -> SearchResponse(listOf(other), nextCursor = "b-page")
+                2 -> {
+                    check(request.cursor == "b-page")
+                    slowStarted.complete(Unit)
+                    releaseError.await()
+                    throw CatalogFailure("network")
+                }
+                3 -> {
+                    check(request.cursor == "b-page")
+                    releaseRetry.await()
+                    SearchResponse(listOf(other, last, last))
+                }
+                else -> error("Unexpected extra request to slow source")
+            }
+        }
+        val session = UnifiedSearchSession()
+        val queue = queue()
+        val sources = listOf(fast, slow)
+        val ids = setOf("a", "b")
+        compose.setContent {
+            MaterialTheme {
+                var query by remember { mutableStateOf("") }
+                val scope = rememberCoroutineScope()
+                ProviderSearchScreen(fast, app.coverLoader, queue, AppSettings(),
+                    session.actions, scope, session.actions.scroll, query, { query = it },
+                    emptyList(), Modifier.fillMaxSize().testTag("qa-d07"),
+                    sources = sources, unified = session, selectedIds = ids) {}
+            }
+        }
+        header("search-query").performTextReplacement(term)
+        header("search-submit").performClick()
+        compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size == 2 }
+        val loadMore = footer("multi-next-all")
+        loadMore.assertTextContains(app.getString(R.string.series_load_more))
+            .performTouchInput { click() }
+        compose.waitUntil(10000) { fastStarted.isCompleted && slowStarted.isCompleted }
+        loadMore.assertIsNotEnabled().performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals(2, fast.requests.size)
+            assertEquals(2, slow.requests.size)
+            assertEquals(setOf(first, other), session.snapshot!!.books.toSet())
+        }
+
+        releaseFast.complete(Unit)
+        compose.waitUntil(10000) { session.busy && session.snapshot?.books?.size == 22 }
+        // Check the current viewport after the fast page moves the lazy footer.
+        // Scrolling to a progress node here would hide the defect.
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .assertIsDisplayed()
+        compose.onNodeWithText(app.getString(R.string.search_loading_more)).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(2, fast.requests.size)
+            assertEquals(2, slow.requests.size)
+        }
+
+        releaseError.complete(Unit)
+        compose.waitUntil(10000) { !session.busy }
+        compose.runOnIdle {
+            assertEquals((listOf(first, other) + extra).toSet(), session.snapshot!!.books.toSet())
+        }
+        footer("multi-footer-status-b").assertTextContains(app.getString(R.string.search_network), substring = true)
+        footer("multi-next-b").assertIsEnabled().performClick()
+        compose.waitUntil(10000) { session.busy && slow.requests.size == 3 }
+        releaseRetry.complete(Unit)
+        compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size == 23 }
+        compose.runOnIdle {
+            assertEquals((listOf(first, other, last) + extra).toSet(), session.snapshot!!.books.toSet())
+            assertEquals(listOf(null, "a-page"), fast.requests.map { it.cursor })
+            assertEquals(listOf(null, "b-page", "b-page"), slow.requests.map { it.cursor })
+        }
+        compose.onNodeWithTag("multi-footer-status-b").assertDoesNotExist()
+        footer("multi-next-all").assertIsEnabled()
+    }
+
     /** Actual footer, real search session, controlled provider responses. No live network. */
     @Test fun paginationFooterCancelsRetriesAndRejectsDuplicateAtLargeFont() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
