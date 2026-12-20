@@ -114,9 +114,14 @@ def tap_probe(user, name, xy):
     after=hierarchy(name+"-after")
     active=next(after.iter("node")).get("package")
     capture(name+"-after")
-    record(dict(name=name, tap=xy, row=[bounds(n) for n in nav_nodes(tree, "My books")],
-                back=system_back, foreground=active,
-                selected=[bounds(n) for n in nav_nodes(after,"My books") if n.get("selected")=="true"]))
+    row = [bounds(n) for n in nav_nodes(tree, "My books")]
+    selected = [bounds(n) for n in nav_nodes(after, "My books") if n.get("selected") == "true"]
+    record(dict(name=name, tap=xy, row=row, back=system_back, foreground=active, selected=selected))
+    if not any(x1 <= xy[0] < x2 and y1 <= xy[1] < y2 for x1, y1, x2, y2 in row):
+        raise AssertionError(f"{name}: {xy} is outside the My books item")
+    if active != package or not selected:
+        raise AssertionError(f"{name}: My books did not open at {xy}")
+
 
 def reach(user, name, width):
     sh("wm","size",f"{width}x840")
@@ -179,6 +184,7 @@ record(dict(name="environment", product=sh("getprop","ro.product.model"),
 
 setup(user,1)
 sh("wm","size","1560x840")
+tap_probe(user, "complete-left", (210, 624))
 for name, gesture in (
     ("edge-left", (24, 398, 372, 398, 180)),
     ("edge-right", (1535, 398, 1187, 398, 180)),
@@ -201,5 +207,14 @@ for name, gesture in (
     for subsystem in ("input", "window", "activity"):
         args=("service","com.android.systemui/.SystemUIService") if subsystem=="activity" else ()
         (out / f"{name}-{subsystem}.txt").write_text(sh("dumpsys",subsystem,*args)+"\n")
-    record(dict(name=name, swipe=gesture, foreground=foreground(),
-                hierarchy_package=next(after.iter("node")).get("package")))
+    active = foreground()
+    hierarchy_package = next(after.iter("node")).get("package")
+    record(dict(name=name, swipe=gesture, foreground=active, hierarchy_package=hierarchy_package))
+    if active != "com.android.settings" or hierarchy_package != active:
+        raise AssertionError(f"{name}: Back did not return to Android Settings")
+
+reach(user, "gesture-rail", 1560)
+reach(user, "gesture-bottom", 960)
+mode(user, "threebutton", "0")
+reach(user, "threebutton-rail", 1560)
+reach(user, "threebutton-bottom", 960)
