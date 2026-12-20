@@ -178,16 +178,28 @@ record(dict(name="environment", product=sh("getprop","ro.product.model"),
             navigation=sh("settings","--user",user,"get","secure","navigation_mode")))
 
 setup(user,1)
-tap_probe(user,"complete-left",(210,624))
 sh("wm","size","1560x840")
-start(user)
-capture("gesture-back-before")
-sh("input","swipe",2,410,228,410,310)
-time.sleep(1)
-gesture_target=next(hierarchy("gesture-back-after").iter("node")).get("package")
-record(dict(name="gesture-back",swipe=[2,410,228,410],foreground=gesture_target))
-capture("gesture-back-after")
-reach(user,"gesture-bottom",960)
-mode(user,"threebutton","0")
-reach(user,"threebutton-rail",1560)
-reach(user,"threebutton-bottom",960)
+for name, gesture in (
+    ("edge-left", (24, 398, 372, 398, 180)),
+    ("edge-right", (1535, 398, 1187, 398, 180)),
+    ("key-back-control", None),
+):
+    # A known previous task gives the system a deterministic Back destination.
+    sh("am","start","-W","-a","android.settings.SETTINGS")
+    start(user)
+    capture(name+"-before")
+    if gesture:
+        sh("input","touchscreen","swipe",*gesture)
+    else:
+        sh("input","keyevent","KEYCODE_BACK")
+    for attempt in range(10):
+        time.sleep(.5)
+        if foreground()=="com.android.settings":
+            break
+    after=hierarchy(name+"-after")
+    capture(name+"-after")
+    for subsystem in ("input", "window", "activity"):
+        args=("service","com.android.systemui/.SystemUIService") if subsystem=="activity" else ()
+        (out / f"{name}-{subsystem}.txt").write_text(sh("dumpsys",subsystem,*args)+"\n")
+    record(dict(name=name, swipe=gesture, foreground=foreground(),
+                hierarchy_package=next(after.iter("node")).get("package")))
