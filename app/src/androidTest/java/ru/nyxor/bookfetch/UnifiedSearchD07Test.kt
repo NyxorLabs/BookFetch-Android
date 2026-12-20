@@ -211,6 +211,65 @@ class UnifiedSearchD07Test {
         compose.onNodeWithTag("book-details-" + unifiedBookKey(aNext)).assertIsDisplayed()
     }
 
+    @Test fun repeatedTapAtOriginalLoadMorePointKeepsSearchOpen() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
+        val term = "Dostoevsky"
+        val firstPage = List(8) { BookReference("a", "first-$it", "Book $it", kind = BookKind.TEXT) }
+        val next = BookReference("a", "next", "Next book", kind = BookKind.TEXT)
+        val pageStarted = CompletableDeferred<Unit>()
+        val releasePage = CompletableDeferred<Unit>()
+        val source = Fixture("a") { request, attempt ->
+            when (attempt) {
+                1 -> SearchResponse(firstPage, nextCursor = "page-2")
+                2 -> {
+                    check(request.cursor == "page-2")
+                    pageStarted.complete(Unit)
+                    releasePage.await()
+                    throw CatalogFailure("network")
+                }
+                3 -> SearchResponse(listOf(firstPage.last(), next))
+                else -> error("Unexpected extra page request")
+            }
+        }
+        val session = UnifiedSearchSession()
+        val queue = queue()
+        compose.setContent {
+            MaterialTheme {
+                ProviderSearchScreen(source, app.coverLoader, queue, AppSettings(),
+                    session.actions, rememberCoroutineScope(), session.actions.scroll, term, {},
+                    emptyList(), Modifier.fillMaxSize().testTag("qa-d07"), unified = session) {}
+            }
+        }
+        header("search-submit").performClick()
+        compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size == 8 }
+
+        // Capture the screen point once. Re-finding the footer between taps would
+        // follow its new position and miss the accidental navigation in Attempt-02.
+        val point = footer("multi-next-all").fetchSemanticsNode().boundsInRoot.center
+        val root = compose.onRoot()
+        root.performTouchInput { click(point) }
+        compose.waitUntil(10000) { pageStarted.isCompleted && session.busy }
+        pageProgress(app.getString(R.string.search_loading_more))
+        root.performTouchInput { advanceEventTime(120); click(point) }
+        compose.runOnIdle {
+            assertEquals(listOf(null, "page-2"), source.requests.map { it.cursor })
+            assertTrue("Second tap opened Details", session.actions.catalogRoutes.value.isEmpty())
+        }
+        pageProgress(app.getString(R.string.search_loading_more))
+        releasePage.complete(Unit)
+        compose.waitUntil(10000) { !session.busy }
+        compose.runOnIdle { assertEquals(firstPage, session.snapshot!!.books) }
+        footer("multi-next-a").assertIsEnabled().performClick()
+        compose.waitUntil(10000) { !session.busy && session.snapshot?.books?.size == 9 }
+        compose.runOnIdle {
+            assertEquals(firstPage + next, session.snapshot!!.books)
+            assertEquals(listOf(null, "page-2", "page-2"), source.requests.map { it.cursor })
+        }
+        compose.onNodeWithTag("qa-d07").performScrollToKey("book-" + unifiedBookKey(next))
+        compose.onNodeWithTag("book-details-" + unifiedBookKey(next)).performTouchInput { click() }
+        compose.onNodeWithTag("book-details-content").assertIsDisplayed()
+    }
+
     @Test fun paginationProgressStaysVisibleWhenFastSourcePushesFooterOffscreen() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as BookFetchApplication
         val term = "Sherlock"
