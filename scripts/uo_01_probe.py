@@ -31,6 +31,7 @@ def foreground():
 
 def hierarchy(name):
     target = "/data/local/tmp/uo-01.xml"
+    sh("rm", "-f", target)
     sh("uiautomator", "dump", target)
     data = adb("exec-out", "cat", target, binary=True)
     (out / f"{name}.xml").write_bytes(data)
@@ -45,12 +46,23 @@ def bounds(node):
 def nav_nodes(root, label):
     found = [
         n for n in root.iter("node")
-        if n.get("package") == package and n.get("clickable") == "true"
+        if n.get("package") == package and (n.get("clickable") == "true" or n.get("selected") == "true")
         and (n.get("checkable") == "true" or n.get("class") == "android.view.View"
              or n.get("selected") == "true")
         and any(label in (child.get("text"), child.get("content-desc")) for child in n.iter("node"))
     ]
     return sorted(found, key=lambda n: (bounds(n)[2]-bounds(n)[0]) * (bounds(n)[3]-bounds(n)[1]))
+
+def visible_bounds(root, node):
+    parent = {child: n for n in root.iter("node") for child in n}
+    x1, y1, x2, y2 = bounds(node)
+    while node in parent:
+        node = parent[node]
+        box = bounds(node)
+        if box:
+            x1, y1 = max(x1, box[0]), max(y1, box[1])
+            x2, y2 = min(x2, box[2]), min(y2, box[3])
+    return x1, y1, x2, y2
 
 def start(user):
     sh("am", "force-stop", "--user", user, package)
@@ -93,8 +105,8 @@ def tap_probe(user, name, xy):
     ]
     sh("input","tap",*xy)
     time.sleep(1.0)
-    active=foreground()
     after=hierarchy(name+"-after")
+    active=next(after.iter("node")).get("package")
     capture(name+"-after")
     record(dict(name=name, tap=xy, row=[bounds(n) for n in nav_nodes(tree, "My books")],
                 back=system_back, foreground=active,
@@ -105,10 +117,10 @@ def reach(user, name, width):
     start(user)
     tree=hierarchy(name+"-start")
     capture(name+"-start")
-    for index,label in enumerate(labels):
+    for index,label in enumerate(labels[1:] + labels[:1]):
         for attempt in range(8):
             items=nav_nodes(tree,label)
-            if items and bounds(items[0])[3]-bounds(items[0])[1]>=75:
+            if items and visible_bounds(tree,items[0])[3]-visible_bounds(tree,items[0])[1]>=75:
                 break
             panes=[bounds(n) for n in tree.iter("node") if n.get("package")==package and
                    n.get("scrollable")=="true" and bounds(n)]
@@ -118,11 +130,12 @@ def reach(user, name, width):
                 pane=min((b for b in panes if b[2]<width//2),key=lambda b:b[0])
             x1,y1,x2,y2=pane
             x=(x1+x2)//2
-            sh("input","swipe",x,y2-20,x,y1+22,400)
+            y_start, y_end = (y1+22,y2-20) if label=="Search" else (y2-20,y1+22)
+            sh("input","swipe",x,y_start,x,y_end,400)
             tree=hierarchy(f"{name}-{index}-scroll-{attempt}")
         else:
             raise AssertionError(f"Could not reach {name} {label}")
-        x1,y1,x2,y2=bounds(items[0])
+        x1,y1,x2,y2=visible_bounds(tree,items[0])
         xy=((x1+x2)//2,(y1+y2)//2)
         sh("input","tap",*xy)
         time.sleep(.4)
@@ -179,7 +192,8 @@ start(user)
 capture("gesture-back-before")
 sh("input","swipe",2,410,228,410,310)
 time.sleep(1)
-record(dict(name="gesture-back",swipe=[2,410,228,410],foreground=foreground()))
+gesture_target=next(hierarchy("gesture-back-after").iter("node")).get("package")
+record(dict(name="gesture-back",swipe=[2,410,228,410],foreground=gesture_target))
 capture("gesture-back-after")
 mode(user,"threebutton","0")
 reach(user,"threebutton-rail",1560)
