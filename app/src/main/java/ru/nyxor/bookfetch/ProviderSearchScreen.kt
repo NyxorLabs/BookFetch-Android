@@ -54,7 +54,7 @@ private class PaginationTaps {
     private var releasing: PointerInputChange? = null
     private var pageTap: PointerInputChange? = null
 
-    fun onPageClick() {
+    fun onLoadMoreClick() {
         // Only a pointer release can arm this. Accessibility and key clicks work independently.
         pageTap = releasing
     }
@@ -849,7 +849,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         if (unified != null) {
             item(key="search-unified-more",contentType="footer") {
                 UnifiedSearchFooter(unified,registry,selectedIds,query,searchScope,
-                    onPage={ queue.rememberCovers(it) }, onPageClick={ paginationTaps?.onPageClick() })
+                    onPage={ queue.rememberCovers(it) }, onLoadMoreClick={ paginationTaps?.onLoadMoreClick() })
             }
         } else if(cursor!=null || (results.totalItems!=null && results.books.isNotEmpty()))
             item(key="search-more",contentType="footer") {
