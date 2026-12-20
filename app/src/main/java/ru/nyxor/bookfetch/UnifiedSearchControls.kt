@@ -304,7 +304,7 @@ internal fun UnifiedSearchPendingPage(session: UnifiedSearchSession, registry: P
 @Composable
 internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: ProviderRegistry,
     selectedIds: Set<String>,query: String,scope: CoroutineScope,
-    onPage: suspend (List<BookReference>)->Unit) {
+    onPage: suspend (List<BookReference>)->Unit, onPageClick: ()->Unit = {}) {
     val snapshot=session.snapshot ?: return
     val language=LocalConfiguration.current.locales[0].language
     val enabled=!session.busy && !session.savingSources && !session.changed(query,selectedIds)
@@ -318,6 +318,7 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
         // Header progress may be far above the current viewport.
         if(moreIds.isNotEmpty() || paging) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
             .heightIn(min=48.dp).testTag("multi-next-all"),onClick={
+                onPageClick()
                 session.more(registry,selectedIds,query,moreIds,false,scope,onPage)
             }) {
                 Text(stringResource(R.string.series_load_more))
@@ -337,6 +338,7 @@ internal fun UnifiedSearchFooter(session: UnifiedSearchSession,registry: Provide
                 style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             if(retry || retrying) OutlinedButton(enabled=enabled,modifier=Modifier.fillMaxWidth()
                 .heightIn(min=48.dp).testTag("multi-next-"+id),onClick={
+                    onPageClick()
                     session.more(registry,selectedIds,query,setOf(id),true,scope,onPage)
                 }) {
                     Text(stringResource(R.string.search_retry_source,provider.displayName(language)))

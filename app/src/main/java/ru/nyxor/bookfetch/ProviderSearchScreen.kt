@@ -3,6 +3,9 @@ package ru.nyxor.bookfetch
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +30,9 @@ import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -42,6 +48,37 @@ import ru.nyxor.bookfetch.provider.*
 /** Reuses the existing confirmation host for account libraries, without replacing their list. */
 internal data class CatalogListActions(val onQuick: (BookReference)->Unit,val enabled: Boolean,
     val addingKey: String?,val messages: Map<String,Int>,val onAlternate: (BookReference)->Unit = {})
+
+/** Match the second tap in the stationary screen, even if the footer has moved. */
+private class PaginationTaps {
+    private var releasing: PointerInputChange? = null
+    private var pageTap: PointerInputChange? = null
+
+    fun onPageClick() {
+        // Only a pointer release can arm this. Accessibility and key clicks work independently.
+        pageTap = releasing
+    }
+
+    val modifier = Modifier.pointerInput(this) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val previous = pageTap
+            pageTap = null
+            val repeat = previous != null &&
+                down.uptimeMillis - previous.uptimeMillis in 0..viewConfiguration.doubleTapTimeoutMillis &&
+                (down.position - previous.position).getDistance() <= viewConfiguration.touchSlop
+            val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+            if (repeat) up.consume()
+            // The button handles its click between the Initial and Final passes of this release.
+            releasing = up
+            try {
+                awaitPointerEvent(PointerEventPass.Final)
+            } finally {
+                releasing = null
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoader, queue: DownloadQueue, settings: AppSettings,
@@ -609,6 +646,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         return
     }
     val editionCounts=remember(books) { books.groupingBy { listOf(it.providerId,it.kind,it.title,it.authors,it.publisher,it.translators,it.narrators) }.eachCount() }
+    val paginationTaps = unified?.let { remember(it) { PaginationTaps() } }
     val searchItems: LazyListScope.() -> Unit = {
         item(key="search-header",contentType="header") {
             if (unified != null) {
@@ -811,7 +849,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         if (unified != null) {
             item(key="search-unified-more",contentType="footer") {
                 UnifiedSearchFooter(unified,registry,selectedIds,query,searchScope,
-                    onPage={ queue.rememberCovers(it) })
+                    onPage={ queue.rememberCovers(it) }, onPageClick={ paginationTaps?.onPageClick() })
             }
         } else if(cursor!=null || (results.totalItems!=null && results.books.isNotEmpty()))
             item(key="search-more",contentType="footer") {
@@ -824,7 +862,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 }
             }
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().then(paginationTaps?.modifier ?: Modifier)) {
         if (unified != null) UnifiedSearchPendingPage(unified, registry)
         LazyColumn(
             modifier = Modifier.weight(1f).then(modifier),
