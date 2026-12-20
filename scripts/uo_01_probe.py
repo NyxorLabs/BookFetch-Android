@@ -136,7 +136,10 @@ def reach(user, name, width):
                 pane=min((b for b in panes if b[2]<width//2),key=lambda b:b[0])
             x1,y1,x2,y2=pane
             x=(x1+x2)//2
-            y_start, y_end = (y1+22,y2-20) if label=="Search" else (y2-20,y1+22)
+            # Leave clearance below the first touch for the Android Home gesture.
+            top = y1 + 22
+            lower = y1 + (y2-y1)*2//3 if width == 960 else y2 - 20
+            y_start, y_end = (top,lower) if label=="Search" else (lower,top)
             sh("input","swipe",x,y_start,x,y_end,400)
             tree=hierarchy(f"{name}-{index}-scroll-{attempt}")
         else:
@@ -176,8 +179,6 @@ record(dict(name="environment", product=sh("getprop","ro.product.model"),
 
 setup(user,1)
 tap_probe(user,"complete-left",(210,624))
-reach(user,"gesture-rail",1560)
-reach(user,"gesture-bottom",960)
 sh("wm","size","1560x840")
 start(user)
 capture("gesture-back-before")
@@ -186,6 +187,7 @@ time.sleep(1)
 gesture_target=next(hierarchy("gesture-back-after").iter("node")).get("package")
 record(dict(name="gesture-back",swipe=[2,410,228,410],foreground=gesture_target))
 capture("gesture-back-after")
+reach(user,"gesture-bottom",960)
 mode(user,"threebutton","0")
 reach(user,"threebutton-rail",1560)
 reach(user,"threebutton-bottom",960)
