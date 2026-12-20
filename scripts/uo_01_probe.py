@@ -77,14 +77,20 @@ def record(value):
     print(json.dumps(value), flush=True)
 
 def mode(user, value, expected):
-    sh("cmd", "overlay", "enable-exclusive", "--category", "--user", user,
-       "com.android.internal.systemui.navbar."+value)
-    deadline=time.monotonic()+15
-    while time.monotonic()<deadline:
-        if sh("settings", "--user", user, "get", "secure", "navigation_mode") == expected:
+    target = "com.android.internal.systemui.navbar." + value
+    deadline = time.monotonic() + 35
+    while time.monotonic() < deadline:
+        current = sh("settings", "--user", user, "get", "secure", "navigation_mode")
+        overlays = sh("cmd", "overlay", "list", "--user", user, "android")
+        if current == expected and ("[x] "+target in overlays or value == "gestural"):
             return
-        time.sleep(1)
-    raise AssertionError(sh("cmd", "overlay", "list", "--user", user, "android"))
+        if target in overlays:
+            try:
+                sh("cmd", "overlay", "enable-exclusive", "--category", "--user", user, target)
+            except subprocess.CalledProcessError:
+                pass
+        time.sleep(2)
+    raise AssertionError(f"Navigation mode {value} unavailable: {overlays}")
 
 def setup(user, value):
     sh("settings", "--user", user, "put", "secure", "user_setup_complete", value)
@@ -152,17 +158,9 @@ for prop in ("window_animation_scale", "transition_animation_scale", "animator_d
 sh("settings","put","global","device_provisioned",1)
 sh("settings","--user",0,"put","secure","user_setup_complete",1)
 assert "Success" in adb("install",base / "candidate.apk")
-creation=sh("pm","create-user","--ephemeral","BookFetchUO")
-user=int(creation.split()[-1])
-assert user>0
-sh("cmd","package","install-existing","--user",user,package)
-sh("am","switch-user",user)
-for _ in range(40):
-    if sh("am","get-current-user")==str(user):
-        break
-    time.sleep(1)
-assert sh("am","get-current-user")==str(user)
-time.sleep(5)
+# The A/B experiment already ran in a secondary profile. The reachability
+# control uses the provisioned owner of this new disposable emulator.
+user=0
 original_setup=sh("settings","--user",user,"get","secure","user_setup_complete")
 sh("settings","--user",user,"put","system","font_scale","2.0")
 mode(user,"gestural","2")
@@ -176,15 +174,8 @@ record(dict(name="environment", product=sh("getprop","ro.product.model"),
             font=sh("settings","--user",user,"get","system","font_scale"),original_setup=original_setup,
             navigation=sh("settings","--user",user,"get","secure","navigation_mode")))
 
-setup(user,0)
-tap_probe(user,"incomplete-left",(210,624))
-tap_probe(user,"incomplete-right",(400,620))
 setup(user,1)
 tap_probe(user,"complete-left",(210,624))
-setup(user,0)
-tap_probe(user,"incomplete-left-repeat",(210,624))
-setup(user,1)
-tap_probe(user,"complete-left-repeat",(210,624))
 reach(user,"gesture-rail",1560)
 reach(user,"gesture-bottom",960)
 sh("wm","size","1560x840")

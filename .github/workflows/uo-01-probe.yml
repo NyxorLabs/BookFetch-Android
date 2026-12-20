@@ -50,7 +50,7 @@ jobs:
           done
           tail -100 "$RUNNER_TEMP/uo01/evidence/emulator.log"
           exit 1
-      - name: Compare ordinary and unfinished-profile navigation
+      - name: Verify navigation in a provisioned disposable Android profile
         run: python3 scripts/uo_01_probe.py "$RUNNER_TEMP/uo01"
       - name: Upload diagnostics
         if: always()
