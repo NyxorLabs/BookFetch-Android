@@ -250,7 +250,7 @@ class AudioIntegrationTest {
                     db.version=8
                 }
                 fun open()=Room.databaseBuilder(context,BookFetchDatabase::class.java,name)
-                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11,BookFetchDatabase.MIGRATION_11_12,BookFetchDatabase.MIGRATION_12_13,BookFetchDatabase.MIGRATION_13_14,BookFetchDatabase.MIGRATION_14_15).build()
+                    .addMigrations(BookFetchDatabase.MIGRATION_8_9,BookFetchDatabase.MIGRATION_9_10,BookFetchDatabase.MIGRATION_10_11,BookFetchDatabase.MIGRATION_11_12,BookFetchDatabase.MIGRATION_12_13,BookFetchDatabase.MIGRATION_13_14,BookFetchDatabase.MIGRATION_14_15, BookFetchDatabase.MIGRATION_15_16).build()
                 val migrated=open()
                 try {
                     val old=requireNotNull(migrated.downloads().find("old"))
@@ -262,6 +262,8 @@ class AudioIntegrationTest {
                     assertEquals("AudioBook:old",old.bookId)
                     assertEquals(1234L,old.bytesDownloaded)
                     assertEquals(AudioSaveMode.M4B,AudioSaveMode.fromStored(old.mergeAudio,old.audioContainer))
+                    assertNull(old.audioSnapshot)
+                    assertEquals(AudioSelection(AudioSaveMode.M4B), old.toProviderDownloadRequest().audioOutput)
                     assertNull(old.audioEncoding)
                     assertNull(old.transcodeChapterPermille)
                     assertNull(old.transcodeStartedAtMs)
@@ -269,13 +271,15 @@ class AudioIntegrationTest {
                     assertNull(old.transcodeReusedChapters)
                     assertNull(old.comicFormat)
                     migrated.downloads().upsert(old.copy(id="comic",bookId="ComicBook:new",bookKind="ComicBook",audioContainer=null,audioQuality=null,mergeAudio=false,comicFormat="pdf"))
-                    migrated.downloads().upsert(old.copy(id="new",bookId="AudioBook:new",bookKind="AudioBook",audioContainer="mp3",audioEncoding="vbr4",transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000,transcodeReusedChapters=1))
+                    migrated.downloads().upsert(old.copy(id="new",bookId="AudioBook:new",bookKind="AudioBook",audioContainer="mp3",audioEncoding="vbr4",audioSnapshot=AudioSelection(AudioSaveMode.MP3_BOOK, Mp3Encoding.VBR4).toJson().toString(),transcodeChapterPermille=360,transcodeStartedAtMs=1000,transcodeAudioMs=2000,transcodeReusedChapters=1))
                 } finally { migrated.close() }
                 val reopened=open()
                 try {
                     val new=requireNotNull(reopened.downloads().find("new"))
                     assertEquals(AudioSaveMode.MP3_BOOK,AudioSaveMode.fromStored(new.mergeAudio,new.audioContainer))
                     assertEquals(Mp3Encoding.VBR4,Mp3Encoding.fromStored(new.audioEncoding))
+                    assertNotNull(new.audioSnapshot)
+                    assertEquals(AudioSelection(AudioSaveMode.MP3_BOOK, Mp3Encoding.VBR4), new.toProviderDownloadRequest().audioOutput)
                     assertEquals(360,new.transcodeChapterPermille)
                     assertEquals(1000L,new.transcodeStartedAtMs)
                     assertEquals(2000L,new.transcodeAudioMs)

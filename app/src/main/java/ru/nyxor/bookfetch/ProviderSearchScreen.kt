@@ -156,9 +156,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
         enqueueMessages.remove(key)
         searchScope.launch {
             try {
-                val added = queue.enqueue(book, exportAuthorized = true, quality = quality, mergeAudio = selected.mode.merge,
-                    audioContainer = selected.mode.container,
-                    audioEncoding = selected.encoding.stored.takeIf { selected.mode.transcodes },
+                val added = queue.enqueue(book, exportAuthorized = true, quality = quality, audioOutput = selected.takeIf { book.kind == BookKind.AUDIO },
                     comicFormat = comicFormat.stored.takeIf { book.kind=="ComicBook" },
                     ebookFormat = ebookFormat?.id, audioSourceVariant = audioSourceVariant)
                 enqueueMessages[key] = if (added) R.string.queue_added else R.string.queue_duplicate
@@ -233,9 +231,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     try {
                         val audio=book.kind=="AudioBook"
                         if (queue.enqueue(book,exportAuthorized=true,quality=quality,
-                                mergeAudio=audio && profile.mode.merge,
-                                audioContainer=profile.mode.container.takeIf { audio },
-                                audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes },
+                                audioOutput=profile.takeIf { audio },
                                 comicFormat=comicFormat.stored.takeIf { book.kind=="ComicBook" })) added++
                         else skipped++
                     } catch (e: CancellationException) { throw e }
@@ -483,8 +479,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     BookKind.AUDIO -> {
                         val selection=selectedProfile.selection
                         DownloadVariant(book.providerId,book.id,book.kind,
-                            AudioSaveMode.fromStored(selection.mode.merge,selection.mode.container).name,
-                            selectedQuality.stored,selection.encoding.stored.takeIf { selection.mode.transcodes })
+                            BookKind.AUDIO, selectedQuality.stored, selection.forJob())
                     }
                     else -> null
                 }
@@ -567,9 +562,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     val audio=book.kind==BookKind.AUDIO
                     val selected=if(audio) profile else AudioSelection()
                     if(queue.enqueue(book,exportAuthorized=true,quality=AudioQuality.MAX,
-                        mergeAudio=audio && selected.mode.merge,
-                        audioContainer=selected.mode.container.takeIf { audio },
-                        audioEncoding=selected.encoding.stored.takeIf { audio && selected.mode.transcodes },
+                        audioOutput=selected.takeIf { audio },
                         comicFormat="pdf".takeIf { choice.ebookFormat==EbookFormat.PDF },
                         ebookFormat=choice.ebookFormat?.id,audioSourceVariant=choice.audioVariant)) added++
                     else skipped++
@@ -600,9 +593,7 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                 try {
                     val audio=book.kind==BookKind.AUDIO
                     if(queue.enqueue(book,exportAuthorized=true,quality=quality,
-                        mergeAudio=audio && profile.mode.merge,
-                        audioContainer=profile.mode.container.takeIf { audio },
-                        audioEncoding=profile.encoding.stored.takeIf { audio && profile.mode.transcodes },
+                        audioOutput=profile.takeIf { audio },
                         comicFormat=comic.stored.takeIf { book.kind==BookKind.COMIC })) added++
                     else skipped++
                 } catch(e: CancellationException) { throw e }

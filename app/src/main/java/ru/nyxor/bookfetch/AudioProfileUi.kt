@@ -58,7 +58,7 @@ internal fun AudioProfilePicker(custom: List<AudioProfile>, label: String, enabl
     labels: Map<String,String> = emptyMap(), onSelect: (String,AudioSelection) -> Unit) {
     val ids = AudioProfiles.builtIn.keys.toList()+custom.map { it.id }
     val available = ids.filter { id -> (allowedIds == null || id in allowedIds) &&
-        AudioProfiles.find(id,custom)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes } == true }
+        AudioProfiles.find(id,custom)?.available(BuildConfig.MP3_NATIVE) == true }
     AudioChoice(label,available,{ id -> labels[id] ?: profileLabel(id,custom) },enabled,selectedId) {
         AudioProfiles.find(it,custom)?.let { selection -> onSelect(it,selection) }
     }
@@ -85,7 +85,7 @@ internal fun AudioSourceQualityPicker(value: AudioQuality, onChange: (AudioQuali
 internal fun AudioProfileFields(value: AudioSelection, onChange: (AudioSelection)->Unit) {
     Text(stringResource(R.string.audio_output_mode),style=MaterialTheme.typography.titleSmall)
     AudioChoice(stringResource(audioSaveModeLabel(value.mode)),AudioSaveMode.available(BuildConfig.MP3_NATIVE),
-        { stringResource(audioSaveModeLabel(it)) },selected=value.mode) { onChange(value.copy(mode=it)) }
+        { stringResource(audioSaveModeLabel(it)) },selected=value.mode) { onChange(AudioSelection(it,value.encoding)) }
     if (value.mode.transcodes) {
         Text(stringResource(R.string.audio_encoding),style=MaterialTheme.typography.titleSmall)
         AudioChoice(mp3EncodingLabel(value.encoding),Mp3Encoding.entries.toList(),{mp3EncodingLabel(it)},selected=value.encoding) {
@@ -111,7 +111,7 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
     CompactSettingMenu(stringResource(R.string.audio_profile_default),defaultLabel,enabled,
         modifier=Modifier.testTag("settings-default-profile")) { close ->
         val ids=AudioProfiles.builtIn.keys.toList()+settings.audioProfiles.map { it.id }
-        ids.filter { id -> AudioProfiles.find(id,settings.audioProfiles)?.let { BuildConfig.MP3_NATIVE || !it.mode.transcodes }==true }.forEach { id ->
+        ids.filter { id -> AudioProfiles.find(id,settings.audioProfiles)?.available(BuildConfig.MP3_NATIVE)==true }.forEach { id ->
             DropdownMenuItem(text={Text(profileLabel(id,settings.audioProfiles))},
                 trailingIcon={if(id==default.id) Icon(Icons.Default.Check,contentDescription=stringResource(R.string.audio_profile_selected))},
                 onClick={close();onDefault(id)})
@@ -122,7 +122,7 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
         expanded=expanded,onToggle={expanded=!expanded},modifier=Modifier.testTag("settings-manage-profiles"))
     if(expanded) {
     Text(stringResource(R.string.audio_profiles_snapshot_note),style=MaterialTheme.typography.bodySmall)
-    for(profile in settings.audioProfiles) {
+    for(profile in settings.audioProfiles.filter { it.selection.supportedMode != null }) {
         key(profile.id) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {

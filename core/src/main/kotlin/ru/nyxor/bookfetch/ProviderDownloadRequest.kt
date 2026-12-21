@@ -17,5 +17,6 @@ data class ProviderDownloadRequest(
     val audioContainer: String?,
     val audioEncoding: String?,
     val comicFormat: String?,
-    val ebookFormat: String? = null
+    val ebookFormat: String? = null,
+    val audioOutput: AudioSelection? = null
 )

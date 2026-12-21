@@ -26,6 +26,57 @@ class ParallelQueueTest {
         }
     }
 
+    @Test fun enqueueAndRetryUseTheFrozenOutputAcrossProfileEdits() = runBlocking {
+        val dao = FakeDao()
+        val queue = DownloadQueue(dao, mapOf("yandex" to DownloadHandler { _, _ -> error("unexpected transfer") }),
+            deleteOutput={ _, _ -> }, clearPartial={}, readPartial={ 0L to null })
+        val book = BookReference("yandex", "AudioBook:fixture", "Fixture", kind="AudioBook")
+        val profile = AudioProfile("custom", "Custom", AudioSelection(AudioSaveMode.M4A))
+        assertTrue(queue.enqueue(book, true, audioOutput=profile.selection))
+        val queued = dao.observeAll().first().single()
+        assertNotNull(queued.audioSnapshot)
+        val legacy = queued.copy(audioSnapshot=null)
+        assertEquals(DownloadVariant.of(legacy), DownloadVariant.of(queued))
+        val profiles = AudioProfiles.upsert(listOf(profile), profile.copy(selection=AudioSelection(AudioSaveMode.M4B)))
+        val edited = AudioProfiles.resolveDefault("custom", profiles, true)
+        assertTrue(queue.enqueue(book, true, audioOutput=edited.selection))
+        assertFalse(queue.enqueue(book, true, audioOutput=edited.selection))
+        for (row in listOf(queued, legacy)) {
+            dao.upsert(row.copy(state=QueueStates.FAILED))
+            queue.retry(row.id, true)
+            val retried = requireNotNull(dao.find(row.id))
+            assertEquals(QueueStates.QUEUED, retried.state)
+            assertEquals(row.audioSnapshot, retried.audioSnapshot)
+            assertEquals(profile.selection, retried.toProviderDownloadRequest().audioOutput)
+        }
+        val oldMp3 = legacy.copy(id="legacy-mp3", state=QueueStates.FAILED, mergeAudio=false,
+            audioContainer="mp3", audioEncoding="vbr6")
+        dao.upsert(oldMp3)
+        queue.retry(oldMp3.id, true)
+        val restored = requireNotNull(dao.find(oldMp3.id)).toProviderDownloadRequest()
+        assertEquals(AudioSelection(AudioSaveMode.MP3_CHAPTERS, Mp3Encoding.VBR6), restored.audioOutput)
+        assertEquals("vbr6", restored.audioEncoding)
+    }
+
+    @Test fun futureOutputVariantsKeepTheirIdentityWithoutRunningAsLegacyModes() {
+        val legacy = DownloadJobEntity("job","yandex","AudioBook:1","Title",createdAt=1,mergeAudio=true)
+        val remux = AudioSelection(AudioSaveMode.M4A)
+        fun saved(output: AudioSelection) = legacy.copy(audioSnapshot=output.toJson().toString())
+        assertEquals(DownloadVariant.of(legacy), DownloadVariant.of(saved(remux)))
+        val outputs = listOf(remux, AudioSelection(AudioSaveMode.M4B), AudioSelection(),
+            AudioSelection(AudioSaveMode.MP3_CHAPTERS, Mp3Encoding.CBR64),
+            AudioSelection(AudioSaveMode.MP3_BOOK, Mp3Encoding.CBR64),
+            AudioSelection(AudioSaveMode.MP3_BOOK, Mp3Encoding.VBR4),
+            AudioSelection(remux.target.copy(aacBitrateBps=96000)),
+            AudioSelection(remux.target.copy(aacBitrateBps=128000)))
+        assertEquals(outputs.size, outputs.map { DownloadVariant.of(saved(it)) }.toSet().size)
+        assertThrows(EpubFailure::class.java) { saved(outputs.last()).toProviderDownloadRequest() }
+        val mp3 = saved(outputs[4]).toProviderDownloadRequest()
+        assertEquals("mp3", mp3.audioContainer)
+        assertEquals("cbr64", mp3.audioEncoding)
+        assertTrue(mp3.mergeAudio)
+    }
+
     @Test fun yandexSingleFileNetworkFailureKeepsVerifiedPartialAndSnapshot() = runBlocking {
         withTimeout(10000) {
             val root = java.nio.file.Files.createTempDirectory("queue-partial-resume").toFile()

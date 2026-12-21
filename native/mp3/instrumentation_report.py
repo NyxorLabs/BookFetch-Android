@@ -64,6 +64,7 @@ EBOOK_TESTS = {("ru.nyxor.bookfetch.OriginalEbookIntegrationTest", name) for nam
     "refusedOrInvalidBookNeverPublishesAndCannotResume",
     "savedAccessRequiresExactSelectedFormatAndRejectsGenericZip",
 )}
+EBOOK_TESTS.add(("ru.nyxor.bookfetch.AudioIntegrationTest", "actualRoomVersion8DatabaseMigratesWithoutLosingJobs"))
 EBOOK_TESTS |= {("ru.nyxor.bookfetch.EbookExportDialogTest", name) for name in (
     "exportActionsStackAtExtremeFontAndRespectDisabledConfirm",
     "determinateProgressKeepsExactAccessibleRangeAtEndpoints",

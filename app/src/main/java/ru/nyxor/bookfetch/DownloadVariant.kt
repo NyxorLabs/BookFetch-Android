@@ -5,15 +5,18 @@ import ru.nyxor.bookfetch.provider.*
 /** Same edition and same requested export parameters are one queue identity.
  * Legacy defaults normalize to their original output, with no row migration. */
 internal data class DownloadVariant(val providerId: String,val bookId: String,val kind: String,
-    val format: String,val quality: String?=null,val encoding: String?=null) {
+    val format: String,val quality: String?=null,val audioOutput: AudioSelection?=null) {
     companion object {
         fun of(row: DownloadJobEntity): DownloadVariant {
             val kind=row.bookKind
-            val mode=AudioSaveMode.fromStored(row.mergeAudio,row.audioContainer)
             return when(kind) {
-                BookKind.AUDIO -> DownloadVariant(row.providerId,row.bookId,kind,mode.name,
-                    if(row.providerId=="litres") row.audioQuality else AudioQuality.fromStored(row.audioQuality).stored,
-                    row.audioEncoding.takeIf { mode.transcodes })
+                BookKind.AUDIO -> {
+                    // An unreadable saved variant must not hide a valid action or prevent enqueue.
+                    val output = runCatching { row.audioOutput() }.getOrNull()
+                    DownloadVariant(row.providerId,row.bookId,kind,if (output == null) row.id else BookKind.AUDIO,
+                        if(row.providerId=="litres") row.audioQuality else AudioQuality.fromStored(row.audioQuality).stored,
+                        output)
+                }
                 BookKind.COMIC -> DownloadVariant(row.providerId,row.bookId,kind,
                     row.comicFormat ?: if(row.ebookFormat=="pdf") "pdf" else "cbz")
                 else -> DownloadVariant(row.providerId,row.bookId,kind,row.ebookFormat ?: "epub")

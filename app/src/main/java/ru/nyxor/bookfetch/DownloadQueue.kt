@@ -272,13 +272,19 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
     }
 
     // True means a new job was inserted. An existing job is not silently restarted.
-    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, mergeAudio: Boolean = false, audioContainer: String? = null, audioEncoding: String? = null, comicFormat: String? = null, ebookFormat: String? = null, audioSourceVariant: String? = null): Boolean {
+    suspend fun enqueue(book: BookReference, exportAuthorized: Boolean, quality: AudioQuality = AudioQuality.MAX, audioOutput: AudioSelection? = null, comicFormat: String? = null, ebookFormat: String? = null, audioSourceVariant: String? = null): Boolean {
         require(exportAuthorized)
+        require(audioOutput == null || book.kind == BookKind.AUDIO)
+        val output = if (book.kind == BookKind.AUDIO) (audioOutput ?: AudioSelection()).forJob() else null
+        val mode = output?.mode
+        val mergeAudio = mode?.merge == true
+        val audioContainer = mode?.container
+        val audioEncoding = output?.encoding?.stored?.takeIf { mode?.transcodes == true }
         val provider = providers.get(book.providerId)
         require(audioSourceVariant == null || (book.kind == BookKind.AUDIO && provider?.acceptsAudioSourceVariant(audioSourceVariant) == true))
         require(book.kind != BookKind.AUDIO || provider?.supportsAudioSourceVariants != true || audioSourceVariant != null)
         require(audioSourceVariant !in setOf("standard_quality_mp3","standard_quality_mp3_64kbps") ||
-            AudioProfiles.mp3SourceSelection(AudioSelection(AudioSaveMode.fromStored(mergeAudio,audioContainer)),
+            AudioProfiles.mp3SourceSelection(requireNotNull(output),
                 BuildConfig.MP3_NATIVE) != null)
         require(audioSourceVariant != "zip_with_mp3" || (!mergeAudio && audioContainer == null && audioEncoding == null))
         require(audioSourceVariant != "mobile_version_mp4" || (mergeAudio &&
@@ -292,10 +298,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             else -> ebookFormat == null
         })
         require(comicFormat == null || (book.kind=="ComicBook" && comicFormat in setOf("cbz","pdf")))
-        require(audioContainer == null || (book.kind == "AudioBook" &&
-            ((audioContainer == "m4b" && mergeAudio) || audioContainer == "mp3")))
-        require(if (audioContainer == "mp3") Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE
-            else audioEncoding == null)
+        require(output == null || output.available(BuildConfig.MP3_NATIVE))
         require(book.providerId in handlers && BookKind.downloadable(book.kind) && book.id.isNotBlank())
         require(providers.get(book.providerId)?.acceptsDownloadReference(book) != false)
         val inserted = mutex.withLock {
@@ -306,7 +309,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 coverUrl = providers.coverUrl(book.providerId, book.coverUrl),
                 audioQuality = if (book.kind == "AudioBook") audioSourceVariant ?: quality.stored else null,
                 mergeAudio = book.kind == "AudioBook" && mergeAudio,
-                audioContainer = audioContainer, audioEncoding = audioEncoding, comicFormat = comicFormat, ebookFormat = ebookFormat)
+                audioContainer = audioContainer, audioEncoding = audioEncoding, audioSnapshot = output?.toJson()?.toString(),
+                comicFormat = comicFormat, ebookFormat = ebookFormat)
             val variant=DownloadVariant.of(candidate)
             // Serialized with other queue writes. Existing IDs, outputs and cache ownership stay intact.
             if(dao.observeAll().first().any { row -> row.providerId==book.providerId &&

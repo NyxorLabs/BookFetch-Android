@@ -46,17 +46,33 @@ data class DownloadJobEntity(
     val comicFormat: String? = null,
     @ColumnInfo(defaultValue = "'unknown'") val bookKind: String = legacyBookKind(providerId, bookId),
     val ebookFormat: String? = null,
-    val exportSnapshot: String? = null
+    val exportSnapshot: String? = null,
+    val audioSnapshot: String? = null
 )
 
-/** Copy only transfer inputs; providers cannot access or mutate persisted queue state. */
-internal fun DownloadJobEntity.toProviderDownloadRequest() = ProviderDownloadRequest(
-    id = id, providerId = providerId, bookId = bookId, title = title, bookKind = bookKind,
-    exportAuthorized = exportAuthorized, coverUrl = coverUrl, bytesDownloaded = bytesDownloaded,
-    chaptersDone = chaptersDone, chaptersTotal = chaptersTotal, audioQuality = audioQuality,
-    mergeAudio = mergeAudio, audioContainer = audioContainer, audioEncoding = audioEncoding,
-    comicFormat = comicFormat, ebookFormat = ebookFormat
-)
+/** Rows predating v16 resolve against their own columns, never current settings. */
+internal fun DownloadJobEntity.audioOutput(): AudioSelection? {
+    if (!isAudio) return null
+    return audioSnapshot?.let { AudioSelection.fromJson(org.json.JSONObject(it)) }
+        ?: AudioSelection.fromLegacyJob(mergeAudio, audioContainer, audioEncoding)
+}
+
+/** The typed snapshot is authoritative. Project it onto the fields consumed by
+ * the existing provider adapters until they implement additional outputs. */
+internal fun DownloadJobEntity.toProviderDownloadRequest(): ProviderDownloadRequest {
+    val output = audioOutput()
+    val frozenMode = if (audioSnapshot == null) null else
+        output?.supportedMode ?: throw EpubFailure("audio_transcode")
+    return ProviderDownloadRequest(
+        id = id, providerId = providerId, bookId = bookId, title = title, bookKind = bookKind,
+        exportAuthorized = exportAuthorized, coverUrl = coverUrl, bytesDownloaded = bytesDownloaded,
+        chaptersDone = chaptersDone, chaptersTotal = chaptersTotal, audioQuality = audioQuality,
+        mergeAudio = frozenMode?.merge ?: mergeAudio,
+        audioContainer = if (frozenMode == null) audioContainer else frozenMode.container,
+        audioEncoding = if (frozenMode == null) audioEncoding else output?.encoding?.stored?.takeIf { frozenMode.transcodes },
+        comicFormat = comicFormat, ebookFormat = ebookFormat, audioOutput = output
+    )
+}
 
 // Compatibility for legacy callers/fixtures constructing pre-v13 Yandex records.
  // Persisted records are backfilled once by MIGRATION_12_13; normal enqueue always supplies the kind.
@@ -92,12 +108,17 @@ interface DownloadDao {
     @Delete suspend fun delete(job: DownloadJobEntity)
 }
 
-@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 15, exportSchema = true)
+@Database(entities = [CatalogEntity::class, DownloadJobEntity::class], version = 16, exportSchema = true)
 abstract class BookFetchDatabase : RoomDatabase() {
     abstract fun catalogs(): CatalogDao
     abstract fun downloads(): DownloadDao
 
     companion object {
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_jobs ADD COLUMN audioSnapshot TEXT")
+            }
+        }
         val MIGRATION_14_15 = object : Migration(14,15) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE download_jobs ADD COLUMN exportSnapshot TEXT")

@@ -49,7 +49,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     } ?: AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())
     val m4bIds = allProfileIds.filter { id ->
         id == AudioProfiles.DEFAULT || AudioProfiles.find(id,settings.audioProfiles)
-            ?.let { it.mode.transcodes && BuildConfig.MP3_NATIVE } == true
+            ?.let { it.supportedMode?.transcodes == true && BuildConfig.MP3_NATIVE } == true
     }.toSet()
     val effectiveM4bProfile = m4bProfile.takeIf { it.id in m4bIds }
         ?: AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())

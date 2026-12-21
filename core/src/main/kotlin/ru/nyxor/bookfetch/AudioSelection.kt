@@ -1,0 +1,66 @@
+package ru.nyxor.bookfetch
+
+import org.json.JSONObject
+
+enum class AudioCodec { SOURCE, MP3, AAC }
+enum class AudioContainer { SOURCE, MP3, M4A, M4B }
+enum class AudioLayout { SOURCE_FILES, CHAPTERS, BOOK }
+
+/** Null AAC bitrate requests copy of compatible AAC packets. A positive bitrate
+ * describes AAC-LC encoding, which is not an executable profile yet. */
+data class AudioTarget(val codec: AudioCodec, val container: AudioContainer, val layout: AudioLayout,
+    val aacBitrateBps: Int? = null) {
+    init {
+        require(aacBitrateBps == null || (codec == AudioCodec.AAC && aacBitrateBps > 0))
+        require(when (codec) {
+            AudioCodec.SOURCE -> container == AudioContainer.SOURCE && layout == AudioLayout.SOURCE_FILES
+            AudioCodec.MP3 -> container == AudioContainer.MP3 && layout != AudioLayout.SOURCE_FILES
+            AudioCodec.AAC -> (container == AudioContainer.M4A && layout != AudioLayout.SOURCE_FILES) ||
+                (container == AudioContainer.M4B && layout == AudioLayout.BOOK)
+        })
+    }
+}
+
+/** The editor remembers the last MP3 preset even when another codec is selected.
+ * A queue snapshot contains only settings which affect the selected output. */
+data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = Mp3Encoding.CBR96) {
+    constructor(mode: AudioSaveMode = AudioSaveMode.CHAPTERS, encoding: Mp3Encoding = Mp3Encoding.CBR96)
+        : this(mode.target, encoding)
+
+    val supportedMode: AudioSaveMode? get() = AudioSaveMode.entries.find { it.target == target }
+    val mode: AudioSaveMode get() = requireNotNull(supportedMode) { "Unsupported audio output" }
+
+    fun available(native: Boolean) = supportedMode?.let { !it.transcodes || native } == true
+
+    fun forJob() = if (target.codec == AudioCodec.MP3) this else AudioSelection(target)
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("version", 1)
+        put("codec", target.codec.name)
+        put("container", target.container.name)
+        put("layout", target.layout.name)
+        if (target.codec == AudioCodec.MP3) put("mp3Encoding", encoding.stored)
+        target.aacBitrateBps?.let { put("aacBitrateBps", it) }
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): AudioSelection {
+            require(json.get("version") == 1)
+            val codec = AudioCodec.valueOf(json.getString("codec"))
+            require(json.has("mp3Encoding") == (codec == AudioCodec.MP3))
+            val bitrate = if (json.has("aacBitrateBps")) json.get("aacBitrateBps") as? Int
+                ?: throw IllegalArgumentException("Invalid AAC bitrate") else null
+            val target = AudioTarget(codec, AudioContainer.valueOf(json.getString("container")),
+                AudioLayout.valueOf(json.getString("layout")), bitrate)
+            return if (codec == AudioCodec.MP3)
+                AudioSelection(target, requireNotNull(Mp3Encoding.fromStored(json.getString("mp3Encoding"))))
+            else AudioSelection(target)
+        }
+
+        fun fromLegacyJob(merge: Boolean, container: String?, encoding: String?): AudioSelection? {
+            val mode = AudioSaveMode.fromStored(merge, container)
+            if (!mode.transcodes) return AudioSelection(mode)
+            return Mp3Encoding.fromStored(encoding)?.let { AudioSelection(mode, it) }
+        }
+    }
+}

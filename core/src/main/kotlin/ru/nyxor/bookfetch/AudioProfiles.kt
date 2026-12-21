@@ -3,10 +3,6 @@ package ru.nyxor.bookfetch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Processing parameters only. Source quality is selected independently per job. */
-data class AudioSelection(val mode: AudioSaveMode = AudioSaveMode.CHAPTERS,
-    val encoding: Mp3Encoding = Mp3Encoding.CBR96)
-
 data class AudioProfile(val id: String, val name: String, val selection: AudioSelection)
 
 data class AudioProfileChoice(val id: String, val selection: AudioSelection)
@@ -26,25 +22,25 @@ object AudioProfiles {
         builtIn[id] ?: custom.firstOrNull { it.id == id }?.selection
 
     fun resolveDefault(id: String, custom: List<AudioProfile>, native: Boolean): AudioProfileChoice {
-        val selection = find(id,custom)?.takeIf { native || !it.mode.transcodes }
+        val selection = find(id,custom)?.takeIf { it.available(native) }
         return if(selection != null) AudioProfileChoice(id,selection)
         else AudioProfileChoice(DEFAULT,requireNotNull(builtIn[DEFAULT]))
     }
 
     /** MP3 cannot be losslessly merged into the AAC-only M4A/M4B pipeline. */
-    fun mp3SourceSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.mode) {
+    fun mp3SourceSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.supportedMode) {
         AudioSaveMode.CHAPTERS -> selection
         AudioSaveMode.MP3_CHAPTERS, AudioSaveMode.MP3_BOOK -> if (native) selection else null
-        AudioSaveMode.M4A, AudioSaveMode.M4B -> null
+        AudioSaveMode.M4A, AudioSaveMode.M4B, null -> null
     }
 
     /** A single original M4B can be preserved or encoded as one MP3.
      * Embedded chapter splitting is a separate capability, not a profile promise. */
-    fun singleM4bSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.mode) {
-        AudioSaveMode.CHAPTERS, AudioSaveMode.M4B -> selection.copy(mode = AudioSaveMode.M4B)
+    fun singleM4bSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.supportedMode) {
+        AudioSaveMode.CHAPTERS, AudioSaveMode.M4B -> AudioSelection(AudioSaveMode.M4B, selection.encoding)
         AudioSaveMode.MP3_CHAPTERS, AudioSaveMode.MP3_BOOK ->
-            if (native) selection.copy(mode = AudioSaveMode.MP3_BOOK) else null
-        AudioSaveMode.M4A -> null
+            if (native) AudioSelection(AudioSaveMode.MP3_BOOK, selection.encoding) else null
+        AudioSaveMode.M4A, null -> null
     }
 
     fun defaultSelection(id: String, custom: List<AudioProfile>, native: Boolean): AudioSelection =
@@ -72,7 +68,7 @@ object AudioProfiles {
         return JSONArray().apply {
             profiles.forEach {
                 put(JSONObject().put("id",it.id).put("name",it.name)
-                    .put("mode",it.selection.mode.name)
+                    .put("output",it.selection.toJson())
                     .put("encoding",it.selection.encoding.stored))
             }
         }.toString()
@@ -86,9 +82,16 @@ object AudioProfiles {
             val item = arr.optJSONObject(i) ?: continue
             // Legacy profile JSON included a source-quality field. It is
             // deliberately ignored, preserving identity and processing settings.
-            val mode = AudioSaveMode.entries.firstOrNull { it.name == item.optString("mode") } ?: continue
-            val encoding = Mp3Encoding.fromStored(item.optString("encoding")) ?: continue
-            val profile = AudioProfile(item.optString("id"),item.optString("name"),AudioSelection(mode,encoding))
+            val selection = if (item.has("output")) {
+                val output = runCatching { AudioSelection.fromJson(item.getJSONObject("output")) }.getOrNull() ?: continue
+                if (output.target.codec == AudioCodec.MP3) output
+                else output.copy(encoding = Mp3Encoding.fromStored(item.optString("encoding")) ?: Mp3Encoding.CBR96)
+            } else {
+                val mode = AudioSaveMode.entries.find { it.name == item.optString("mode") } ?: continue
+                val encoding = Mp3Encoding.fromStored(item.optString("encoding")) ?: continue
+                AudioSelection(mode, encoding)
+            }
+            val profile = AudioProfile(item.optString("id"),item.optString("name"),selection)
             if (list.any { it.id == profile.id }) continue
             list = runCatching { upsert(list,profile) }.getOrDefault(list)
         }

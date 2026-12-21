@@ -22,7 +22,7 @@ class ProviderDownloadRequestTest {
             chaptersDone=2, chaptersTotal=5, audioQuality="min", mergeAudio=true,
             audioContainer="m4b", audioEncoding="vbr4", comicFormat="pdf", bookKind=BookKind.AUDIO)
         assertEquals(ProviderDownloadRequest("job","another","opaque","Title",BookKind.AUDIO,
-            true,"https://example.org/cover",123,2,5,"min",true,"m4b","vbr4","pdf"),
+            true,"https://example.org/cover",123,2,5,"min",true,"m4b","vbr4","pdf", audioOutput=AudioSelection(AudioSaveMode.M4B)),
             row.toProviderDownloadRequest())
     }
 }
