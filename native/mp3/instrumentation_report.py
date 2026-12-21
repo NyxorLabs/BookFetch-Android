@@ -145,6 +145,9 @@ D07_TEST = {("ru.nyxor.bookfetch.UnifiedSearchD07Test", name) for name in (
     "paginationProgressStaysVisibleWhenFastSourcePushesFooterOffscreen",
     "repeatedTapAtOriginalLoadMorePointKeepsSearchOpen",
 )}
+AAC_TEST = {("ru.nyxor.bookfetch.AacM4aTest", "singleMp3UsesSnapshotBitrateAndRejectsUnsupportedOutput")}
+EBOOK_TESTS |= AAC_TEST
+EXPECTED |= AAC_TEST
 EBOOK_TESTS |= D07_TEST
 EXPECTED |= D07_TEST
 

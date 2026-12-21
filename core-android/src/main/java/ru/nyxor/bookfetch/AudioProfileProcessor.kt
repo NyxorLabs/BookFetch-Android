@@ -17,6 +17,39 @@ data class ProcessedAudio(
 )
 
 class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp3Native: Boolean) {
+    /** Entry point for an immutable output selection. Existing callers can still use the mode overload. */
+    suspend fun process(jobId: String, owner: String, files: List<File>, keys: List<String>,
+        selection: AudioSelection, mergeDir: File, progress: suspend (EpubProgress) -> Unit,
+        validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
+        selection.supportedMode?.let { mode ->
+            return process(jobId, owner, files, keys, mode, selection.encoding, mergeDir, progress, validateMp3)
+        }
+        val target = selection.target
+        val bitrate = target.aacBitrateBps
+        if (target.container != AudioContainer.M4A || bitrate == null || files.size != 1 || keys.size != 1)
+            throw EpubFailure("audio_transcode_unsupported")
+
+        val source = files.single()
+        val ctx = currentCoroutineContext()
+        ctx.ensureActive()
+        if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
+        val output = File(mergeDir, "01.m4a")
+        val started = SystemClock.elapsedRealtime()
+        try {
+            AacM4aEncoder.convert(source, output, bitrate, report = { part, decodedMs ->
+                progress(EpubProgress("audio_transcode", source.length(), chaptersDone = 1, chaptersTotal = 1,
+                    chapterBytes = part?.toLong(), chapterTotalBytes = 1000L,
+                    transcodeChapterPermille = part, transcodeStartedAtMs = started, transcodeAudioMs = decodedMs))
+            }) { ctx.ensureActive() }
+            ctx.ensureActive()
+            return ProcessedAudio(listOf(output), merged = target.layout == AudioLayout.BOOK)
+        } catch (e: Throwable) {
+            output.delete()
+            mergeDir.delete()
+            throw e
+        }
+    }
+
     suspend fun process(jobId: String, owner: String, files: List<File>, keys: List<String>,
         mode: AudioSaveMode, encoding: Mp3Encoding?, mergeDir: File,
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
