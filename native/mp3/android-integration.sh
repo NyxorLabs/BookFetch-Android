@@ -227,6 +227,7 @@ if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     python3 native/mp3/instrumentation_report.py "$OUT/ebook-instrumentation.txt" \
         "$OUT/ebook-instrumentation-summary.json" ebook-integration
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-003c" "$OUT/aac-003c"
+    "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-003c/encoder.txt"
     exit 0
 fi
 # am instrument can exit zero even when JUnit tests fail. The report parser

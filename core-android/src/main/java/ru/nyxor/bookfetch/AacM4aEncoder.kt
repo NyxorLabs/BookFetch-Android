@@ -5,6 +5,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.util.Log
 import java.io.File
 import java.nio.ByteOrder
 import kotlinx.coroutines.CancellationException
@@ -26,9 +27,11 @@ internal object AacM4aEncoder {
                     format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
                     val name = MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format)
                         ?: throw EpubFailure("audio_transcode_unsupported")
+                    Log.i("BookFetchAAC", "encoder=$name rate=${pcm.rate} channels=${pcm.channels} bitrate=$bitrate")
                     val codec = MediaCodec.createByCodecName(name)
                     encoder = codec
                     val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).audioCapabilities
+                        ?: throw EpubFailure("audio_transcode_unsupported")
                     if (!caps.bitrateRange.contains(bitrate)) throw EpubFailure("audio_transcode_unsupported")
                     codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                     codec.start()
@@ -95,6 +98,15 @@ internal object AacM4aEncoder {
         }
 
         fun finish() {
+            // The Android software AAC-LC wrappers can acknowledge EOS without returning the
+            // delayed end of the signal. Push the final partial unit and two units of lookahead
+            // through the filter bank before EOS. Leave other codecs to their normal EOS drain.
+            if (codec.name == "c2.android.aac.encoder" || codec.name == "OMX.google.aac.encoder") {
+                val unit = 1024
+                val padding = ((unit - frames % unit) % unit).toInt() + 2 * unit
+                Log.i("BookFetchAAC", "inputFrames=$frames flushFrames=$padding")
+                write(ShortArray(padding * pcm.channels))
+            }
             val slot = inputSlot()
             codec.queueInputBuffer(slot, 0, 0, frames * 1_000_000L / pcm.rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             inputEnded = true
