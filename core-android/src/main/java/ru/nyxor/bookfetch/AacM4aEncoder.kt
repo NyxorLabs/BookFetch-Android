@@ -99,11 +99,10 @@ internal object AacM4aEncoder {
 
         fun finish() {
             // The Android software AAC-LC wrappers can acknowledge EOS without returning the
-            // delayed end of the signal. Push the final partial unit and two units of lookahead
-            // through the filter bank before EOS. Leave other codecs to their normal EOS drain.
+            // delayed end of the signal. Push two AAC-LC units of lookahead through the filter
+            // bank before EOS. The codec already completes its last partial unit itself.
             if (codec.name == "c2.android.aac.encoder" || codec.name == "OMX.google.aac.encoder") {
-                val unit = 1024
-                val padding = ((unit - frames % unit) % unit).toInt() + 2 * unit
+                val padding = 2 * 1024
                 Log.i("BookFetchAAC", "inputFrames=$frames flushFrames=$padding")
                 write(ShortArray(padding * pcm.channels))
             }
