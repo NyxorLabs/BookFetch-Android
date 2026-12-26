@@ -38,6 +38,12 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     var m4bProfile by remember(provider,book.id) {
         mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection()))
     }
+    var aacBitrate by remember(provider, book.id, selected) { mutableStateOf<Int?>(null) }
+    val offersAac = AudioProfiles.allowsSingleMp3ToM4a(provider.id, selected) &&
+        options.any { it.id == selected && it.chapters == 1 }
+    val aacOutput = aacBitrate?.takeIf { offersAac }?.let {
+        AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.BOOK, it))
+    }
     val allProfileIds = AudioProfiles.builtIn.keys + settings.audioProfiles.map { it.id }
     val mp3Ids = allProfileIds.filter { id ->
         AudioProfiles.find(id,settings.audioProfiles)?.let {
@@ -153,9 +159,28 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                         } else Text(stringResource(R.string.audio_source_m4b_original))
                         Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
                     } else {
-                        AudioProfilePicker(settings.audioProfiles,profileLabel(effectiveMp3Profile.id,settings.audioProfiles),true,
-                            selectedId=effectiveMp3Profile.id,allowedIds=mp3Ids) { id,value -> profile=AudioProfileChoice(id,value) }
-                        AudioProfileSummary(effectiveMp3Profile.selection)
+                        AudioProfilePicker(settings.audioProfiles, if (aacOutput == null) profileLabel(effectiveMp3Profile.id, settings.audioProfiles)
+                            else stringResource(R.string.audio_profile_title), true,
+                            selectedId=effectiveMp3Profile.id.takeIf { aacOutput == null },allowedIds=mp3Ids) { id,value ->
+                            profile=AudioProfileChoice(id,value)
+                            aacBitrate=null
+                        }
+                        if (aacOutput == null) AudioProfileSummary(effectiveMp3Profile.selection)
+                        if (offersAac) {
+                            Column(Modifier.selectableGroup()) {
+                                for (kbps in listOf(64, 128)) {
+                                    val checked = aacBitrate == kbps * 1000
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .selectable(checked, role = Role.RadioButton, onClick = {
+                                            aacBitrate = kbps * 1000
+                                        }).testTag("audio-aac-$kbps"), verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(checked, onClick = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.audio_aac_m4a_bitrate, kbps))
+                                    }
+                                }
+                            }
+                        }
                         Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
                     }
                     Text(stringResource(R.string.audio_confirm))
@@ -167,6 +192,6 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
             onConfirm={ if(!busy && failure==null) selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,when (it) {
                 "zip_with_mp3" -> AudioSelection()
                 "mobile_version_mp4" -> m4bSelection
-                else -> effectiveMp3Profile.selection
+                else -> aacOutput ?: effectiveMp3Profile.selection
             }) } },onDismiss=onClose,confirmTag="audio-source-confirm") })
 }

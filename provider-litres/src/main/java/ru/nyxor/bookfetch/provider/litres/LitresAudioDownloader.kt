@@ -29,12 +29,13 @@ internal object LitresAudioMetadata {
 
 /** Complete provider-local orchestration; publishing uses the host's journal and rollback. */
 internal class LitresAudioDownloader(
-    account: FoundationAccount,
+    private val chapters: LitresAudioChapters,
     private val storage: DownloadStorage,
     private val cache: AudioChapterCache,
     mp3Native: Boolean
 ) : ProviderTransfer {
-    private val chapters = LitresAudioChapters(account,cache)
+    constructor(account: FoundationAccount, storage: DownloadStorage, cache: AudioChapterCache, mp3Native: Boolean) :
+        this(LitresAudioChapters(account, cache), storage, cache, mp3Native)
     private val processing = LitresAudioProcessing(cache,mp3Native)
     private val validator = LitresAudioFileTransfer(cache)
     private val artworkHttp = OkHttpClient.Builder().followRedirects(false)
@@ -114,9 +115,8 @@ internal class LitresAudioDownloader(
             val cover = artwork(staged.book?.coverUrl ?: job.coverUrl,coverTarget)
             ctx.ensureActive()
             AudioMetadata.write(tags,metadata)
-            if (originalM4b) {
-                // Preserve original container bytes, including embedded chapters,
-                // tags and cover. Public artwork is an independent optional sidecar.
+            if (originalM4b || job.audioOutput?.isSingleMp3ToM4a == true) {
+                // Preserve the verified MP4 container. Publish metadata and artwork as sidecars.
                 ctx.ensureActive()
                 progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))
                 return@withContext storage.saveAudioFolder(folder,LitresAudioMetadata.path(tags,job.title),

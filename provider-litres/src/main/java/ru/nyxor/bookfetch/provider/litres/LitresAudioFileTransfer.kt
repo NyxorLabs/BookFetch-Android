@@ -31,13 +31,14 @@ import ru.nyxor.bookfetch.provider.litres.FoundationAudioDiagnostics.ValidationI
  * metadata). In that case accept only the exact HTTP length, from byte zero,
  * and commit only after the same media validation. Never append that variant.
  */
-internal class LitresAudioFileTransfer(private val cache: AudioChapterCache) {
-    private val http = OkHttpClient.Builder()
+internal class LitresAudioFileTransfer(
+    private val cache: AudioChapterCache,
+    private val http: OkHttpClient = OkHttpClient.Builder()
         .followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .build()
-
+) {
     suspend fun fetch(jobId: String, bookId: String, chapter: FoundationAudioChapter,
         grant: FoundationAudioResult, cacheName: String, identity: String,
         progress: suspend (Long, Long) -> Unit): File = withContext(Dispatchers.IO) {

@@ -276,7 +276,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(exportAuthorized)
         require(audioOutput == null || book.kind == BookKind.AUDIO)
         val output = if (book.kind == BookKind.AUDIO) (audioOutput ?: AudioSelection()).forJob() else null
-        val mode = output?.mode
+        val aac = output?.isSingleMp3ToM4a == true
+        require(!aac || AudioProfiles.allowsSingleMp3ToM4a(book.providerId, audioSourceVariant))
+        val mode = if (aac) AudioSaveMode.M4A else output?.mode
         val mergeAudio = mode?.merge == true
         val audioContainer = mode?.container
         val audioEncoding = output?.encoding?.stored?.takeIf { mode?.transcodes == true }
@@ -284,7 +286,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(audioSourceVariant == null || (book.kind == BookKind.AUDIO && provider?.acceptsAudioSourceVariant(audioSourceVariant) == true))
         require(book.kind != BookKind.AUDIO || provider?.supportsAudioSourceVariants != true || audioSourceVariant != null)
         require(audioSourceVariant !in setOf("standard_quality_mp3","standard_quality_mp3_64kbps") ||
-            AudioProfiles.mp3SourceSelection(requireNotNull(output),
+            aac || AudioProfiles.mp3SourceSelection(requireNotNull(output),
                 BuildConfig.MP3_NATIVE) != null)
         require(audioSourceVariant != "zip_with_mp3" || (!mergeAudio && audioContainer == null && audioEncoding == null))
         require(audioSourceVariant != "mobile_version_mp4" || (mergeAudio &&
@@ -298,7 +300,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
             else -> ebookFormat == null
         })
         require(comicFormat == null || (book.kind=="ComicBook" && comicFormat in setOf("cbz","pdf")))
-        require(output == null || output.available(BuildConfig.MP3_NATIVE))
+        require(aac || output == null || output.available(BuildConfig.MP3_NATIVE))
         require(book.providerId in handlers && BookKind.downloadable(book.kind) && book.id.isNotBlank())
         require(providers.get(book.providerId)?.acceptsDownloadReference(book) != false)
         val inserted = mutex.withLock {

@@ -1400,6 +1400,8 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_invalid" -> R.string.audio_invalid
         "audio_cache" -> R.string.audio_cache_error
         "audio_metadata" -> R.string.audio_metadata_error
+        "audio_transcode_unsupported" -> R.string.audio_aac_unsupported
+        "audio_aac_conversion" -> R.string.audio_aac_conversion
         "audio_transcode" -> R.string.audio_transcode_error
         "audio_transcode_limit" -> R.string.audio_limit
         "rate" -> R.string.search_rate

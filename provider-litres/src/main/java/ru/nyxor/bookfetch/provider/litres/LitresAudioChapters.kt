@@ -87,6 +87,10 @@ internal class LitresAudioChapters(
             if (variant != null && variant !in FoundationAudioExport.variantIds) throw EpubFailure("audio_manifest")
             val plan = retryAudioNetwork { resolve(job.bookId, null, variant) }
             val chapters = plan.chapters
+            if (job.audioOutput?.isSingleMp3ToM4a == true &&
+                (!ru.nyxor.bookfetch.AudioProfiles.allowsSingleMp3ToM4a(job.providerId, variant) ||
+                    chapters.singleOrNull()?.mime != "audio/mpeg"))
+                throw EpubFailure("audio_transcode_unsupported")
             if (chapters.size !in 1..AudioLimits.MAX_CHAPTERS) throw EpubFailure("audio_limit")
             // Establish the representable cumulative length before adding partial progress.
             try { ru.nyxor.bookfetch.TransferBytes.sum(chapters.map { it.bytes }) }

@@ -326,6 +326,9 @@
     <string name="audio_transcode_eta">Estimated remaining: %1$s</string>
     <string name="audio_transcode_downloaded">Downloaded: %1$d / %2$d chapters</string>
     <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>
+    <string name="audio_aac_m4a_bitrate">M4A (AAC-LC), %1$d kbps</string>
+    <string name="audio_aac_unsupported">This source or device does not support the selected M4A conversion.</string>
+    <string name="audio_aac_conversion">Could not encode the book as M4A.</string>
     <string name="audio_transcode_error">MP3 conversion failed. Source chapters retained for retry.</string>
     <string name="audio_profile_title">Audio processing profiles</string>
     <string name="audio_profile_choose">Choose a profile</string>

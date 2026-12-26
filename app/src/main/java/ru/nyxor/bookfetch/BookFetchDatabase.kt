@@ -62,7 +62,9 @@ internal fun DownloadJobEntity.audioOutput(): AudioSelection? {
 internal fun DownloadJobEntity.toProviderDownloadRequest(): ProviderDownloadRequest {
     val output = audioOutput()
     val frozenMode = if (audioSnapshot == null) null else
-        output?.supportedMode ?: throw EpubFailure("audio_transcode")
+        output?.supportedMode ?: if (output?.isSingleMp3ToM4a == true &&
+            AudioProfiles.allowsSingleMp3ToM4a(providerId, audioQuality)) AudioSaveMode.M4A
+        else throw EpubFailure("audio_transcode")
     return ProviderDownloadRequest(
         id = id, providerId = providerId, bookId = bookId, title = title, bookKind = bookKind,
         exportAuthorized = exportAuthorized, coverUrl = coverUrl, bytesDownloaded = bytesDownloaded,
