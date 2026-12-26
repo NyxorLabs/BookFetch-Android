@@ -147,6 +147,9 @@ D07_TEST = {("ru.nyxor.bookfetch.UnifiedSearchD07Test", name) for name in (
 )}
 AAC_TEST = {("ru.nyxor.bookfetch.AacM4aTest", "singleMp3UsesSnapshotBitrateAndRejectsUnsupportedOutput")}
 EBOOK_TESTS |= AAC_TEST
+M4B_TEST = {("ru.nyxor.bookfetch.AacM4bTest", "chapteredBookPreservesOrderAndRejectsIncompatibleInputs")}
+EBOOK_TESTS |= M4B_TEST
+EXPECTED |= M4B_TEST
 EBOOK_TESTS |= {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
     "savesAacThroughQueueAndKeepsOriginalAvailable",
     "rejectsUnsupportedEncoderOrChangedManifestAndDiscardsCanceledOutput",

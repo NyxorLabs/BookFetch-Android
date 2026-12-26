@@ -219,7 +219,7 @@ if [[ "${BOOKFETCH_MIGRATION_ONLY:-0}" == 1 ]]; then
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest' \
+        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.AacM4bTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest' \
         ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
         | tee "$OUT/ebook-instrumentation.txt"
     # Controlled layout fixtures emit only synthetic geometry, never account data.
@@ -228,6 +228,7 @@ if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
         "$OUT/ebook-instrumentation-summary.json" ebook-integration
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-003c" "$OUT/aac-003c"
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-queue" "$OUT/aac-queue"
+    timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b" "$OUT/aac-m4b"
     "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-003c/encoder.txt"
     exit 0
 fi

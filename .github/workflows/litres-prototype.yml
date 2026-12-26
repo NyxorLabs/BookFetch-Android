@@ -194,13 +194,17 @@ jobs:
           queue="$RUNNER_TEMP/bookfetch-emulator/aac-queue"
           cp "$out/aac-tail-marker.mp3" "$queue/"
           python3 scripts/verify_aac_m4a.py "$queue/aac-tail-marker.mp3" "$queue"
-      - name: Upload synthetic MP3, M4A and measurements
+          book="$RUNNER_TEMP/bookfetch-emulator/aac-m4b"
+          cp app/src/androidTest/assets/m4b-chapters/0*.mp3 "$book/"
+          python3 scripts/verify_aac_m4b.py "$book"
+      - name: Upload synthetic audio and measurements
         uses: actions/upload-artifact@v4
         with:
           name: AUDIO-003C-synthetic
           path: |
             ${{ runner.temp }}/bookfetch-emulator/aac-003c/
             ${{ runner.temp }}/bookfetch-emulator/aac-queue/
+            ${{ runner.temp }}/bookfetch-emulator/aac-m4b/
           if-no-files-found: error
           retention-days: 30
       - name: Upload ebook instrumentation evidence

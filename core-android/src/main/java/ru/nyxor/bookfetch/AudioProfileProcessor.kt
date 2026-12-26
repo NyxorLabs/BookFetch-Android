@@ -2,6 +2,8 @@ package ru.nyxor.bookfetch
 
 import android.os.SystemClock
 import java.io.File
+import java.io.IOException
+import org.json.JSONObject
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -20,31 +22,60 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
     /** Entry point for an immutable output selection. Existing callers can still use the mode overload. */
     suspend fun process(jobId: String, owner: String, files: List<File>, keys: List<String>,
         selection: AudioSelection, mergeDir: File, progress: suspend (EpubProgress) -> Unit,
-        validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
+        validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio =
+        process(jobId, owner, files, keys, emptyList(), selection, mergeDir, progress, validateMp3)
+
+    /** Explicit chapter names correspond one-to-one with the ordered, verified source files. */
+    suspend fun process(jobId: String, owner: String, files: List<File>, keys: List<String>,
+        chapterTitles: List<String>, selection: AudioSelection, mergeDir: File,
+        progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
         selection.supportedMode?.let { mode ->
             return process(jobId, owner, files, keys, mode, selection.encoding, mergeDir, progress, validateMp3)
         }
         val target = selection.target
         val bitrate = target.aacBitrateBps
-        if (target.container != AudioContainer.M4A || bitrate == null || files.size != 1 || keys.size != 1)
+        val book = target.container == AudioContainer.M4B
+        val validInputs = if (book) {
+            files.size in 2..AudioTags.MAX_EMBEDDED_CHAPTERS && chapterTitles.size == files.size &&
+                chapterTitles.none { it.isBlank() }
+        } else target.container == AudioContainer.M4A && files.size == 1
+        if (bitrate == null || files.size != keys.size || !validInputs)
             throw EpubFailure("audio_transcode_unsupported")
 
-        val source = files.single()
         val ctx = currentCoroutineContext()
         ctx.ensureActive()
+        val received = TransferBytes.sum(files.map { it.length() })
         if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
-        val output = File(mergeDir, "01.m4a")
+        val staging = File(mergeDir, "01.m4a")
+        val output = if (book) File(mergeDir, "01.m4b") else staging
         val started = SystemClock.elapsedRealtime()
         try {
-            AacM4aEncoder.convert(source, output, bitrate, report = { part, decodedMs ->
-                progress(EpubProgress("audio_transcode", source.length(), chaptersDone = 1, chaptersTotal = 1,
-                    chapterBytes = part?.toLong(), chapterTotalBytes = 1000L,
-                    transcodeChapterPermille = part, transcodeStartedAtMs = started, transcodeAudioMs = decodedMs))
-            }) { ctx.ensureActive() }
+            val timeline = AacM4aEncoder.convert(files, staging, bitrate, chapters = book,
+                report = { index, part, decodedMs ->
+                    progress(EpubProgress("audio_transcode", received, chaptersDone = files.size,
+                        chaptersTotal = files.size, currentChapter = index + 1,
+                        chapterBytes = index * 1000L + (part ?: 0), chapterTotalBytes = files.size * 1000L,
+                        transcodeChapterPermille = part, transcodeStartedAtMs = started, transcodeAudioMs = decodedMs))
+                }) { ctx.ensureActive() }
+            if (book) {
+                val markers = AudioTags.chapterMarkers(timeline.chapterStartsUs, chapterTitles, timeline.contentEndUs)
+                    ?: throw EpubFailure("audio_metadata")
+                val fields = AudioTags.fields(JSONObject(), "", 1, 1)
+                    .copy(audiobookContainer = true, chapters = markers)
+                try {
+                    progress(EpubProgress("audio_metadata", received, chaptersDone = files.size, chaptersTotal = files.size))
+                    if (!AudioTags.write(staging, output, fields) { ctx.ensureActive() } || !staging.delete())
+                        throw EpubFailure("audio_metadata")
+                } catch (e: IOException) {
+                    if (e is EpubFailure) throw e
+                    throw EpubFailure("audio_metadata").also { it.initCause(e) }
+                }
+            }
             ctx.ensureActive()
             return ProcessedAudio(listOf(output), merged = target.layout == AudioLayout.BOOK)
         } catch (e: Throwable) {
             output.delete()
+            staging.delete()
             mergeDir.delete()
             throw e
         }
