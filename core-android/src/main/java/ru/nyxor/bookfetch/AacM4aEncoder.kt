@@ -7,7 +7,9 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.util.Log
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteOrder
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
 /** One MP3 to one AAC-LC track. PCM stays in the source's rate and channel configuration. */
@@ -41,6 +43,10 @@ internal object AacM4aEncoder {
             }
             requireNotNull(writer).finish()
             mp4.stop()
+            mp4.release()
+            muxer = null
+            check()
+            writeContentType(output)
             report(1000, decodedMs)
         } catch (e: CancellationException) {
             throw e
@@ -52,6 +58,24 @@ internal object AacM4aEncoder {
         } finally {
             encoder?.let { runCatching { it.release() } }
             muxer?.release()
+        }
+    }
+
+    /** Android 10 MediaStore scans .m4a as audio/mpeg on publication. Its scanner
+     * prefers the XMP content type for the same top-level media type. Append the
+     * ISO BMFF XMP UUID box so the existing sample offsets stay valid. */
+    private fun writeContentType(output: File) {
+        val xmp = """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" dc:format="audio/mp4"/>
+            </rdf:RDF>""".trimIndent().toByteArray(Charsets.UTF_8)
+        val uuid = UUID.fromString("be7acfcb-97a9-42e8-9c71-999491e3afac")
+        RandomAccessFile(output, "rw").use { file ->
+            file.seek(file.length())
+            file.writeInt(24 + xmp.size)
+            file.writeBytes("uuid")
+            file.writeLong(uuid.mostSignificantBits)
+            file.writeLong(uuid.leastSignificantBits)
+            file.write(xmp)
         }
     }
 
