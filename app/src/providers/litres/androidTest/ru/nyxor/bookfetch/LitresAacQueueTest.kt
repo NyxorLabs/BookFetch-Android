@@ -165,7 +165,10 @@ class LitresAacQueueTest {
             }
             FoundationAudioResult(session, chapters, url)
         }
-        val fetcher = LitresChapterFetcher(LitresAudioFileTransfer(cache, network)::fetch)
+        val transfer = LitresAudioFileTransfer(cache, network)
+        val fetcher = LitresChapterFetcher { job, id, chapter, grant, name, key, report ->
+            transfer.fetch(job, id, chapter, grant, name, key, report)
+        }
         val downloader = LitresAudioDownloader(LitresAudioChapters(cache, resolver, fetcher), storage, cache, mp3Native = false)
         val catalog = object : BookProvider {
             override val id = "litres"
