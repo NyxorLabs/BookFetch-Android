@@ -206,6 +206,9 @@ jobs:
           queue_book="$RUNNER_TEMP/bookfetch-emulator/aac-m4b-queue"
           cp "$book/"0*.mp3 "$queue_book/"
           python3 scripts/verify_aac_m4b.py "$queue_book"
+          zip_book="$RUNNER_TEMP/bookfetch-emulator/zip-m4b"
+          cp "$book/"0*.mp3 "$zip_book/"
+          python3 scripts/verify_aac_m4b.py "$zip_book"
       - name: Fully decode and measure the M4B saved on Android 11
         if: matrix.api == 30
         run: |
@@ -222,6 +225,7 @@ jobs:
             ${{ runner.temp }}/bookfetch-emulator/aac-queue/
             ${{ runner.temp }}/bookfetch-emulator/aac-m4b/
             ${{ runner.temp }}/bookfetch-emulator/aac-m4b-queue/
+            ${{ runner.temp }}/bookfetch-emulator/zip-m4b/
           if-no-files-found: error
           retention-days: 30
       - name: Upload Android 11 M4B evidence

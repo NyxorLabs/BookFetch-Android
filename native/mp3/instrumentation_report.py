@@ -156,6 +156,10 @@ M4B_QUEUE_TESTS = {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
     "savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources",
     "cancelChapteredM4bAfterEncodingDoesNotPublish",
 )}
+EBOOK_TESTS |= {("ru.nyxor.bookfetch.LitresZipProcessingTest", name) for name in (
+    "extractsVerifiedBytesWithOptionalTitlesAndProcessesChapteredM4b",
+    "invalidMediaAndCancellationDoNotExposeTemporaryFiles",
+)}
 EBOOK_TESTS |= M4B_QUEUE_TESTS
 EBOOK_TESTS |= {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
     "savesAacThroughQueueAndKeepsOriginalAvailable",
