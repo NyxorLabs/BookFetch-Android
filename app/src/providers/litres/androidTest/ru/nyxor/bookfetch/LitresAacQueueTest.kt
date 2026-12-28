@@ -107,7 +107,7 @@ class LitresAacQueueTest {
                 assertEquals(snapshot, job.audioOutput())
                 assertEquals(3, requests.get())
                 val output = member(job, "m4b", "audio/mp4")
-                val evidence = requireNotNull(context.getExternalFilesDir("aac-m4b-queue"))
+                val evidence = File(context.filesDir, "aac-m4b-queue").apply { check(isDirectory || mkdir()) }
                 context.contentResolver.openInputStream(output.uri)!!.use { input ->
                     File(evidence, "book.m4b").outputStream().use { input.copyTo(it) }
                 }

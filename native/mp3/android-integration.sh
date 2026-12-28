@@ -223,13 +223,21 @@ if [[ "${BOOKFETCH_MIGRATION_ONLY:-0}" == 1 ]]; then
     fi
     exit 0
 fi
+pull_m4b_queue_book() {
+    # The fixture is owned by the debug app. Android 11 restricts adb shell access
+    # to app-specific external storage, so stream only this synthetic file as the app.
+    mkdir -p "$OUT/aac-m4b-queue"
+    timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat files/aac-m4b-queue/book.m4b \
+        > "$OUT/aac-m4b-queue/book.m4b"
+    test -s "$OUT/aac-m4b-queue/book.m4b"
+}
 if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
         -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish' \
         "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/m4b-queue-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
         "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
-    timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b-queue" "$OUT/aac-m4b-queue"
+    pull_m4b_queue_book
     exit 0
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
@@ -244,7 +252,7 @@ if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-003c" "$OUT/aac-003c"
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-queue" "$OUT/aac-queue"
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b" "$OUT/aac-m4b"
-    timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b-queue" "$OUT/aac-m4b-queue"
+    pull_m4b_queue_book
     "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-003c/encoder.txt"
     exit 0
 fi
