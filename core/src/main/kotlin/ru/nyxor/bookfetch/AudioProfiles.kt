@@ -27,7 +27,7 @@ object AudioProfiles {
         else AudioProfileChoice(DEFAULT,requireNotNull(builtIn[DEFAULT]))
     }
 
-    fun allowsSingleMp3ToM4a(providerId: String, variant: String?): Boolean =
+    fun allowsMp3ToAacBook(providerId: String, variant: String?): Boolean =
         providerId == "litres" && variant in setOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
 
     /** MP3 cannot be losslessly merged into the AAC-only M4A/M4B pipeline. */

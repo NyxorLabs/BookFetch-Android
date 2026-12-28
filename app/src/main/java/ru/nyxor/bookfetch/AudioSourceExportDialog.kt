@@ -39,11 +39,18 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
         mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection()))
     }
     var aacBitrate by remember(provider, book.id, selected) { mutableStateOf<Int?>(null) }
-    val offersAac = AudioProfiles.allowsSingleMp3ToM4a(provider.id, selected) &&
-        options.any { it.id == selected && it.chapters == 1 }
-    val aacOutput = aacBitrate?.takeIf { offersAac }?.let {
-        AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.BOOK, it))
-    }
+    val aacContainer = options.firstOrNull { it.id == selected }
+        ?.takeIf { AudioProfiles.allowsMp3ToAacBook(provider.id, it.id) }
+        ?.let { option ->
+            when (option.chapters) {
+                1 -> AudioContainer.M4A
+                in 2..AudioTags.MAX_EMBEDDED_CHAPTERS -> AudioContainer.M4B
+                else -> null
+            }
+        }
+    val aacOutput = if (aacContainer != null) aacBitrate?.let {
+        AudioSelection(AudioTarget(AudioCodec.AAC, aacContainer, AudioLayout.BOOK, it))
+    } else null
     val allProfileIds = AudioProfiles.builtIn.keys + settings.audioProfiles.map { it.id }
     val mp3Ids = allProfileIds.filter { id ->
         AudioProfiles.find(id,settings.audioProfiles)?.let {
@@ -166,20 +173,25 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                             aacBitrate=null
                         }
                         if (aacOutput == null) AudioProfileSummary(effectiveMp3Profile.selection)
-                        if (offersAac) {
+                        if (aacContainer != null) {
+                            val bookWithChapters = aacContainer == AudioContainer.M4B
                             Column(Modifier.selectableGroup()) {
                                 for (kbps in listOf(64, 128)) {
                                     val checked = aacBitrate == kbps * 1000
                                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                         .selectable(checked, role = Role.RadioButton, onClick = {
                                             aacBitrate = kbps * 1000
-                                        }).testTag("audio-aac-$kbps"), verticalAlignment = Alignment.CenterVertically) {
+                                        }).testTag(if (bookWithChapters) "audio-aac-m4b-$kbps" else "audio-aac-$kbps"),
+                                        verticalAlignment = Alignment.CenterVertically) {
                                         RadioButton(checked, onClick = null)
                                         Spacer(Modifier.width(8.dp))
-                                        Text(stringResource(R.string.audio_aac_m4a_bitrate, kbps))
+                                        Text(stringResource(if (bookWithChapters) R.string.audio_aac_m4b_bitrate
+                                            else R.string.audio_aac_m4a_bitrate, kbps))
                                     }
                                 }
                             }
+                            if (bookWithChapters) Text(stringResource(R.string.audio_aac_m4b_title_requirement),
+                                style = MaterialTheme.typography.bodySmall)
                         }
                         Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
                     }

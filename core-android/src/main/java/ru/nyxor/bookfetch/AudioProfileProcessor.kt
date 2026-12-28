@@ -66,6 +66,7 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
                     progress(EpubProgress("audio_metadata", received, chaptersDone = files.size, chaptersTotal = files.size))
                     if (!AudioTags.write(staging, output, fields) { ctx.ensureActive() } || !staging.delete())
                         throw EpubFailure("audio_metadata")
+                    AacM4aEncoder.writeContentType(output)
                 } catch (e: IOException) {
                     if (e is EpubFailure) throw e
                     throw EpubFailure("audio_metadata").also { it.initCause(e) }

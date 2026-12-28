@@ -115,7 +115,7 @@ internal class LitresAudioDownloader(
             val cover = artwork(staged.book?.coverUrl ?: job.coverUrl,coverTarget)
             ctx.ensureActive()
             AudioMetadata.write(tags,metadata)
-            if (originalM4b || job.audioOutput?.isSingleMp3ToM4a == true) {
+            if (originalM4b || job.audioOutput?.mp3ToAacBookMode != null) {
                 // Preserve the verified MP4 container. Publish metadata and artwork as sidecars.
                 ctx.ensureActive()
                 progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))

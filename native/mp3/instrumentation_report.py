@@ -72,6 +72,8 @@ EBOOK_TESTS |= {("ru.nyxor.bookfetch.EbookExportDialogTest", name) for name in (
     "singleFb2OfferNeedsNoRadioChoice",
     "emptyOffersDisableDownload",
 )}
+EBOOK_TESTS.add(("ru.nyxor.bookfetch.AudioSourceExportDialogTest",
+                 "chapteredM4bRequiresExplicitChoiceAndResetsWhenSourceChanges"))
 EBOOK_TESTS.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingNullableFormatPreservesLegacyRowsAndAllowsSelectedFormat"))
 EBOOK_TESTS.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingExportSnapshotPreservesLegacyRowsAndSupportsNullRoot"))
 EXPECTED.add(("ru.nyxor.bookfetch.EbookFormatMigrationTest", "addingExportSnapshotPreservesLegacyRowsAndSupportsNullRoot"))
@@ -152,6 +154,8 @@ EBOOK_TESTS |= M4B_TEST
 EXPECTED |= M4B_TEST
 EBOOK_TESTS |= {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
     "savesAacThroughQueueAndKeepsOriginalAvailable",
+    "savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources",
+    "cancelChapteredM4bAfterEncodingDoesNotPublish",
     "rejectsUnsupportedEncoderOrChangedManifestAndDiscardsCanceledOutput",
 )}
 EXPECTED |= AAC_TEST

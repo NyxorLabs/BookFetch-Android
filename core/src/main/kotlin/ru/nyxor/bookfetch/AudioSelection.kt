@@ -27,8 +27,13 @@ data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = M
     constructor(mode: AudioSaveMode = AudioSaveMode.CHAPTERS, encoding: Mp3Encoding = Mp3Encoding.CBR96)
         : this(mode.target, encoding)
 
-    val isSingleMp3ToM4a: Boolean get() = target.container == AudioContainer.M4A &&
-        target.layout == AudioLayout.BOOK && target.aacBitrateBps != null
+    val mp3ToAacBookMode: AudioSaveMode? get() =
+        if (target.layout != AudioLayout.BOOK || target.aacBitrateBps == null) null
+        else when (target.container) {
+            AudioContainer.M4A -> AudioSaveMode.M4A
+            AudioContainer.M4B -> AudioSaveMode.M4B
+            else -> null
+        }
 
     val supportedMode: AudioSaveMode? get() = AudioSaveMode.entries.find { it.target == target }
     val mode: AudioSaveMode get() = requireNotNull(supportedMode) { "Unsupported audio output" }

@@ -326,6 +326,9 @@
     <string name="audio_transcode_eta">Примерно осталось: %1$s</string>
     <string name="audio_transcode_downloaded">Скачано: %1$d из %2$d глав</string>
     <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>
+    <string name="audio_aac_m4b_bitrate">M4B с главами (AAC-LC), %1$d кбит/с</string>
+    <string name="audio_aac_m4b_title_requirement">Для M4B нужен тег названия в каждом исходном MP3.</string>
+    <string name="audio_chapter_title_missing">В одном из исходных MP3 нет подходящего названия главы. Выберите другой формат.</string>
     <string name="audio_aac_m4a_bitrate">M4A (AAC-LC), %1$d кбит/с</string>
     <string name="audio_aac_unsupported">Источник или устройство не поддерживает выбранное преобразование в M4A.</string>
     <string name="audio_aac_conversion">Не удалось перекодировать книгу в M4A.</string>

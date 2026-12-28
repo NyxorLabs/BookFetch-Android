@@ -85,7 +85,7 @@ internal object AacM4aEncoder {
     /** Android 10 MediaStore scans .m4a as audio/mpeg on publication. Its scanner
      * prefers the XMP content type for the same top-level media type. Append the
      * ISO BMFF XMP UUID box so the existing sample offsets stay valid. */
-    private fun writeContentType(output: File) {
+    fun writeContentType(output: File) {
         val xmp = """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
             <rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" dc:format="audio/mp4"/>
             </rdf:RDF>""".trimIndent().toByteArray(Charsets.UTF_8)

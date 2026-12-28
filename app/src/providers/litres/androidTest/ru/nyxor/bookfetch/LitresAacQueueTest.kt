@@ -93,6 +93,84 @@ class LitresAacQueueTest {
         }
     }
 
+    @Test fun savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources() = runBlocking {
+        withChapterFixtures { titled, untitled, mismatched ->
+            scenario(chapterFixtures = mapOf("10" to titled, "12" to untitled, "13" to mismatched)) {
+                    queue, dao, book, _, requests ->
+                val snapshot = aacBook(128000)
+                enqueue(queue, book, snapshot)
+                // No second job is created for the same immutable output choice.
+                assertFalse(queue.enqueue(book, true, audioOutput = snapshot, audioSourceVariant = variant))
+                finish(queue)
+                val job = requireNotNull(dao.findBook(book.providerId, book.id))
+                assertEquals(QueueStates.COMPLETED, job.state)
+                assertEquals(snapshot, job.audioOutput())
+                assertEquals(3, requests.get())
+                val output = member(job, "m4b", "audio/mp4")
+                val evidence = requireNotNull(context.getExternalFilesDir("aac-m4b-queue"))
+                context.contentResolver.openInputStream(output.uri)!!.use { input ->
+                    File(evidence, "book.m4b").outputStream().use { input.copyTo(it) }
+                }
+
+                for ((id, error) in listOf("12" to "audio_chapter_title", "13" to "audio_transcode_unsupported")) {
+                    val variantBook = book.copy(id = id, title = book.title + " " + id)
+                    enqueue(queue, variantBook, snapshot)
+                    finish(queue)
+                    val failed = requireNotNull(dao.findBook(book.providerId, id))
+                    assertEquals(QueueStates.FAILED, failed.state)
+                    assertEquals(error, failed.errorCode)
+                    assertNull(failed.outputUri)
+                    assertNoPublication(variantBook.title)
+                }
+            }
+        }
+    }
+
+    @Test fun cancelChapteredM4bAfterEncodingDoesNotPublish() = runBlocking {
+        val encoded = CompletableDeferred<Unit>()
+        withChapterFixtures { titled, _, _ ->
+            scenario(chapterFixtures = mapOf("10" to titled), beforeProgressReturns = { event ->
+                if (event.stage == "audio_metadata") {
+                    encoded.complete(Unit)
+                    awaitCancellation()
+                }
+            }) { queue, dao, book, _, _ ->
+                enqueue(queue, book, aacBook(64000))
+                coroutineScope {
+                    val worker = launch(Dispatchers.IO) { finish(queue) }
+                    withTimeout(30_000) { encoded.await() }
+                    queue.cancel(requireNotNull(dao.findBook(book.providerId, book.id)).id)
+                    withTimeout(30_000) { worker.join() }
+                }
+                val job = requireNotNull(dao.findBook(book.providerId, book.id))
+                assertEquals(QueueStates.CANCELED, job.state)
+                assertNull(job.outputUri)
+                assertNoPublication(book.title)
+            }
+        }
+    }
+
+    private fun aacBook(bitrate: Int) =
+        AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4B, AudioLayout.BOOK, bitrate))
+
+    private suspend fun withChapterFixtures(verify: suspend (List<ByteArray>, List<ByteArray>, List<ByteArray>) -> Unit) {
+        val dir = File(context.cacheDir, "chapter-tags-" + UUID.randomUUID()).apply { check(mkdir()) }
+        fun fixture(name: String) = instrumentation.context.assets.open("m4b-chapters/$name.mp3").use { it.readBytes() }
+        fun tagged(name: String, title: String): ByteArray {
+            val source = File(dir, "$name.mp3").apply { writeBytes(fixture(name)) }
+            val tagged = File(dir, "$name-tagged.mp3")
+            val fields = AudioTags.fields(org.json.JSONObject(), title, 1, 1)
+            assertTrue(AudioTags.write(source, tagged, fields) {})
+            return tagged.readBytes()
+        }
+        try {
+            val titled = listOf(tagged("01", "Увертюра"), tagged("02", "Second chapter"), tagged("03", "Финал"))
+            verify(titled, listOf(titled[0], fixture("02")), listOf(titled[0], tagged("rate", "Other rate")))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val variant = "standard_quality_mp3"
@@ -137,7 +215,8 @@ class LitresAacQueueTest {
             arrayOf("%/$title/%"), null)!!.use { assertFalse(it.moveToFirst()) }
     }
 
-    private suspend fun scenario(beforeProgressReturns: suspend (EpubProgress) -> Unit = {},
+    private suspend fun scenario(chapterFixtures: Map<String, List<ByteArray>> = emptyMap(),
+        beforeProgressReturns: suspend (EpubProgress) -> Unit = {},
         verify: suspend (DownloadQueue, DownloadDao, BookReference, ByteArray, AtomicInteger) -> Unit) {
         val root = File(context.cacheDir, "aac-queue-" + UUID.randomUUID()).apply { check(mkdir()) }
         val db = Room.inMemoryDatabaseBuilder(context, BookFetchDatabase::class.java).build()
@@ -146,7 +225,8 @@ class LitresAacQueueTest {
         val journal = PublicationJournal(File(root, "receipts"))
         val storage = DownloadStorage(context, SettingsRepository(context), journal)
         val payload = instrumentation.context.assets.open("aac-tail-marker.mp3").use { it.readBytes() }
-        val entry = FoundationAudioChapter("98", 1, "fixture.mp3", payload.size.toLong())
+        fun bookPayloads(id: String) = chapterFixtures[id] ?: if (id == "12") listOf(payload, payload) else listOf(payload)
+        val fileIds = listOf("98", "91", "104")
         val session = FoundationSession("1", "", "", 1, emptyList())
         val requests = AtomicInteger()
         val network = OkHttpClient.Builder().addInterceptor { chain ->
@@ -154,12 +234,16 @@ class LitresAacQueueTest {
             assertEquals("/download_book", request.url.encodedPath)
             assertNull(request.header("Cookie"))
             requests.incrementAndGet()
+            val id = requireNotNull(request.url.queryParameter("art_id"))
+            val index = fileIds.indexOf(request.url.queryParameter("file_id"))
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
-                .body(payload.toResponseBody("audio/mpeg".toMediaType())).build()
+                .body(bookPayloads(id)[index].toResponseBody("audio/mpeg".toMediaType())).build()
         }.build()
         val resolver = LitresAudioResolver { id, chapter, requested ->
             assertEquals(variant, requested)
-            val chapters = if (id == "12") listOf(entry, entry.copy(id = "99", position = 2)) else listOf(entry)
+            val chapters: List<FoundationAudioChapter> = bookPayloads(id).mapIndexed { index, bytes ->
+                FoundationAudioChapter(fileIds[index], index + 1, "fixture.mp3", bytes.size.toLong())
+            }
             val url = chapter?.let {
                 "https://content.litres.ru/download_book?art_id=$id&file_id=$it&mimetype=audio%2Fmpeg&fname=fixture.mp3".toHttpUrl()
             }

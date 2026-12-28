@@ -276,9 +276,10 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(exportAuthorized)
         require(audioOutput == null || book.kind == BookKind.AUDIO)
         val output = if (book.kind == BookKind.AUDIO) (audioOutput ?: AudioSelection()).forJob() else null
-        val aac = output?.isSingleMp3ToM4a == true
-        require(!aac || AudioProfiles.allowsSingleMp3ToM4a(book.providerId, audioSourceVariant))
-        val mode = if (aac) AudioSaveMode.M4A else output?.mode
+        val aacMode = output?.mp3ToAacBookMode
+        val aac = aacMode != null
+        require(!aac || AudioProfiles.allowsMp3ToAacBook(book.providerId, audioSourceVariant))
+        val mode = aacMode ?: output?.mode
         val mergeAudio = mode?.merge == true
         val audioContainer = mode?.container
         val audioEncoding = output?.encoding?.stored?.takeIf { mode?.transcodes == true }

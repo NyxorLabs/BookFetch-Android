@@ -326,6 +326,9 @@
     <string name="audio_transcode_eta">Estimated remaining: %1$s</string>
     <string name="audio_transcode_downloaded">Downloaded: %1$d / %2$d chapters</string>
     <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>
+    <string name="audio_aac_m4b_bitrate">M4B with chapters (AAC-LC), %1$d kbps</string>
+    <string name="audio_aac_m4b_title_requirement">M4B requires a title tag in each source MP3.</string>
+    <string name="audio_chapter_title_missing">A source MP3 is missing a usable chapter title. Choose another output format.</string>
     <string name="audio_aac_m4a_bitrate">M4A (AAC-LC), %1$d kbps</string>
     <string name="audio_aac_unsupported">This source or device does not support the selected M4A conversion.</string>
     <string name="audio_aac_conversion">Could not encode the book as M4A.</string>
