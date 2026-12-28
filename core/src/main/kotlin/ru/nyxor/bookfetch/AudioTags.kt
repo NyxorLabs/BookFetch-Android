@@ -488,7 +488,7 @@ object AudioTags {
         RandomAccessFile(source, "r").use { input ->
             fun Top.children() = childHeaders(input, this, check)
             fun List<Top>.one(kind: String) = singleOrNull { it.kind == kind } ?: throw Unsupported()
-            val top = topHeaders(input, check)
+            val top = topHeaders(input, check, readingChapters = true)
             valid(top.none { it.kind == "moof" || it.kind == "sidx" })
             val movie = top.one("moov").children()
             valid(movie.none { it.kind == "mvex" })
@@ -575,7 +575,7 @@ object AudioTags {
         if (plan.children.none { it.kind == "udta" }) out.write(plan.udta)
     }
 
-    private fun topHeaders(input: RandomAccessFile, check: () -> Unit): List<Top> {
+    private fun topHeaders(input: RandomAccessFile, check: () -> Unit, readingChapters: Boolean = false): List<Top> {
         val top = mutableListOf<Top>()
         var pos = 0L
         while (pos < input.length()) {
@@ -596,7 +596,9 @@ object AudioTags {
             // appending the updated movie, without moving any audio bytes.
             valid(n != 0L || (kind == "mdat" && size <= 0xffffffffL), "mp4_top")
             valid(kind !in setOf("mfra","styp"), "mp4_fragmented")
-            valid(kind in setOf("ftyp","free","skip","wide","mdat","moov","moof","sidx"), "mp4_top")
+            // The AAC writer appends a UUID box containing XMP. Skip its payload only on read.
+            valid(kind in setOf("ftyp","free","skip","wide","mdat","moov","moof","sidx") ||
+                (readingChapters && kind == "uuid" && size >= header + 16), "mp4_top")
             top.add(Top(kind,pos,size,n == 0L,header))
             pos += size
         }
