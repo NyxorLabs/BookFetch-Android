@@ -30,6 +30,25 @@ class AudioTagsTest {
         assertEquals("merged_chapters_limit",AudioTagDiagnostics.decode(warning)!!.reasons.single().code)
     }
 
+    @Test fun readNeroChaptersWithoutScanningMediaForMagicStrings() {
+        val root = temp.newFolder()
+        val source = File(root, "01.m4a")
+        command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-c:a", "aac", "-use_editlist", "0", source.absolutePath)
+        val output = File(root, "01.m4b")
+        val markers = listOf(AudioTags.ChapterMarker(0, "Пуск"), AudioTags.ChapterMarker(510123, "End 🎧"))
+        assertTrue(AudioTags.write(source, output, fields.copy(audiobookContainer = true, chapters = markers)) {})
+        assertEquals(markers, AudioTags.neroChapters(output) {})
+        for (invalid in listOf(source, File(root, "truncated.m4b").apply {
+            writeBytes(output.readBytes().dropLast(1).toByteArray())
+        })) {
+            try {
+                AudioTags.neroChapters(invalid) {}
+                fail("Expected chapter metadata error")
+            } catch (e: EpubFailure) { assertEquals("audio_chapters_missing_or_invalid", e.code) }
+        }
+    }
+
     @Test fun realM4bChapterTableMatchesTimelineAndPreservesAudio() {
         // Mandatory host fixture: no credentials or provider media.
         val source = File(temp.newFolder(),"01.m4a")

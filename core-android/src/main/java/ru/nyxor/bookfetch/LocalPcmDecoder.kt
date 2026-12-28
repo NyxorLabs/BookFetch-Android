@@ -64,7 +64,8 @@ internal object LocalPcmDecoder {
         } finally { scan.release() }
     }
 
-    suspend fun decode(source: File, check: () -> Unit, mp3InputOnly: Boolean = false, report: suspend (Int?,Long) -> Unit,
+    suspend fun decode(source: File, check: () -> Unit, mp3InputOnly: Boolean = false,
+        prepareAacBook: ((Pcm, Long) -> Unit)? = null, report: suspend (Int?,Long) -> Unit,
         consume: (Pcm,ShortArray,Int) -> Unit): Long {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -75,15 +76,27 @@ internal object LocalPcmDecoder {
             val mime = requireNotNull(input.getString(MediaFormat.KEY_MIME))
             if (mp3InputOnly && mime != MediaFormat.MIMETYPE_AUDIO_MPEG) throw EpubFailure("audio_transcode_unsupported")
             require(mime in setOf("audio/mp4a-latm","audio/mpeg","audio/alac"))
-            val sourcePcm = if (mp3InputOnly) {
+            val sourcePcm = if (mp3InputOnly || prepareAacBook != null) {
                 try { pcm(input) } catch (_: IllegalArgumentException) { throw EpubFailure("audio_transcode_unsupported") }
             } else null
             val declaredDuration = runCatching { input.getLong(MediaFormat.KEY_DURATION) }.getOrDefault(0L)
+            if (prepareAacBook != null) {
+                val config = input.getByteBuffer("csd-0")?.duplicate()
+                if (mime != MediaFormat.MIMETYPE_AUDIO_AAC || config == null || config.remaining() < 2 ||
+                    (config.get().toInt() and 255) shr 3 != 2 || declaredDuration <= 0 ||
+                    listOf(MediaFormat.KEY_ENCODER_DELAY, MediaFormat.KEY_ENCODER_PADDING).any {
+                        input.containsKey(it) && input.getInteger(it) != 0
+                    }) throw EpubFailure("audio_transcode_unsupported")
+                prepareAacBook(requireNotNull(sourcePcm), declaredDuration)
+            }
             val measuredDuration = try { packetDurationUs(source,check) }
                 catch (e: CancellationException) { throw e }
                 catch (e: EpubFailure) { throw e }
                 catch (_: Exception) { check(); null }
             val duration = measuredDuration ?: 0L
+            if (prepareAacBook != null && (duration <= 0 || kotlin.math.abs(duration - declaredDuration) >
+                    1_024_000_000L / requireNotNull(sourcePcm).rate + 2))
+                throw EpubFailure("audio_chapters_missing_or_invalid")
             Log.i("BookFetchAudio", "MP3 decoder input: mime=$mime declaredUs=$declaredDuration packetTimelineUs=$measuredDuration")
             input.setInteger(MediaFormat.KEY_PCM_ENCODING,AudioFormat.ENCODING_PCM_16BIT)
             val decoder = MediaCodec.createDecoderByType(mime)
@@ -94,6 +107,7 @@ internal object LocalPcmDecoder {
             var inputEnded = false
             var outputEnded = false
             var format: Pcm? = null
+            var packetFrames = 0L
             var framesDecoded = 0L
             var lastActivity = System.nanoTime()
             var lastUpdate = 0L
@@ -117,6 +131,12 @@ internal object LocalPcmDecoder {
                             if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_ENCRYPTED != 0)
                                 throw EpubFailure("protected")
                             require(size in 1..buffer.capacity() && extractor.sampleTime >= 0)
+                            if (prepareAacBook != null) {
+                                val expected = packetFrames * 1_000_000L / requireNotNull(sourcePcm).rate
+                                if (kotlin.math.abs(extractor.sampleTime - expected) > 2)
+                                    throw EpubFailure("audio_transcode_unsupported")
+                                packetFrames += 1024
+                            }
                             decoder.queueInputBuffer(slot,0,size,extractor.sampleTime,0)
                             extractor.advance()
                         }
@@ -181,6 +201,8 @@ internal object LocalPcmDecoder {
                 }
             }
             require(inputEnded && framesDecoded > 0)
+            if (prepareAacBook != null && framesDecoded != packetFrames)
+                throw EpubFailure("audio_transcode")
             return framesDecoded * 1000L / requireNotNull(format).rate
         } finally {
             codec?.let { runCatching { it.stop() }; runCatching { it.release() } }

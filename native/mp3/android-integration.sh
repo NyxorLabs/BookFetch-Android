@@ -233,10 +233,15 @@ pull_m4b_queue_book() {
 }
 if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish' \
+        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest' \
         "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/m4b-queue-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
         "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
+    mkdir -p "$OUT/split-m4b"
+    for file in book.m4b 01.mp3 02.mp3 03.mp3; do
+        timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/split-m4b/$file" > "$OUT/split-m4b/$file"
+        test -s "$OUT/split-m4b/$file"
+    done
     pull_m4b_queue_book
     "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-m4b-queue/encoder.txt"
     exit 0

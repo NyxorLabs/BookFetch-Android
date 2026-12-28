@@ -106,6 +106,8 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
                 else ProcessedAudio(listOf(combined),merged = true,proof = proof)
         }
         if (!mp3Native || encoding == null) throw EpubFailure("audio_transcode")
+        if (mode == AudioSaveMode.MP3_CHAPTERS && files.singleOrNull()?.extension.equals("m4b", true))
+            return M4bChapterSplitter.split(files.single(), encoding, mergeDir, progress, validateMp3) { ctx.ensureActive() }
         val groups = if (mode.merge) listOf(files) else files.map { listOf(it) }
         val groupKeys = if (mode.merge) listOf(keys) else keys.map { listOf(it) }
         val names = groups.indices.map { AudioOutput.chapterName(it+1,groups.size,"mp3") }

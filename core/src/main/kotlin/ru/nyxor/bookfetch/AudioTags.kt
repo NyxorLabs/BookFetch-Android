@@ -482,9 +482,43 @@ object AudioTags {
         return true
     }
 
-    /** Parse only child headers of an ordinary movie. A long audiobook can
-     * have millions of sample sizes inside trak; never allocate those tables. */
-    private fun ordinaryMovie(input: RandomAccessFile, moov: Top, f: Fields, check: () -> Unit): MoviePlan {
+    /** Only the unfragmented, single-track Nero v1 timeline written by chapterList.
+     * Read headers in place, including for large covers and sample tables. */
+    fun neroChapters(source: File, check: () -> Unit): List<ChapterMarker> = try {
+        RandomAccessFile(source, "r").use { input ->
+            fun Top.children() = childHeaders(input, this, check)
+            fun List<Top>.one(kind: String) = singleOrNull { it.kind == kind } ?: throw Unsupported()
+            val top = topHeaders(input, check)
+            valid(top.none { it.kind == "moof" || it.kind == "sidx" })
+            val movie = top.one("moov").children()
+            valid(movie.none { it.kind == "mvex" })
+            valid(movie.one("trak").children().none { it.kind == "edts" })
+            val box = movie.one("udta").children().one("chpl")
+            valid(box.size - box.header in 9L..(9L + MAX_EMBEDDED_CHAPTERS * 264))
+            val data = ByteBuffer.wrap(readBox(input, box)).apply { position(box.header) }
+            valid(data.int == 0x01000000 && data.int == 0)
+            val count = data.get().toInt() and 255
+            valid(count > 0)
+            var previous = -1L
+            val markers = List(count) { index ->
+                valid(data.remaining() >= 9)
+                val ticks = data.long
+                valid(ticks >= 0 && (index != 0 || ticks == 0L) && ticks / 10 > previous)
+                previous = ticks / 10
+                val size = data.get().toInt() and 255
+                valid(size in 1..data.remaining())
+                val name = ByteArray(size).also { data.get(it) }.toString(Charsets.UTF_8)
+                valid(name.isNotBlank() && name.none { it.isISOControl() || it == '\uFFFD' })
+                ChapterMarker(previous, name)
+            }
+            valid(!data.hasRemaining())
+            markers
+        }
+    } catch (_: Unsupported) {
+        throw EpubFailure("audio_chapters_missing_or_invalid")
+    }
+
+    private fun childHeaders(input: RandomAccessFile, moov: Top, check: () -> Unit): List<Top> {
         val children = mutableListOf<Top>()
         val end = moov.start + moov.size
         var pos = moov.start + moov.header
@@ -501,6 +535,13 @@ object AudioTags {
             children.add(Top(kind,pos,size,false,header))
             pos += size
         }
+        return children
+    }
+
+    /** Parse only child headers of an ordinary movie. A long audiobook can
+     * have millions of sample sizes inside trak; never allocate those tables. */
+    private fun ordinaryMovie(input: RandomAccessFile, moov: Top, f: Fields, check: () -> Unit): MoviePlan {
+        val children = childHeaders(input, moov, check)
         valid(children.any { it.kind == "mvhd" } && children.any { it.kind == "trak" } &&
             children.none { it.kind in setOf("mvex","cmov","rmra") } &&
             children.count { it.kind == "udta" } <= 1,"mp4_movie")
@@ -534,7 +575,7 @@ object AudioTags {
         if (plan.children.none { it.kind == "udta" }) out.write(plan.udta)
     }
 
-    private fun mp4(input: RandomAccessFile, out: OutputStream, f: Fields, check: () -> Unit) {
+    private fun topHeaders(input: RandomAccessFile, check: () -> Unit): List<Top> {
         val top = mutableListOf<Top>()
         var pos = 0L
         while (pos < input.length()) {
@@ -559,6 +600,11 @@ object AudioTags {
             top.add(Top(kind,pos,size,n == 0L,header))
             pos += size
         }
+        return top
+    }
+
+    private fun mp4(input: RandomAccessFile, out: OutputStream, f: Fields, check: () -> Unit) {
+        val top = topHeaders(input, check)
         val moov = top.singleOrNull { it.kind == "moov" } ?: throw Unsupported(if (top.any { it.kind in setOf("moof","sidx") }) "mp4_fragmented" else "mp4_movie")
         valid(top.any { it.kind == "mdat" } && top.any { it.kind == "ftyp" }, "mp4_movie")
         if (top.any { it.kind in setOf("moof","sidx") }) {

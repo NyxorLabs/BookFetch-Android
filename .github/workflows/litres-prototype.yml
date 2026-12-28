@@ -179,12 +179,25 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK
         run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
-      - name: Build isolated debug app and Android tests
-        run: gradle --no-daemon -PbookfetchProviders=litres :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Install emulator runtime libraries
         run: |
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends libpulse0 ffmpeg
+      - name: Stage native MP3 for the Android 11 chapter split
+        if: matrix.api == 30
+        run: |
+          sdkmanager --install 'ndk;28.2.13676358'
+          python3 scripts/qa_version.py
+          bash native/mp3/verify.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/bookfetch-mp3"
+      - name: Build isolated debug app and Android tests
+        run: |
+          args=()
+          if [[ "${{ matrix.api }}" == 30 ]]; then
+            root="$RUNNER_TEMP/bookfetch-mp3"
+            bash native/mp3/stage.sh "$root" "$LITRES_QA_VERSION_NAME"
+            args=(-PbookfetchMp3NativeDir="$root/jniLibs" -PbookfetchMp3NoticeDir="$root/assets")
+          fi
+          gradle --no-daemon -PbookfetchProviders=litres "${args[@]}" :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Exercise Android exports
         timeout-minutes: 25
         env:
@@ -217,6 +230,7 @@ jobs:
           queue_book="$RUNNER_TEMP/bookfetch-emulator/aac-m4b-queue"
           cp app/src/androidTest/assets/m4b-chapters/0*.mp3 "$queue_book/"
           python3 scripts/verify_aac_m4b.py "$queue_book"
+          python3 scripts/verify_m4b_split.py "$RUNNER_TEMP/bookfetch-emulator/split-m4b"
       - name: Upload synthetic audio and measurements
         if: matrix.api == 29
         uses: actions/upload-artifact@v4
