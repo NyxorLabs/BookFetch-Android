@@ -152,10 +152,13 @@ EBOOK_TESTS |= AAC_TEST
 M4B_TEST = {("ru.nyxor.bookfetch.AacM4bTest", "chapteredBookPreservesOrderAndRejectsIncompatibleInputs")}
 EBOOK_TESTS |= M4B_TEST
 EXPECTED |= M4B_TEST
-EBOOK_TESTS |= {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
-    "savesAacThroughQueueAndKeepsOriginalAvailable",
+M4B_QUEUE_TESTS = {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
     "savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources",
     "cancelChapteredM4bAfterEncodingDoesNotPublish",
+)}
+EBOOK_TESTS |= M4B_QUEUE_TESTS
+EBOOK_TESTS |= {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
+    "savesAacThroughQueueAndKeepsOriginalAvailable",
     "rejectsUnsupportedEncoderOrChangedManifestAndDiscardsCanceledOutput",
 )}
 EXPECTED |= AAC_TEST
@@ -233,6 +236,8 @@ def main():
         report = parse(raw, SWITCH_TEST, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "ebook-integration":
         report = parse(raw, EBOOK_TESTS, exact=True)
+    elif len(sys.argv) == 4 and sys.argv[3] == "m4b-queue":
+        report = parse(raw, M4B_QUEUE_TESTS, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "audio":
         audio = {
             (CLASS, name) for name in (

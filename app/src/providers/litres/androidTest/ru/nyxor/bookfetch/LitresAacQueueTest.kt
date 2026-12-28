@@ -103,7 +103,7 @@ class LitresAacQueueTest {
                 assertFalse(queue.enqueue(book, true, audioOutput = snapshot, audioSourceVariant = variant))
                 finish(queue)
                 val job = requireNotNull(dao.findBook(book.providerId, book.id))
-                assertEquals(QueueStates.COMPLETED, job.state)
+                assertEquals(job.errorCode, QueueStates.COMPLETED, job.state)
                 assertEquals(snapshot, job.audioOutput())
                 assertEquals(3, requests.get())
                 val output = member(job, "m4b", "audio/mp4")
@@ -205,7 +205,12 @@ class LitresAacQueueTest {
                 assertTrue(cursor.moveToFirst())
                 cursor.getString(0)
             }
-            assertEquals(mime, reported)
+            val mapped = if (extension == "m4b") android.webkit.MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(extension) else mime
+            // API 29 has no M4B mapping. The real open action still advertises audio/mp4.
+            assertEquals(if (mapped == null && android.os.Build.VERSION.SDK_INT == 29) "application/octet-stream" else mime,
+                reported)
+            assertEquals(mime, SavedBookAccess.viewIntent(it).type)
         }
     }
 

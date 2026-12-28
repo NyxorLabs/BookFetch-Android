@@ -385,7 +385,13 @@ class DownloadStorage(context: Context, private val settings: SettingsRepository
             val file=member.file
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, member.name)
-                put(MediaStore.MediaColumns.MIME_TYPE, audioMime(file))
+                // MediaStore appends .m4a if this Android version has no .m4b mapping.
+                // Keep the literal filename; BookFetch opens/shares M4B as audio/mp4.
+                val mime = if (file.extension == "m4b")
+                    android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension("m4b")
+                        ?: "application/octet-stream"
+                else audioMime(file)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }

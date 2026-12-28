@@ -26,7 +26,13 @@ PACKAGE="${BOOKFETCH_ANDROID_PACKAGE:-ru.nyxor.bookfetch}"
 TEST_PACKAGE="${PACKAGE}.test"
 EMULATOR="$ANDROID_HOME/emulator/emulator"
 ADB="$ANDROID_HOME/platform-tools/adb"
-IMAGE='system-images;android-29;default;x86_64'
+if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
+    API=30
+    IMAGE='system-images;android-30;google_apis;x86_64'
+else
+    API=29
+    IMAGE='system-images;android-29;default;x86_64'
+fi
 AVD=bookfetch-ci
 # Both Java avdmanager and the native emulator must resolve the same AVD.
 # Use an isolated, explicit path; do not rely on HOME after sg.
@@ -118,7 +124,7 @@ if [[ ! -s "$AVD_PATH/config.ini" ]]; then
 fi
 if [[ ! -s "$ANDROID_AVD_HOME/$AVD.ini" ]]; then
     # Register only a successfully created AVD, at its verified absolute path.
-    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-29\n' "$AVD_PATH" > "$ANDROID_AVD_HOME/$AVD.ini"
+    printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$AVD_PATH" "$API" > "$ANDROID_AVD_HOME/$AVD.ini"
 fi
 # The stock profile in recent SDKs defaults to 12 GiB of userdata.
 # Our synthetic fixtures are tiny; a 2 GiB userdata image is sufficient.
@@ -215,6 +221,15 @@ if [[ "${BOOKFETCH_MIGRATION_ONLY:-0}" == 1 ]]; then
     if (( instrument_rc != 0 || parser_rc != 0 )); then
         exit 1
     fi
+    exit 0
+fi
+if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
+    timeout 240 "$ADB" shell am instrument -w -r \
+        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish' \
+        "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/m4b-queue-instrumentation.txt"
+    python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
+        "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
+    timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b-queue" "$OUT/aac-m4b-queue"
     exit 0
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
