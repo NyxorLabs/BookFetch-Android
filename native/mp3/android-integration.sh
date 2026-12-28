@@ -238,6 +238,7 @@ if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
         "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
     pull_m4b_queue_book
+    "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-m4b-queue/encoder.txt"
     exit 0
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then

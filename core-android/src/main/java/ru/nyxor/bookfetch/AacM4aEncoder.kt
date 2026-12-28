@@ -14,8 +14,10 @@ import kotlinx.coroutines.CancellationException
 
 /** One continuous AAC-LC track from verified local MP3. PCM rate and channels are preserved. */
 internal object AacM4aEncoder {
-    private const val SOFTWARE_AAC_DELAY_FRAMES = 2048
-    private val softwareAac = setOf("c2.android.aac.encoder", "OMX.google.aac.encoder")
+    private const val AAC_FRAME_SAMPLES = 1024
+    private const val SOFTWARE_AAC_DELAY_FRAMES = 2 * AAC_FRAME_SAMPLES
+    private const val CODEC2_AAC = "c2.android.aac.encoder"
+    private val softwareAac = setOf(CODEC2_AAC, "OMX.google.aac.encoder")
     data class Timeline(val chapterStartsUs: List<Long>, val contentEndUs: Long)
 
     suspend fun convert(sources: List<File>, output: File, bitrate: Int, chapters: Boolean,
@@ -61,7 +63,7 @@ internal object AacM4aEncoder {
             }
             val stream = requireNotNull(writer)
             val timeline = Timeline(starts, stream.contentUs(if (chapters) SOFTWARE_AAC_DELAY_FRAMES else 0))
-            stream.finish()
+            stream.finish(chapters)
             mp4.stop()
             mp4.release()
             muxer = null
@@ -144,12 +146,15 @@ internal object AacM4aEncoder {
 
         fun contentUs(delayFrames: Int) = (frames + delayFrames) * 1_000_000L / pcm.rate
 
-        fun finish() {
-            // The Android software AAC-LC wrappers can acknowledge EOS without returning the
-            // delayed end of the signal. Push two AAC-LC units of lookahead through the filter
-            // bank before EOS. The codec already completes its last partial unit itself.
+        fun finish(chaptered: Boolean) {
+            // Push two units of lookahead before EOS to drain the software encoder's delay.
+            // Codec2 on Android 11 drops the last partial unit on this chaptered input.
+            // Complete that unit explicitly; OMX already emits its final partial unit.
             if (codec.name in softwareAac) {
-                val padding = SOFTWARE_AAC_DELAY_FRAMES
+                val alignment = if (chaptered && codec.name == CODEC2_AAC)
+                    ((AAC_FRAME_SAMPLES - frames % AAC_FRAME_SAMPLES) % AAC_FRAME_SAMPLES).toInt()
+                else 0
+                val padding = SOFTWARE_AAC_DELAY_FRAMES + alignment
                 Log.i("BookFetchAAC", "inputFrames=$frames flushFrames=$padding")
                 write(ShortArray(padding * pcm.channels))
             }
