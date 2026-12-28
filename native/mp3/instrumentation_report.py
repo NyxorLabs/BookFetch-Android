@@ -157,6 +157,9 @@ M4B_QUEUE_TESTS = {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
     "cancelChapteredM4bAfterEncodingDoesNotPublish",
 )}
 EBOOK_TESTS |= {("ru.nyxor.bookfetch.LitresZipProcessingTest", name) for name in (
+    "explicitZipM4bChoiceCanBeCanceledAndRetriedWithoutDuplicate",
+    "originalZipIsDefaultAndSavedByteForByte",
+    "ambiguousZipOrderAndMissingTitlesFailWithoutPublishing",
     "extractsVerifiedBytesWithOptionalTitlesAndProcessesChapteredM4b",
     "invalidMediaAndCancellationDoNotExposeTemporaryFiles",
 )}

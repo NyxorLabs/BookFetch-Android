@@ -254,8 +254,10 @@ if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-queue" "$OUT/aac-queue"
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b" "$OUT/aac-m4b"
     pull_m4b_queue_book
-    mkdir -p "$OUT/zip-m4b"
-    timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat files/zip-m4b/book.m4b > "$OUT/zip-m4b/book.m4b"
+    for fixture in zip-m4b zip-queue-m4b; do
+        mkdir -p "$OUT/$fixture"
+        timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/$fixture/book.m4b" > "$OUT/$fixture/book.m4b"
+    done
     "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-003c/encoder.txt"
     exit 0
 fi

@@ -30,6 +30,12 @@ object AudioProfiles {
     fun allowsMp3ToAacBook(providerId: String, variant: String?): Boolean =
         providerId == "litres" && variant in setOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
 
+    fun allowsZipToM4b(providerId: String, variant: String?): Boolean =
+        providerId == "litres" && variant == "zip_with_mp3"
+
+    fun allowsAacBook(providerId: String, variant: String?, mode: AudioSaveMode): Boolean =
+        allowsMp3ToAacBook(providerId, variant) || (mode == AudioSaveMode.M4B && allowsZipToM4b(providerId, variant))
+
     /** MP3 cannot be losslessly merged into the AAC-only M4A/M4B pipeline. */
     fun mp3SourceSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.supportedMode) {
         AudioSaveMode.CHAPTERS -> selection

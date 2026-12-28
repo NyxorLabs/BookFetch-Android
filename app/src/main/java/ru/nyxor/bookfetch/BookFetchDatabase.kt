@@ -63,7 +63,7 @@ internal fun DownloadJobEntity.toProviderDownloadRequest(): ProviderDownloadRequ
     val output = audioOutput()
     val frozenMode = if (audioSnapshot == null) null else
         output?.supportedMode ?: output?.mp3ToAacBookMode?.takeIf {
-            AudioProfiles.allowsMp3ToAacBook(providerId, audioQuality)
+            AudioProfiles.allowsAacBook(providerId, audioQuality, it)
         } ?: throw EpubFailure("audio_transcode")
     return ProviderDownloadRequest(
         id = id, providerId = providerId, bookId = bookId, title = title, bookKind = bookKind,
@@ -84,6 +84,8 @@ internal fun legacyBookKind(providerId: String, bookId: String): String =
     } ?: BookKind.UNKNOWN else BookKind.UNKNOWN
 
 internal val DownloadJobEntity.isAudio: Boolean get() = bookKind == BookKind.AUDIO
+internal val DownloadJobEntity.isOriginalAudioZip: Boolean get() =
+    isAudio && AudioProfiles.allowsZipToM4b(providerId, audioQuality) && audioContainer != "m4b"
 internal val DownloadJobEntity.isSerial: Boolean get() = bookKind == BookKind.SERIAL
 internal val DownloadJobEntity.isComic: Boolean get() = bookKind == BookKind.COMIC
 

@@ -91,7 +91,8 @@ internal class LitresAudioChapters(
             val plan = retryAudioNetwork { resolve(job.bookId, null, variant) }
             val chapters = plan.chapters
             val aacMode = job.audioOutput?.mp3ToAacBookMode
-            if (aacMode != null) {
+            val zip = variant == FoundationAudioExport.ZIP_VARIANT
+            if (aacMode != null && !zip) {
                 val count = if (aacMode == AudioSaveMode.M4A) 1..1 else 2..AudioTags.MAX_EMBEDDED_CHAPTERS
                 if (!AudioProfiles.allowsMp3ToAacBook(job.providerId, variant) ||
                     chapters.size !in count || chapters.any { it.mime != "audio/mpeg" })
@@ -108,10 +109,13 @@ internal class LitresAudioChapters(
                  (job.audioContainer == "mp3" && ru.nyxor.bookfetch.Mp3Encoding.fromStored(job.audioEncoding) != null))
             if (m4b && (chapters.size != 1 || chapters.single().mime != "audio/m4b" || !m4bOutputValid))
                 throw EpubFailure("audio_manifest")
-            val zip = variant == FoundationAudioExport.ZIP_VARIANT
-            if (zip && (chapters.size != 1 || chapters.single().mime != "application/zip" ||
-                job.mergeAudio || job.audioContainer != null || job.audioEncoding != null))
-                throw EpubFailure("audio_manifest")
+            if (zip) {
+                val validOutput = if (aacMode == AudioSaveMode.M4B)
+                    job.mergeAudio && job.audioContainer == "m4b" && job.audioEncoding == null
+                else !job.mergeAudio && job.audioContainer == null && job.audioEncoding == null && aacMode == null
+                if (chapters.singleOrNull()?.mime != "application/zip" || !validOutput)
+                    throw EpubFailure("audio_manifest")
+            }
             if (!m4b && !zip && chapters.any { it.mime != "audio/mpeg" }) throw EpubFailure("audio_manifest")
             val names = when {
                 zip -> listOf("01.zip")

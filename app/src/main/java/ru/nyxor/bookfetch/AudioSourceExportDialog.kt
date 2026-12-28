@@ -39,7 +39,9 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
         mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection()))
     }
     var aacBitrate by remember(provider, book.id, selected) { mutableStateOf<Int?>(null) }
-    val aacContainer = options.firstOrNull { it.id == selected }
+    val zipSource = selected == "zip_with_mp3"
+    val canConvertZip = AudioProfiles.allowsZipToM4b(provider.id, selected)
+    val aacContainer = if (canConvertZip) AudioContainer.M4B else options.firstOrNull { it.id == selected }
         ?.takeIf { AudioProfiles.allowsMp3ToAacBook(provider.id, it.id) }
         ?.let { option ->
             when (option.chapters) {
@@ -153,9 +155,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                         }
                     }
                     Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleSmall)
-                    if (selected == "zip_with_mp3") {
-                        Text(stringResource(R.string.audio_source_zip_original))
-                    } else if (selected == "mobile_version_mp4") {
+                    if (selected == "mobile_version_mp4") {
                         AudioProfilePicker(settings.audioProfiles,m4bLabels.getValue(effectiveM4bProfile.id),true,
                             selectedId=effectiveM4bProfile.id,allowedIds=m4bIds,labels=m4bLabels) { id,value ->
                             m4bProfile=AudioProfileChoice(id,value)
@@ -166,16 +166,31 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                         } else Text(stringResource(R.string.audio_source_m4b_original))
                         Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
                     } else {
-                        AudioProfilePicker(settings.audioProfiles, if (aacOutput == null) profileLabel(effectiveMp3Profile.id, settings.audioProfiles)
-                            else stringResource(R.string.audio_profile_title), true,
-                            selectedId=effectiveMp3Profile.id.takeIf { aacOutput == null },allowedIds=mp3Ids) { id,value ->
-                            profile=AudioProfileChoice(id,value)
-                            aacBitrate=null
+                        if (!zipSource) {
+                            AudioProfilePicker(settings.audioProfiles, if (aacOutput == null) profileLabel(effectiveMp3Profile.id, settings.audioProfiles)
+                                else stringResource(R.string.audio_profile_title), true,
+                                selectedId=effectiveMp3Profile.id.takeIf { aacOutput == null },allowedIds=mp3Ids) { id,value ->
+                                profile=AudioProfileChoice(id,value)
+                                aacBitrate=null
+                            }
+                            if (aacOutput == null) AudioProfileSummary(effectiveMp3Profile.selection)
+                        } else if (!canConvertZip) {
+                            Text(stringResource(R.string.audio_source_zip_original))
                         }
-                        if (aacOutput == null) AudioProfileSummary(effectiveMp3Profile.selection)
                         if (aacContainer != null) {
                             val bookWithChapters = aacContainer == AudioContainer.M4B
                             Column(Modifier.selectableGroup()) {
+                                if (canConvertZip) {
+                                    val checked = aacOutput == null
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .selectable(checked, role = Role.RadioButton, onClick = {
+                                            aacBitrate = null
+                                        }).testTag("audio-zip-original"), verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(checked, onClick = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(stringResource(R.string.audio_source_zip_original))
+                                    }
+                                }
                                 for (kbps in listOf(64, 128)) {
                                     val checked = aacBitrate == kbps * 1000
                                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -190,10 +205,12 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                                     }
                                 }
                             }
-                            if (bookWithChapters) Text(stringResource(R.string.audio_aac_m4b_title_requirement),
+                            if (bookWithChapters) Text(stringResource(if (canConvertZip) R.string.audio_zip_m4b_requirement
+                                else R.string.audio_aac_m4b_title_requirement),
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
+                        if (!zipSource)
+                            Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
                     }
                     Text(stringResource(R.string.audio_confirm))
                 }
@@ -202,7 +219,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
         confirmButton={ ExportDialogActions(stringResource(bookDownloadActionLabel(book.kind)),
             confirmEnabled=!busy && failure==null && options.any { it.id==selected },
             onConfirm={ if(!busy && failure==null) selected?.takeIf { id -> options.any { it.id==id } }?.let { onConfirm(it,when (it) {
-                "zip_with_mp3" -> AudioSelection()
+                "zip_with_mp3" -> aacOutput ?: AudioSelection()
                 "mobile_version_mp4" -> m4bSelection
                 else -> aacOutput ?: effectiveMp3Profile.selection
             }) } },onDismiss=onClose,confirmTag="audio-source-confirm") })

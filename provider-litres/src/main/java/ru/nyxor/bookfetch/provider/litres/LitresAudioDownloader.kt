@@ -91,8 +91,16 @@ internal class LitresAudioDownloader(
         if (job.audioQuality == FoundationAudioExport.ZIP_VARIANT) {
             val archive = staged.files.singleOrNull()?.takeIf { it.name == "01.zip" }
                 ?: throw EpubFailure("audio_invalid")
-            // Publish the original validated bytes; do not extract, retag or transcode.
             val tags = LitresAudioMetadata.tags(staged.book,job)
+            if (job.audioOutput?.mp3ToAacBookMode == AudioSaveMode.M4B) {
+                progress(EpubProgress("audio_verify", staged.bytes))
+                return@withContext processing.withProcessedZip(job, staged, progress) { result, _ ->
+                    progress(EpubProgress("save", staged.bytes))
+                    storage.saveAudioFolder(folder, LitresAudioMetadata.path(tags, job.title),
+                        result.files, merged = true, jobId = job.id) { ctx.ensureActive() }
+                }
+            }
+            // Publish the original validated archive unchanged.
             progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))
             return@withContext storage.saveAudioZip(folder,tags.title,archive,jobId=job.id) { ctx.ensureActive() }
         }

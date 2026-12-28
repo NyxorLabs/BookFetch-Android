@@ -629,7 +629,7 @@ private fun SavedOutputSummary(job: DownloadJobEntity) {
                 Mp3Encoding.fromStored(job.audioEncoding)?.let { mp3EncodingLabel(it) }).joinToString(" · ")
             job.providerId=="litres" && job.audioQuality=="mobile_version_mp4" ->
                 stringResource(R.string.audio_source_m4b)
-            job.providerId=="litres" && job.audioQuality=="zip_with_mp3" ->
+            job.isOriginalAudioZip ->
                 stringResource(R.string.audio_source_zip)
             mode==AudioSaveMode.M4A -> stringResource(R.string.saved_m4a_single)
             mode==AudioSaveMode.M4B -> stringResource(R.string.saved_m4b_single)
@@ -1400,6 +1400,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_invalid" -> R.string.audio_invalid
         "audio_cache" -> R.string.audio_cache_error
         "audio_metadata" -> R.string.audio_metadata_error
+        "audio_zip_order" -> R.string.audio_zip_order_error
         "audio_chapter_title" -> R.string.audio_chapter_title_missing
         "audio_transcode_unsupported" -> R.string.audio_aac_unsupported
         "audio_aac_conversion" -> R.string.audio_aac_conversion

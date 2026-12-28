@@ -328,6 +328,8 @@
     <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>
     <string name="audio_aac_m4b_bitrate">M4B с главами (AAC-LC), %1$d кбит/с</string>
     <string name="audio_aac_m4b_title_requirement">Для M4B нужен тег названия в каждом исходном MP3.</string>
+    <string name="audio_zip_m4b_requirement">Для M4B нужны пронумерованные MP3 и тег названия в каждой главе.</string>
+    <string name="audio_zip_order_error">Не удалось определить порядок глав. Выберите исходный ZIP, чтобы сохранить архив.</string>
     <string name="audio_chapter_title_missing">В одном из исходных MP3 нет подходящего названия главы. Выберите другой формат.</string>
     <string name="audio_aac_m4a_bitrate">M4A (AAC-LC), %1$d кбит/с</string>
     <string name="audio_aac_unsupported">Источник или устройство не поддерживает выбранное преобразование в AAC.</string>

@@ -328,6 +328,8 @@
     <string name="audio_transcode_notification">MP3: %1$d/%2$d · %3$d%%</string>
     <string name="audio_aac_m4b_bitrate">M4B with chapters (AAC-LC), %1$d kbps</string>
     <string name="audio_aac_m4b_title_requirement">M4B requires a title tag in each source MP3.</string>
+    <string name="audio_zip_m4b_requirement">M4B requires numbered MP3 files and a title tag in each chapter.</string>
+    <string name="audio_zip_order_error">Chapter order could not be determined. Choose the original ZIP to save the archive.</string>
     <string name="audio_chapter_title_missing">A source MP3 is missing a usable chapter title. Choose another output format.</string>
     <string name="audio_aac_m4a_bitrate">M4A (AAC-LC), %1$d kbps</string>
     <string name="audio_aac_unsupported">This source or device does not support the selected AAC conversion.</string>

@@ -278,7 +278,7 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         val output = if (book.kind == BookKind.AUDIO) (audioOutput ?: AudioSelection()).forJob() else null
         val aacMode = output?.mp3ToAacBookMode
         val aac = aacMode != null
-        require(!aac || AudioProfiles.allowsMp3ToAacBook(book.providerId, audioSourceVariant))
+        require(aacMode == null || AudioProfiles.allowsAacBook(book.providerId, audioSourceVariant, aacMode))
         val mode = aacMode ?: output?.mode
         val mergeAudio = mode?.merge == true
         val audioContainer = mode?.container
@@ -289,7 +289,8 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(audioSourceVariant !in setOf("standard_quality_mp3","standard_quality_mp3_64kbps") ||
             aac || AudioProfiles.mp3SourceSelection(requireNotNull(output),
                 BuildConfig.MP3_NATIVE) != null)
-        require(audioSourceVariant != "zip_with_mp3" || (!mergeAudio && audioContainer == null && audioEncoding == null))
+        require(audioSourceVariant != "zip_with_mp3" || aacMode == AudioSaveMode.M4B ||
+            (!mergeAudio && audioContainer == null && audioEncoding == null))
         require(audioSourceVariant != "mobile_version_mp4" || (mergeAudio &&
             ((audioContainer == "m4b" && audioEncoding == null) ||
              (audioContainer == "mp3" && Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE))))

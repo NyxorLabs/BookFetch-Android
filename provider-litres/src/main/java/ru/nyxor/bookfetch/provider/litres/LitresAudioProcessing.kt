@@ -67,8 +67,14 @@ internal class LitresAudioProcessing(private val cache: AudioChapterCache, priva
                 else emptyList()
                 val processingCache = AudioChapterCache(File(work, "cache"))
                 processingCache.prepare(job.id, staged.owner, files.size)
-                val result = AudioProfileProcessor(processingCache, mp3Native).process(job.id, staged.owner, files,
-                    files.map { it.name }, embeddedTitles, selection, File(work, "merged"), progress, validator::verifyMp3)
+                val result = try {
+                    AudioProfileProcessor(processingCache, mp3Native).process(job.id, staged.owner, files,
+                        files.map { it.name }, embeddedTitles, selection, File(work, "merged"), progress, validator::verifyMp3)
+                } catch (e: EpubFailure) {
+                    if (selection.mp3ToAacBookMode != null && e.code == "audio_transcode")
+                        throw EpubFailure("audio_aac_conversion").also { it.initCause(e) }
+                    throw e
+                }
                 ctx.ensureActive()
                 consume(result, titles)
             }

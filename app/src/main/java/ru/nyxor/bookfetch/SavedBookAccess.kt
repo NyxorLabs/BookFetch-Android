@@ -178,7 +178,7 @@ internal object SavedBookAccess {
 
     suspend fun inspect(context: Context,job: DownloadJobEntity): SavedBookMembers=withContext(Dispatchers.IO) {
         val audio=job.isAudio
-        val audioZip=audio && job.providerId=="litres" && job.audioQuality=="zip_with_mp3"
+        val audioZip=job.isOriginalAudioZip
         if (audioZip) require(!AudioOutput.isGroup(requireNotNull(job.outputUri)))
         var missing=false
         val files=recordedFiles(job).mapNotNull { entry ->
