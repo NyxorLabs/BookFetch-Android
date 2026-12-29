@@ -16,6 +16,25 @@ class ProviderDownloadRequestTest {
         assertNull(legacy.toProviderDownloadRequest().ebookFormat)
     }
 
+    @Test fun m4aChaptersRequireAnExplicitSnapshotAndOneSupportedSource() {
+        val target = AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.CHAPTERS, 96000)
+        fun row(rate: Int?) = DownloadJobEntity("job","litres","10","Book",createdAt=1,
+            bookKind=BookKind.AUDIO, audioQuality="mobile_version_mp4", mergeAudio=true,
+            audioContainer="mp3", audioEncoding="vbr4",
+            audioSnapshot=AudioSelection(target.copy(aacBitrateBps=rate)).toJson().toString())
+        val queued = row(96000)
+        val request = QueueStates.reset(queued).toProviderDownloadRequest()
+        assertFalse(request.mergeAudio)
+        assertEquals("m4a", request.audioContainer)
+        assertNull(request.audioEncoding)
+        assertEquals(AudioSelection(target), request.audioOutput)
+        assertNotEquals(DownloadVariant.of(queued), DownloadVariant.of(row(64000)))
+        for (invalid in listOf(row(null), queued.copy(audioQuality="zip_with_mp3"),
+            queued.copy(audioQuality="standard_quality_mp3"), queued.copy(providerId="yandex"))) {
+            assertThrows(EpubFailure::class.java) { invalid.toProviderDownloadRequest() }
+        }
+    }
+
     @Test fun preservesAllTransferInputs() {
         val row = DownloadJobEntity("job","another","opaque","Title",createdAt=1,
             state="PAUSED", bytesDownloaded=123, exportAuthorized=true, coverUrl="https://example.org/cover",

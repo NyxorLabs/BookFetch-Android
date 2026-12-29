@@ -37,7 +37,7 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
             "audio_merge" -> R.string.audio_merge_stage
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
-            "audio_transcode" -> R.string.audio_transcode_stage
+            "audio_transcode" -> job.transcodeStageLabel
             "metadata" -> R.string.epub_metadata
             "comic_resource" -> R.string.cbz_resource_stage
             "comic_archive_metadata" -> R.string.cbz_archive_metadata_stage
@@ -60,8 +60,9 @@ private fun Context.notificationStageText(job: DownloadJobEntity): String {
         job.stage == "audio_merge" && total != null && total in 1..AudioLimits.MAX_CHAPTERS.toLong() && done != null && percent != null ->
             getString(R.string.audio_merge_progress, done.coerceIn(0L,total).toInt(),total.toInt(),percent)
         job.stage == "audio_transcode" && percent != null && job.currentChapter != null && job.chaptersTotal != null ->
-            getString(R.string.audio_transcode_notification,job.currentChapter,job.chaptersTotal,percent)
-        job.stage == "audio_transcode" && percent != null -> getString(R.string.audio_transcode_progress,percent)
+            getString(if (job.isM4aChapters) R.string.audio_aac_notification else R.string.audio_transcode_notification,
+                job.currentChapter,job.chaptersTotal,percent)
+        job.stage == "audio_transcode" && percent != null -> getString(job.transcodeProgressLabel,percent)
         job.stage == "audio_merge_verify" && percent != null ->
             getString(R.string.audio_merge_verify_progress,percent)
         job.stage == "download" && job.chaptersTotal != null ->
@@ -182,7 +183,7 @@ internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: 
     }
     return RemoteViews(packageName,R.layout.notification_transcode_expanded).apply {
         setTextViewText(R.id.notify_title,job.title)
-        val mode = getString(R.string.audio_transcode_stage)
+        val mode = getString(job.transcodeStageLabel)
         setTextViewText(R.id.notify_stage,if (encoding != null) "$mode · $encoding" else mode)
         val chapterLabel = if (chapter != null && count != null) {
             getString(R.string.download_notification_chapter,chapter,count) +
@@ -192,7 +193,7 @@ internal fun Context.transcodeNotificationView(job: DownloadJobEntity, pending: 
         setViewVisibility(R.id.notify_chapter_bar,if (notificationHasChapterProgress(job)) View.VISIBLE else View.GONE)
         setProgressBar(R.id.notify_chapter_bar,100,part ?: 0,part == null)
         setTextViewText(R.id.notify_overall,overall?.let { getString(R.string.download_notification_overall,it) }
-            ?: getString(R.string.audio_transcode_stage))
+            ?: getString(job.transcodeStageLabel))
         setProgressBar(R.id.notify_overall_bar,100,overall ?: 0,overall == null)
         val elapsed = timing?.elapsedMs?.let {
             getString(R.string.audio_transcode_elapsed,DownloadPresentation.processingTime(it))

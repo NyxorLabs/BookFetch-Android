@@ -34,7 +34,7 @@ internal class LitresAudioProcessing(private val cache: AudioChapterCache, priva
                 return processor.process(job.id, staged.owner, staged.files, staged.keys,
                     titles, output, dir, progress, validator::verifyMp3)
             } catch (e: EpubFailure) {
-                if (output.mp3ToAacBookMode != null && e.code == "audio_transcode")
+                if (output.target.aacBitrateBps != null && e.code == "audio_transcode")
                     throw EpubFailure("audio_aac_conversion").also { it.initCause(e) }
                 throw e
             }

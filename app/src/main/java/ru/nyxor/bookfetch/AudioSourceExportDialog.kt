@@ -35,9 +35,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     var options by remember(provider,book.id) { mutableStateOf(emptyList<AudioSourceVariant>()) }
     var selected by remember(provider,book.id) { mutableStateOf<String?>(null) }
     var profile by remember(provider,book.id) { mutableStateOf(initial) }
-    var m4bProfile by remember(provider,book.id) {
-        mutableStateOf(AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection()))
-    }
+    var m4bProfileId by remember(provider,book.id,selected) { mutableStateOf(AudioProfiles.DEFAULT) }
     var aacBitrate by remember(provider, book.id, selected) { mutableStateOf<Int?>(null) }
     val zipSource = selected == "zip_with_mp3"
     val canConvertZip = AudioProfiles.allowsZipToM4b(provider.id, selected)
@@ -62,23 +60,32 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     val effectiveMp3Profile = profile.takeIf {
         it.id in mp3Ids && AudioProfiles.mp3SourceSelection(it.selection,BuildConfig.MP3_NATIVE) != null
     } ?: AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())
-    val m4bIds = allProfileIds.filter { id ->
-        id == AudioProfiles.DEFAULT || AudioProfiles.find(id,settings.audioProfiles)
-            ?.let { it.supportedMode?.transcodes == true && BuildConfig.MP3_NATIVE } == true
-    }.toSet()
-    val effectiveM4bProfile = m4bProfile.takeIf { it.id in m4bIds }
-        ?: AudioProfileChoice(AudioProfiles.DEFAULT, AudioSelection())
-    val m4bSelection = requireNotNull(AudioProfiles.singleM4bSelection(effectiveM4bProfile.selection, BuildConfig.MP3_NATIVE))
-    val m4bLabels = mutableMapOf<String,String>()
-    for (id in m4bIds) {
+    // Source-specific presets never appear as global defaults or for MP3 / ZIP sources.
+    val splitM4a = AudioProfiles.allowsM4aChapters(provider.id, selected) &&
+        options.singleOrNull { it.id == selected }?.chapters == 1
+    val m4bChoices = linkedMapOf(AudioProfiles.DEFAULT to AudioSelection(AudioSaveMode.M4B))
+    val m4bLabels = linkedMapOf(AudioProfiles.DEFAULT to stringResource(R.string.audio_source_m4b_keep))
+    if (splitM4a) for (target in AudioProfiles.m4aChapterTargets) {
+        val id = "m4a:${target.aacBitrateBps}"
+        m4bChoices[id] = AudioSelection(target)
+        m4bLabels[id] = audioTargetLabel(target)
+    }
+    for (id in allProfileIds) {
         val selection = AudioProfiles.find(id,settings.audioProfiles) ?: continue
-        val output = if (id == AudioProfiles.DEFAULT) stringResource(R.string.audio_source_m4b_keep)
-            else stringResource(if (selection.mode == AudioSaveMode.MP3_CHAPTERS)
-                R.string.audio_source_m4b_chapters else R.string.audio_source_m4b_single_mp3,
-                mp3EncodingLabel(selection.encoding))
+        val output = when {
+            splitM4a && selection.target in AudioProfiles.m4aChapterTargets -> audioTargetLabel(selection.target)
+            selection.supportedMode?.transcodes == true && BuildConfig.MP3_NATIVE ->
+                stringResource(if (selection.mode == AudioSaveMode.MP3_CHAPTERS)
+                    R.string.audio_source_m4b_chapters else R.string.audio_source_m4b_single_mp3,
+                    mp3EncodingLabel(selection.encoding))
+            else -> continue
+        }
+        m4bChoices[id] = selection
         m4bLabels[id] = if (id in AudioProfiles.builtIn) output
             else stringResource(R.string.audio_source_custom_output,profileLabel(id,settings.audioProfiles),output)
     }
+    val m4bId = m4bProfileId.takeIf { it in m4bChoices } ?: AudioProfiles.DEFAULT
+    val m4bSelection = m4bChoices.getValue(m4bId)
     var busy by remember(provider,book.id) { mutableStateOf(true) }
     var failure by remember(provider,book.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(provider,book.id) {
@@ -158,11 +165,11 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                     }
                     Text(stringResource(R.string.audio_profile_title),style=MaterialTheme.typography.titleSmall)
                     if (selected == "mobile_version_mp4") {
-                        AudioProfilePicker(settings.audioProfiles,m4bLabels.getValue(effectiveM4bProfile.id),true,
-                            selectedId=effectiveM4bProfile.id,allowedIds=m4bIds,labels=m4bLabels) { id,value ->
-                            m4bProfile=AudioProfileChoice(id,value)
-                        }
-                        if (m4bSelection.mode.transcodes) {
+                        AudioChoice(m4bLabels.getValue(m4bId), m4bChoices.keys.toList(),
+                            { m4bLabels.getValue(it) }, selected=m4bId) { m4bProfileId = it }
+                        if (m4bSelection.m4aChapterBitrate != null) {
+                            Text(stringResource(R.string.audio_m4a_chapters_note),style=MaterialTheme.typography.bodySmall)
+                        } else if (m4bSelection.mode.transcodes) {
                             AudioProfileSummary(m4bSelection)
                             Text(stringResource(if (m4bSelection.mode == AudioSaveMode.MP3_CHAPTERS)
                                 R.string.audio_source_m4b_chapters_note else R.string.audio_source_m4b_mp3_note),

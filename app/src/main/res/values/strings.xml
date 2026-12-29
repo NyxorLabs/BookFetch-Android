@@ -467,6 +467,11 @@
     <string name="audio_source_estimated_bitrate">~%1$d kbps avg.</string>
     <string name="audio_source_m4b_mp3_note">The entire original M4B will be converted to one MP3 file. Embedded chapter markers are not retained.</string>
     <string name="audio_source_m4b_keep">Original M4B · no conversion</string>
+    <string name="audio_m4a_chapters_bitrate">M4A by chapter · AAC-LC, %1$d kbps</string>
+    <string name="audio_m4a_chapters_note">Only for LitRes M4B files with embedded Nero chpl version 1 chapters. Each chapter is saved as a separate M4A. Short gaps between files are possible.</string>
+    <string name="audio_aac_stage">Encoding AAC</string>
+    <string name="audio_aac_progress">AAC · %1$d%%</string>
+    <string name="audio_aac_notification">AAC · %1$d/%2$d · %3$d%%</string>
     <string name="audio_source_m4b_chapters">MP3 by chapter · %1$s</string>
     <string name="audio_source_m4b_chapters_note">One MP3 per chapter. Requires an embedded Nero chpl version 1 chapter list.</string>
     <string name="audio_m4b_split_unsupported">This M4B cannot be split into MP3 chapters. Choose the original M4B or one MP3 in book details.</string>

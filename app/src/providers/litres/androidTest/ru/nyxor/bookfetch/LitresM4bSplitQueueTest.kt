@@ -22,19 +22,18 @@ class LitresM4bSplitQueueTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val variant = "mobile_version_mp4"
     private val split = AudioSelection(AudioSaveMode.MP3_CHAPTERS, Mp3Encoding.CBR128)
-    private val names = listOf("01.mp3", "02.mp3", "03.mp3")
+    private val aac = AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.CHAPTERS, 96000))
 
     private suspend fun source(root: File) = syntheticM4b(root, UUID.randomUUID().toString(),
         AudioProfileProcessor(AudioChapterCache(File(root, "fixture")), BuildConfig.MP3_NATIVE),
         listOf("Увертюра", "Second chapter", "Финал")).readBytes()
 
-    private fun choose(catalog: BookProvider, book: BookReference): AudioSelection {
+    private fun choose(catalog: BookProvider, book: BookReference, profile: AudioProfile): AudioSelection {
         val result = AtomicReference<Pair<String, AudioSelection>>()
-        val profile = AudioProfile("split128", "Fixture 128", split)
         compose.setContent {
             MaterialTheme {
                 AudioSourceExportDialog(catalog, book, AppSettings(audioProfiles = listOf(profile)),
-                    AudioProfileChoice(profile.id, split), onClose = {},
+                    AudioProfileChoice(profile.id, profile.selection), onClose = {},
                     onConfirm = { id, output -> result.set(id to output) })
             }
         }
@@ -46,12 +45,15 @@ class LitresM4bSplitQueueTest {
         compose.onNodeWithTag("audio-source-confirm").performClick()
         assertEquals(variant to AudioSelection(AudioSaveMode.M4B), result.get())
         compose.onNodeWithText(context.getString(R.string.audio_source_m4b_keep)).performScrollTo().performClick()
-        val output = context.getString(R.string.audio_source_m4b_chapters, context.getString(R.string.audio_cbr_value, 128))
+        val m4a = profile.selection == aac
+        val output = if (m4a) context.getString(R.string.audio_m4a_chapters_bitrate, 96)
+            else context.getString(R.string.audio_source_m4b_chapters, context.getString(R.string.audio_cbr_value, 128))
         compose.onNodeWithText(context.getString(R.string.audio_source_custom_output, profile.name, output))
-            .performClick()
-        compose.onNodeWithText(context.getString(R.string.audio_source_m4b_chapters_note)).assertExists()
+            .performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(if (m4a) R.string.audio_m4a_chapters_note
+            else R.string.audio_source_m4b_chapters_note)).assertExists()
         compose.onNodeWithTag("audio-source-confirm").performClick()
-        assertEquals(variant to split, result.get())
+        assertEquals(variant to profile.selection, result.get())
         return result.get().second
     }
 
@@ -65,29 +67,55 @@ class LitresM4bSplitQueueTest {
     private suspend fun finish(queue: DownloadQueue) = withTimeout(30_000) { queue.runUntilIdle() }
 
     @Test fun explicitSplitSurvivesCancelAndRetryWithoutDuplicates() = runBlocking {
+        checkRetry(AudioProfile("split128", "Fixture 128", split)) {}
+    }
+
+    @Test fun m4aChaptersKeepSnapshotAcrossProfileEditAndRetry() = runBlocking {
+        val settings = SettingsRepository(context)
+        val id = UUID.randomUUID().toString()
+        val profile = AudioProfile(id, "Fixture ${id.take(8)}", aac)
+        suspend fun stored() = settings.settings.first().audioProfiles.single { it.id == id }
+        settings.upsertAudioProfile(profile)
+        try {
+            checkRetry(stored()) {
+                val edited = profile.copy(selection = AudioSelection(aac.target.copy(aacBitrateBps = 64000)))
+                settings.upsertAudioProfile(edited)
+                assertEquals(edited, stored())
+            }
+        } finally {
+            settings.deleteAudioProfile(id)
+        }
+    }
+
+    private suspend fun checkRetry(profile: AudioProfile, edit: suspend () -> Unit) {
+        val m4a = profile.selection == aac
+        val names = if (m4a) listOf("01.m4a", "02.m4a", "03.m4a") else listOf("01.mp3", "02.mp3", "03.mp3")
         val ready = CompletableDeferred<Unit>()
         lateinit var input: ByteArray
         withSingleAudioQueue(variant, "m4b", "audio/m4b", afterProgress = { event ->
-            // The final save is deliberately non-cancellable. Stop with two tracks retagged.
-            if (event.stage == "audio_metadata" && event.currentChapter == 3 && ready.complete(Unit))
+            // Stop after two complete private files, before entering the non-cancellable save.
+            val twoReady = if (m4a) event.chaptersDone == 2 else event.currentChapter == 3
+            if (event.stage == "audio_metadata" && twoReady && ready.complete(Unit))
                 awaitCancellation()
         }, createSources = { root ->
             input = source(root)
             mapOf("10" to input)
         }) { catalog, queue, dao, book, cache ->
-            val selected = choose(catalog, book)
+            val selected = choose(catalog, book, profile)
             assertTrue(queue.enqueue(book, true, audioOutput = selected, audioSourceVariant = variant))
             val queued = dao.observeAll().first().single()
-            assertEquals(split, queued.audioOutput())
+            assertEquals(profile.selection, queued.audioOutput())
             assertFalse(queued.mergeAudio)
-            assertEquals("cbr128", queued.audioEncoding)
+            assertEquals(if (m4a) "m4a" else "mp3", queued.audioContainer)
+            assertEquals(if (m4a) null else "cbr128", queued.audioEncoding)
             val work = requireNotNull(cache.partialFile(queued.id).parentFile)
             coroutineScope {
                 val worker = launch(Dispatchers.IO) { finish(queue) }
                 withTimeout(30_000) { ready.await() }
                 assertTrue(QueueStates.canCancel(requireNotNull(dao.find(queued.id))))
-                assertEquals(names, File(work, "merged").list()?.sorted())
-                assertEquals(names.take(2), File(work, "tagged").list()?.sorted())
+                assertEquals(if (m4a) names.take(2) else names, File(work, "merged").list()?.sorted())
+                if (!m4a) assertEquals(names.take(2), File(work, "tagged").list()?.sorted())
+                assertTrue(published(book.title).isEmpty())
                 queue.cancel(queued.id)
                 withTimeout(30_000) { worker.join() }
             }
@@ -96,7 +124,9 @@ class LitresM4bSplitQueueTest {
             assertNull(canceled.outputUri)
             assertFalse(work.exists())
             assertTrue(published(book.title).isEmpty())
+            edit()
             queue.retry(queued.id, exportAuthorized = true)
+            assertEquals(profile.selection, requireNotNull(dao.find(queued.id)).toProviderDownloadRequest().audioOutput)
             finish(queue)
             val saved = dao.observeAll().first().single()
             assertEquals(saved.errorCode, QueueStates.COMPLETED, saved.state)
@@ -105,11 +135,18 @@ class LitresM4bSplitQueueTest {
             assertFalse(work.exists())
             val files = SavedBookAccess.inspect(context, saved).files
             assertEquals(names, files.map { it.name })
-            val evidence = File(context.filesDir, "queue-split-m4b").apply { check(isDirectory || mkdir()) }
+            val evidence = File(context.filesDir, if (m4a) "queue-split-m4a" else "queue-split-m4b").apply { check(isDirectory || mkdir()) }
             File(evidence, "book.m4b").writeBytes(input)
             files.forEach { member ->
-                assertEquals("audio/mpeg", member.mime)
+                assertEquals("media", member.uri.authority)
+                assertEquals(if (m4a) "audio/mp4" else "audio/mpeg", member.mime)
                 assertEquals(member.mime, context.contentResolver.getType(member.uri))
+                context.contentResolver.query(member.uri, arrayOf(MediaStore.MediaColumns.IS_PENDING,
+                    MediaStore.MediaColumns.MIME_TYPE), null, null, null)!!.use { row ->
+                    assertTrue(row.moveToFirst())
+                    assertEquals(0, row.getInt(0))
+                    assertEquals(member.mime, row.getString(1))
+                }
                 context.contentResolver.openInputStream(member.uri)!!.use { stream ->
                     File(evidence, member.name).outputStream().use { stream.copyTo(it) }
                 }
@@ -123,6 +160,14 @@ class LitresM4bSplitQueueTest {
     }
 
     @Test fun invalidChaptersExplainFailureAndAllowWholeBook() = runBlocking {
+        checkInvalid(split)
+    }
+
+    @Test fun untrustedM4aChaptersLeaveOriginalAvailable() = runBlocking {
+        checkInvalid(aac)
+    }
+
+    private suspend fun checkInvalid(selection: AudioSelection) {
         lateinit var missing: ByteArray
         withSingleAudioQueue(variant, "m4b", "audio/m4b", createSources = { root ->
             val bytes = source(root)
@@ -134,7 +179,7 @@ class LitresM4bSplitQueueTest {
         }) { catalog, queue, dao, book, cache ->
             for (id in listOf("10", "11", "12")) {
                 val bad = book.copy(id = id, title = book.title + " " + id)
-                assertTrue(queue.enqueue(bad, true, audioOutput = split, audioSourceVariant = variant))
+                assertTrue(queue.enqueue(bad, true, audioOutput = selection, audioSourceVariant = variant))
                 finish(queue)
                 val failed = requireNotNull(dao.findBook("litres", id))
                 assertEquals(QueueStates.FAILED, failed.state)
@@ -146,8 +191,9 @@ class LitresM4bSplitQueueTest {
                     compose.setContent { MaterialTheme { DownloadJobSummary(failed, queueCard = true) } }
                     compose.onNodeWithText(context.getString(R.string.audio_m4b_chapters_invalid)).assertExists()
                     assertTrue(DownloadVariant.canChooseAnother(catalog, bad))
-                    for (choice in listOf(AudioSelection(AudioSaveMode.M4B),
-                        AudioSelection(AudioSaveMode.MP3_BOOK, Mp3Encoding.VBR4))) {
+                    val choices = mutableListOf(AudioSelection(AudioSaveMode.M4B))
+                    if (BuildConfig.MP3_NATIVE) choices.add(AudioSelection(AudioSaveMode.MP3_BOOK, Mp3Encoding.VBR4))
+                    for (choice in choices) {
                         assertTrue(queue.enqueue(bad, true, audioOutput = choice, audioSourceVariant = variant))
                         finish(queue)
                         val saved = dao.observeAll().first().single { it.bookId == id && it.audioOutput() == choice }

@@ -1,5 +1,21 @@
 package ru.nyxor.bookfetch
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+
+internal val DownloadJobEntity.transcodeStageLabel: Int get() =
+    if (isM4aChapters) R.string.audio_aac_stage else R.string.audio_transcode_stage
+
+internal val DownloadJobEntity.transcodeProgressLabel: Int get() =
+    if (isM4aChapters) R.string.audio_aac_progress else R.string.audio_transcode_progress
+
+@Composable
+internal fun audioJobOutputLabel(job: DownloadJobEntity): String {
+    val rate = if (job.isM4aChapters) runCatching { job.audioOutput()?.m4aChapterBitrate }.getOrNull() else null
+    return if (rate != null) stringResource(R.string.audio_m4a_chapters_bitrate, rate / 1000)
+    else stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(job.mergeAudio, job.audioContainer)))
+}
+
 internal fun audioSaveModeLabel(mode: AudioSaveMode): Int = when(mode) {
     AudioSaveMode.CHAPTERS -> R.string.audio_separate
     AudioSaveMode.M4A -> R.string.audio_merge_option

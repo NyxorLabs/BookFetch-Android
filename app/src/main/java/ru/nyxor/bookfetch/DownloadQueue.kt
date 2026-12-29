@@ -277,12 +277,11 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
         require(audioOutput == null || book.kind == BookKind.AUDIO)
         val output = if (book.kind == BookKind.AUDIO) (audioOutput ?: AudioSelection()).forJob() else null
         val aacMode = output?.mp3ToAacBookMode
-        val aac = aacMode != null
-        require(aacMode == null || AudioProfiles.allowsAacBook(book.providerId, audioSourceVariant, aacMode))
-        val mode = aacMode ?: output?.mode
-        val mergeAudio = mode?.merge == true
-        val audioContainer = mode?.container
-        val audioEncoding = output?.encoding?.stored?.takeIf { mode?.transcodes == true }
+        val fields = output?.let { requireNotNull(it.jobFields(book.providerId, audioSourceVariant)) }
+        val aac = aacMode != null || output?.m4aChapterBitrate != null
+        val mergeAudio = fields?.merge == true
+        val audioContainer = fields?.container
+        val audioEncoding = fields?.encoding
         val provider = providers.get(book.providerId)
         require(audioSourceVariant == null || (book.kind == BookKind.AUDIO && provider?.acceptsAudioSourceVariant(audioSourceVariant) == true))
         require(book.kind != BookKind.AUDIO || provider?.supportsAudioSourceVariants != true || audioSourceVariant != null)

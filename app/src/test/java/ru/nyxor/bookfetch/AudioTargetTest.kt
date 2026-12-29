@@ -17,7 +17,7 @@ class AudioTargetTest {
         }
     }
 
-    @Test fun explicitAacTargetsRoundTripButAreUnavailableUntilAnEncoderExists() {
+    @Test fun explicitAacTargetsRemainSourceSpecificAndNeverBecomeGlobalDefaults() {
         val target = AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.CHAPTERS, 96000)
         val outputs = listOf(target, target.copy(layout = AudioLayout.BOOK),
             target.copy(aacBitrateBps = 128000), target.copy(container = AudioContainer.M4B, layout = AudioLayout.BOOK))
@@ -28,7 +28,9 @@ class AudioTargetTest {
             assertFalse(profile.selection.available(true))
             assertEquals(AudioProfiles.DEFAULT, AudioProfiles.resolveDefault("custom", profiles, true).id)
             assertNull(AudioProfiles.mp3SourceSelection(profile.selection, true))
-            assertNull(AudioProfiles.singleM4bSelection(profile.selection, true))
+            val expected = profile.selection.takeIf { output.layout == AudioLayout.CHAPTERS }
+            assertEquals(expected, AudioProfiles.singleM4bSelection(profile.selection, true))
+            assertEquals(expected, AudioProfiles.singleM4bSelection(profile.selection, false))
         }
         assertEquals(outputs.size, outputs.map { AudioSelection.fromJson(AudioSelection(it).toJson()) }.toSet().size)
         assertThrows(IllegalArgumentException::class.java) {

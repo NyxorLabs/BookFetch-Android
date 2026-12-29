@@ -7,7 +7,7 @@ enum class AudioContainer { SOURCE, MP3, M4A, M4B }
 enum class AudioLayout { SOURCE_FILES, CHAPTERS, BOOK }
 
 /** Null AAC bitrate requests copy of compatible AAC packets. A positive bitrate
- * describes AAC-LC encoding, which is not an executable profile yet. */
+ * describes AAC-LC encoding for a supported source and layout. */
 data class AudioTarget(val codec: AudioCodec, val container: AudioContainer, val layout: AudioLayout,
     val aacBitrateBps: Int? = null) {
     init {
@@ -26,6 +26,10 @@ data class AudioTarget(val codec: AudioCodec, val container: AudioContainer, val
 data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = Mp3Encoding.CBR96) {
     constructor(mode: AudioSaveMode = AudioSaveMode.CHAPTERS, encoding: Mp3Encoding = Mp3Encoding.CBR96)
         : this(mode.target, encoding)
+
+    val m4aChapterBitrate: Int? get() = target.aacBitrateBps?.takeIf {
+        target.container == AudioContainer.M4A && target.layout == AudioLayout.CHAPTERS
+    }
 
     val mp3ToAacBookMode: AudioSaveMode? get() =
         if (target.layout != AudioLayout.BOOK || target.aacBitrateBps == null) null

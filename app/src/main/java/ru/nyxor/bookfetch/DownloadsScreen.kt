@@ -126,7 +126,7 @@ fun DownloadsScreen(queue: DownloadQueue, imageLoader: ImageLoader,jobs: List<Do
                     if (row.isAudio) {
                         if (row.providerId != "litres") Text(stringResource(R.string.audio_quality_preference, stringResource(audioQualityLabel(AudioQuality.fromStored(row.audioQuality)))))
                         else audioSourceVariantLabel(row.audioQuality)?.let { Text(stringResource(R.string.audio_source_variant_value,it)) }
-                        Text(stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(row.mergeAudio,row.audioContainer))))
+                        Text(audioJobOutputLabel(row))
                     }
                 }
             },
@@ -624,6 +624,7 @@ private fun SavedOutputSummary(job: DownloadJobEntity) {
     val format=when {
         job.isAudio -> when {
             mergeFailed -> stringResource(R.string.audio_separate)
+            job.isM4aChapters -> audioJobOutputLabel(job)
             mode.transcodes -> listOfNotNull(
                 stringResource(if(mode.merge) R.string.saved_mp3_single else R.string.saved_mp3_parts),
                 Mp3Encoding.fromStored(job.audioEncoding)?.let { mp3EncodingLabel(it) }).joinToString(" · ")
@@ -718,7 +719,7 @@ private fun mergeProgressText(job: DownloadJobEntity, fraction: Float?): String 
         "audio_merge" -> if (total != null && done != null)
             stringResource(R.string.audio_merge_progress,done.coerceIn(0,total).toInt(),total.toInt(),percent)
             else stringResource(R.string.audio_merge_stage)
-        "audio_transcode" -> stringResource(R.string.audio_transcode_progress,percent)
+        "audio_transcode" -> stringResource(job.transcodeProgressLabel,percent)
         "audio_merge_verify" -> if (fraction != null) stringResource(R.string.audio_merge_verify_progress,percent)
             else stringResource(R.string.audio_merge_verify)
         else -> stringResource(R.string.audio_merge_finalize)
@@ -789,7 +790,7 @@ private fun compactQueueStatus(job: DownloadJobEntity): Int = when(job.state) {
         "audio_merge" -> R.string.queue_card_merge
         "audio_merge_finalize" -> R.string.queue_card_finalize
         "audio_merge_verify" -> R.string.queue_card_merge_verify
-        "audio_transcode" -> R.string.queue_card_transcode
+        "audio_transcode" -> if (job.isM4aChapters) R.string.audio_aac_stage else R.string.queue_card_transcode
         "comic_resource" -> R.string.queue_card_download
         "comic_archive_metadata" -> R.string.queue_card_metadata
         "comic_archive_connect" -> R.string.queue_card_connect
@@ -1122,7 +1123,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge" -> R.string.audio_merge_stage
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
-            "audio_transcode" -> R.string.audio_transcode_stage
+            "audio_transcode" -> job.transcodeStageLabel
             "comic_resource" -> R.string.cbz_resource_stage
             "comic_archive_metadata" -> R.string.cbz_archive_metadata_stage
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage
@@ -1157,7 +1158,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             R.string.queue_card_merge,
             R.string.queue_card_finalize,
             R.string.queue_card_merge_verify,
-            R.string.queue_card_transcode,
+            R.string.queue_card_transcode, R.string.audio_aac_stage,
             R.string.queue_card_download,
             R.string.queue_card_metadata,
             R.string.queue_card_pdf,
@@ -1181,7 +1182,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             else audioSourceVariantLabel(job.audioQuality)?.let { formatParts.add(it) }
             // A skipped merge means the requested output was not produced.
             if(!mergeFailed) {
-                formatParts.add(stringResource(audioSaveModeLabel(outputMode)))
+                formatParts.add(audioJobOutputLabel(job))
                 if(outputMode.transcodes) Mp3Encoding.fromStored(job.audioEncoding)?.let {
                     formatParts.add(mp3EncodingLabel(it))
                 }
@@ -1199,7 +1200,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         else audioSourceVariantLabel(job.audioQuality)?.let {
             Text(stringResource(R.string.audio_source_variant_value,it),style=MaterialTheme.typography.bodySmall)
         }
-        if (job.mergeAudio || outputMode.transcodes) Text(stringResource(audioSaveModeLabel(outputMode)), style = MaterialTheme.typography.bodySmall)
+        if (job.mergeAudio || outputMode.transcodes || job.isM4aChapters) Text(audioJobOutputLabel(job), style = MaterialTheme.typography.bodySmall)
         if (outputMode.transcodes) Mp3Encoding.fromStored(job.audioEncoding)?.let {
             Text(mp3EncodingLabel(it),style = MaterialTheme.typography.bodySmall)
         }
@@ -1327,7 +1328,7 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
             "audio_merge" -> R.string.audio_merge_stage
             "audio_merge_finalize" -> R.string.audio_merge_finalize
             "audio_merge_verify" -> R.string.audio_merge_verify
-            "audio_transcode" -> R.string.audio_transcode_stage
+            "audio_transcode" -> job.transcodeStageLabel
             "comic_resource" -> R.string.cbz_resource_stage
             "comic_archive_metadata" -> R.string.cbz_archive_metadata_stage
             "comic_archive_connect" -> R.string.cbz_archive_connect_stage

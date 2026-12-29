@@ -30,6 +30,13 @@ object AudioProfiles {
     fun allowsMp3ToAacBook(providerId: String, variant: String?): Boolean =
         providerId == "litres" && variant in setOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
 
+    val m4aChapterTargets = listOf(64000, 96000, 128000).map {
+        AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.CHAPTERS, it)
+    }
+
+    fun allowsM4aChapters(providerId: String, variant: String?) =
+        providerId == "litres" && variant == "mobile_version_mp4"
+
     fun allowsZipToM4b(providerId: String, variant: String?): Boolean =
         providerId == "litres" && variant == "zip_with_mp3"
 
@@ -43,12 +50,13 @@ object AudioProfiles {
         AudioSaveMode.M4A, AudioSaveMode.M4B, null -> null
     }
 
-    /** Preserve explicit MP3 layout. Embedded chapters are validated after the authorized download. */
+    /** Preserve explicit layout. Embedded chapters are validated after the authorized download. */
     fun singleM4bSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.supportedMode) {
         AudioSaveMode.CHAPTERS, AudioSaveMode.M4B -> AudioSelection(AudioSaveMode.M4B, selection.encoding)
         AudioSaveMode.MP3_CHAPTERS, AudioSaveMode.MP3_BOOK ->
             if (native) selection else null
-        AudioSaveMode.M4A, null -> null
+        AudioSaveMode.M4A -> null
+        null -> selection.takeIf { it.target in m4aChapterTargets }
     }
 
     fun defaultSelection(id: String, custom: List<AudioProfile>, native: Boolean): AudioSelection =

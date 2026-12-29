@@ -57,21 +57,35 @@ internal fun DownloadJobEntity.audioOutput(): AudioSelection? {
         ?: AudioSelection.fromLegacyJob(mergeAudio, audioContainer, audioEncoding)
 }
 
-/** The typed snapshot is authoritative. Project it onto the fields consumed by
- * the existing provider adapters until they implement additional outputs. */
+/** One projection for enqueue and retry. AAC bitrate lives only in the typed snapshot. */
+internal data class AudioJobFields(val merge: Boolean, val container: String?, val encoding: String?)
+
+internal fun AudioSelection.jobFields(provider: String, variant: String?): AudioJobFields? {
+    if (m4aChapterBitrate != null) {
+        if (!AudioProfiles.allowsM4aChapters(provider, variant) || target !in AudioProfiles.m4aChapterTargets)
+            return null
+        return AudioJobFields(false, "m4a", null)
+    }
+    val mode = supportedMode ?: mp3ToAacBookMode?.takeIf {
+        AudioProfiles.allowsAacBook(provider, variant, it)
+    } ?: return null
+    return AudioJobFields(mode.merge, mode.container, encoding.stored.takeIf { mode.transcodes })
+}
+
+internal val DownloadJobEntity.isM4aChapters: Boolean get() =
+    isAudio && !mergeAudio && audioContainer == "m4a"
+
 internal fun DownloadJobEntity.toProviderDownloadRequest(): ProviderDownloadRequest {
     val output = audioOutput()
-    val frozenMode = if (audioSnapshot == null) null else
-        output?.supportedMode ?: output?.mp3ToAacBookMode?.takeIf {
-            AudioProfiles.allowsAacBook(providerId, audioQuality, it)
-        } ?: throw EpubFailure("audio_transcode")
+    val fields = if (audioSnapshot == null) null else
+        output?.jobFields(providerId, audioQuality) ?: throw EpubFailure("audio_transcode")
     return ProviderDownloadRequest(
         id = id, providerId = providerId, bookId = bookId, title = title, bookKind = bookKind,
         exportAuthorized = exportAuthorized, coverUrl = coverUrl, bytesDownloaded = bytesDownloaded,
         chaptersDone = chaptersDone, chaptersTotal = chaptersTotal, audioQuality = audioQuality,
-        mergeAudio = frozenMode?.merge ?: mergeAudio,
-        audioContainer = if (frozenMode == null) audioContainer else frozenMode.container,
-        audioEncoding = if (frozenMode == null) audioEncoding else output?.encoding?.stored?.takeIf { frozenMode.transcodes },
+        mergeAudio = fields?.merge ?: mergeAudio,
+        audioContainer = if (fields == null) audioContainer else fields.container,
+        audioEncoding = if (fields == null) audioEncoding else fields.encoding,
         comicFormat = comicFormat, ebookFormat = ebookFormat, audioOutput = output
     )
 }

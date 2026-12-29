@@ -105,7 +105,10 @@ internal class LitresAudioChapters(
             catch (_: IllegalArgumentException) { throw EpubFailure("audio_invalid") }
             val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
             val m4b = variant == FoundationAudioExport.M4B_VARIANT
+            val splitAac = job.audioOutput?.m4aChapterBitrate != null
+            if (splitAac && (!m4b || job.audioContainer != "m4a")) throw EpubFailure("audio_manifest")
             val m4bOutputValid = when (job.audioContainer) {
+                "m4a" -> splitAac && !job.mergeAudio && job.audioEncoding == null
                 "m4b" -> job.mergeAudio && job.audioEncoding == null
                 "mp3" -> if (job.mergeAudio) Mp3Encoding.fromStored(job.audioEncoding) != null
                     else job.audioOutput?.let {

@@ -35,7 +35,7 @@ internal fun profileLabel(id: String, custom: List<AudioProfile>): String =
     }
 
 @Composable
-private fun <T> AudioChoice(label: String, items: List<T>, labelFor: @Composable (T) -> String,
+internal fun <T> AudioChoice(label: String, items: List<T>, labelFor: @Composable (T) -> String,
     enabled: Boolean = true,selected: T?=null,onChoose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
@@ -82,11 +82,23 @@ internal fun AudioSourceQualityPicker(value: AudioQuality, onChange: (AudioQuali
 }
 
 @Composable
+internal fun audioTargetLabel(target: AudioTarget): String {
+    val selection = AudioSelection(target)
+    val rate = selection.m4aChapterBitrate
+    return if (rate != null) stringResource(R.string.audio_m4a_chapters_bitrate, rate / 1000)
+    else stringResource(audioSaveModeLabel(selection.mode))
+}
+
+@Composable
 internal fun AudioProfileFields(value: AudioSelection, onChange: (AudioSelection)->Unit) {
     Text(stringResource(R.string.audio_output_mode),style=MaterialTheme.typography.titleSmall)
-    AudioChoice(stringResource(audioSaveModeLabel(value.mode)),AudioSaveMode.available(BuildConfig.MP3_NATIVE),
-        { stringResource(audioSaveModeLabel(it)) },selected=value.mode) { onChange(AudioSelection(it,value.encoding)) }
-    if (value.mode.transcodes) {
+    val targets = AudioSaveMode.available(BuildConfig.MP3_NATIVE).map { it.target } + AudioProfiles.m4aChapterTargets
+    AudioChoice(audioTargetLabel(value.target), targets, { audioTargetLabel(it) }, selected=value.target) {
+        onChange(value.copy(target=it))
+    }
+    if (value.m4aChapterBitrate != null) {
+        Text(stringResource(R.string.audio_m4a_chapters_note),style=MaterialTheme.typography.bodySmall)
+    } else if (value.mode.transcodes) {
         Text(stringResource(R.string.audio_encoding),style=MaterialTheme.typography.titleSmall)
         AudioChoice(mp3EncodingLabel(value.encoding),Mp3Encoding.entries.toList(),{mp3EncodingLabel(it)},selected=value.encoding) {
             onChange(value.copy(encoding=it))
@@ -122,15 +134,15 @@ internal fun AudioProfilesSection(settings: AppSettings, enabled: Boolean,
         expanded=expanded,onToggle={expanded=!expanded},modifier=Modifier.testTag("settings-manage-profiles"))
     if(expanded) {
     Text(stringResource(R.string.audio_profiles_snapshot_note),style=MaterialTheme.typography.bodySmall)
-    for(profile in settings.audioProfiles.filter { it.selection.supportedMode != null }) {
+    for(profile in settings.audioProfiles.filter { it.selection.supportedMode != null || it.selection.target in AudioProfiles.m4aChapterTargets }) {
         key(profile.id) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text(profile.name,style=MaterialTheme.typography.titleSmall)
-                    Text(stringResource(audioSaveModeLabel(profile.selection.mode)))
-                    if(profile.selection.mode.transcodes) Text(mp3EncodingLabel(profile.selection.encoding),style=MaterialTheme.typography.bodySmall)
+                    Text(audioTargetLabel(profile.selection.target))
+                    if(profile.selection.supportedMode?.transcodes == true) Text(mp3EncodingLabel(profile.selection.encoding),style=MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                        TextButton(enabled=enabled && (BuildConfig.MP3_NATIVE || !profile.selection.mode.transcodes),onClick={editing=profile}) {
+                        TextButton(enabled=enabled && (BuildConfig.MP3_NATIVE || profile.selection.supportedMode?.transcodes != true),onClick={editing=profile}) {
                             Text(stringResource(R.string.audio_profile_edit))
                         }
                         TextButton(enabled=enabled,onClick={removing=profile}) { Text(stringResource(R.string.audio_profile_delete)) }

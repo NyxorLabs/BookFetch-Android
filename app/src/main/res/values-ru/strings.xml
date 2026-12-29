@@ -467,6 +467,11 @@
     <string name="audio_source_estimated_bitrate">~%1$d кбит/с (сред.)</string>
     <string name="audio_source_m4b_mp3_note">Вся аудиокнига M4B будет преобразована в один MP3-файл. Встроенное оглавление не сохраняется.</string>
     <string name="audio_source_m4b_keep">Оригинальный M4B · без перекодирования</string>
+    <string name="audio_m4a_chapters_bitrate">M4A по главам · AAC-LC, %1$d кбит/с</string>
+    <string name="audio_m4a_chapters_note">Только для M4B ЛитРес со встроенным оглавлением Nero chpl версии 1. Каждая глава сохраняется в отдельный M4A. Между файлами возможны короткие паузы.</string>
+    <string name="audio_aac_stage">Перекодирование в AAC</string>
+    <string name="audio_aac_progress">AAC · %1$d%%</string>
+    <string name="audio_aac_notification">AAC · %1$d/%2$d · %3$d%%</string>
     <string name="audio_source_m4b_chapters">MP3 по главам · %1$s</string>
     <string name="audio_source_m4b_chapters_note">Отдельный MP3 для каждой главы. Требуется встроенное оглавление Nero chpl версии 1.</string>
     <string name="audio_m4b_split_unsupported">Не удалось разделить этот M4B на MP3. Выберите оригинальный M4B или один MP3 в карточке книги.</string>

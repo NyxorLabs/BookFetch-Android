@@ -123,12 +123,13 @@ internal class LitresAudioDownloader(
             val cover = artwork(staged.book?.coverUrl ?: job.coverUrl,coverTarget)
             ctx.ensureActive()
             AudioMetadata.write(tags,metadata)
-            if (originalM4b || job.audioOutput?.mp3ToAacBookMode != null) {
+            if (originalM4b || job.audioOutput?.target?.aacBitrateBps != null) {
                 // Preserve the verified MP4 container. Publish metadata and artwork as sidecars.
                 ctx.ensureActive()
                 progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))
                 return@withContext storage.saveAudioFolder(folder,LitresAudioMetadata.path(tags,job.title),
-                    processed.files,cover,metadata,merged=true,jobId=job.id) { ctx.ensureActive() }
+                    processed.files,cover,metadata,merged=processed.merged,jobId=job.id,
+                    chapterTitles=processed.chapterTitles) { ctx.ensureActive() }
             }
             if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
             val tagData = AudioMetadata.tags(tags)
