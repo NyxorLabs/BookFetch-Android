@@ -68,7 +68,9 @@ class LitresM4bSplitQueueTest {
         val ready = CompletableDeferred<Unit>()
         lateinit var input: ByteArray
         withSingleAudioQueue(variant, "m4b", "audio/m4b", afterProgress = { event ->
-            if (event.stage == "save" && ready.complete(Unit)) awaitCancellation()
+            // The final save is deliberately non-cancellable. Stop with two tracks retagged.
+            if (event.stage == "audio_metadata" && event.currentChapter == 3 && ready.complete(Unit))
+                awaitCancellation()
         }, createSources = { root ->
             input = source(root)
             mapOf("10" to input)
@@ -83,7 +85,9 @@ class LitresM4bSplitQueueTest {
             coroutineScope {
                 val worker = launch(Dispatchers.IO) { finish(queue) }
                 withTimeout(30_000) { ready.await() }
-                assertEquals(names, File(work, "tagged").list()?.sorted())
+                assertTrue(QueueStates.canCancel(requireNotNull(dao.find(queued.id))))
+                assertEquals(names, File(work, "merged").list()?.sorted())
+                assertEquals(names.take(2), File(work, "tagged").list()?.sorted())
                 queue.cancel(queued.id)
                 withTimeout(30_000) { worker.join() }
             }
