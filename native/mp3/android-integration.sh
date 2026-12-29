@@ -243,7 +243,7 @@ pull_m4b_queue_book() {
 }
 if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest,ru.nyxor.bookfetch.M4bM4aSplitTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#m4aChaptersKeepSnapshotAcrossProfileEditAndRetry,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#untrustedM4aChaptersLeaveOriginalAvailable' \
+        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest,ru.nyxor.bookfetch.M4bM4aSplitTest' \
         "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/m4b-queue-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
         "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
