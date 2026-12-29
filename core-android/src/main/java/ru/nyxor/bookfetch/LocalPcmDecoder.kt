@@ -66,7 +66,7 @@ internal object LocalPcmDecoder {
 
     suspend fun decode(source: File, check: () -> Unit, mp3InputOnly: Boolean = false,
         prepareAacBook: ((Pcm, Long) -> Unit)? = null, report: suspend (Int?,Long) -> Unit,
-        consume: (Pcm,ShortArray,Int) -> Unit): Long {
+        consume: suspend (Pcm,ShortArray,Int) -> Unit): Long {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {

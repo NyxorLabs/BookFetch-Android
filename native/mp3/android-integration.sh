@@ -223,6 +223,14 @@ if [[ "${BOOKFETCH_MIGRATION_ONLY:-0}" == 1 ]]; then
     fi
     exit 0
 fi
+pull_m4a_chapters() {
+    local file
+    mkdir -p "$OUT/split-m4a"
+    for file in book.m4b 01.m4a 02.m4a 03.m4a; do
+        timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/split-m4a/$file" > "$OUT/split-m4a/$file"
+        test -s "$OUT/split-m4a/$file"
+    done
+}
 pull_m4b_queue_book() {
     # The fixture is owned by the debug app. Android 11 restricts adb shell access
     # to app-specific external storage, so stream only this synthetic file as the app.
@@ -233,7 +241,7 @@ pull_m4b_queue_book() {
 }
 if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest' \
+        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest,ru.nyxor.bookfetch.M4bM4aSplitTest' \
         "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/m4b-queue-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
         "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
@@ -245,12 +253,13 @@ if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
         done
     done
     pull_m4b_queue_book
+    pull_m4a_chapters
     "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-m4b-queue/encoder.txt"
     exit 0
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.AacM4bTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.LitresZipProcessingTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.AudioSourceExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest' \
+        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.AacM4bTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.LitresZipProcessingTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.AudioSourceExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest,ru.nyxor.bookfetch.M4bM4aSplitTest' \
         ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
         | tee "$OUT/ebook-instrumentation.txt"
     # Controlled layout fixtures emit only synthetic geometry, never account data.
@@ -261,6 +270,7 @@ if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-queue" "$OUT/aac-queue"
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b" "$OUT/aac-m4b"
     pull_m4b_queue_book
+    pull_m4a_chapters
     for fixture in zip-m4b zip-queue-m4b; do
         mkdir -p "$OUT/$fixture"
         timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/$fixture/book.m4b" > "$OUT/$fixture/book.m4b"

@@ -12,7 +12,7 @@ import java.nio.ByteOrder
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 
-/** One continuous AAC-LC track from verified local MP3. PCM rate and channels are preserved. */
+/** One continuous AAC-LC track from decoded PCM. PCM rate and channels are preserved. */
 internal object AacM4aEncoder {
     private const val AAC_FRAME_SAMPLES = 1024
     private const val SOFTWARE_AAC_DELAY_FRAMES = 2 * AAC_FRAME_SAMPLES
@@ -22,40 +22,15 @@ internal object AacM4aEncoder {
 
     suspend fun convert(sources: List<File>, output: File, bitrate: Int, chapters: Boolean,
         report: suspend (Int, Int?, Long) -> Unit, check: () -> Unit): Timeline {
-        var muxer: MediaMuxer? = null
-        var encoder: MediaCodec? = null
+        var writer: Writer? = null
         try {
-            val mp4 = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            muxer = mp4
-            var writer: Writer? = null
             val starts = mutableListOf(0L)
             var decodedMs = 0L
             for ((index, source) in sources.withIndex()) {
                 if (index > 0) starts.add(requireNotNull(writer).contentUs(SOFTWARE_AAC_DELAY_FRAMES))
                 decodedMs = LocalPcmDecoder.decode(source, check, mp3InputOnly = true,
                     report = { part, ms -> report(index, part, ms) }) { pcm, samples, _ ->
-                    val stream = writer ?: run {
-                        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, pcm.rate, pcm.channels)
-                        format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                        format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                        // Chapter positions depend on the encoder's PCM priming. Use the Android
-                        // software AAC-LC family with known priming for chaptered output.
-                        val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-                        val name = if (chapters) codecs.codecInfos.firstOrNull {
-                            it.isEncoder && it.name in softwareAac &&
-                                it.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).isFormatSupported(format)
-                        }?.name else codecs.findEncoderForFormat(format)
-                        if (name == null) throw EpubFailure("audio_transcode_unsupported")
-                        Log.i("BookFetchAAC", "encoder=$name rate=${pcm.rate} channels=${pcm.channels} bitrate=$bitrate")
-                        val codec = MediaCodec.createByCodecName(name)
-                        encoder = codec
-                        val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).audioCapabilities
-                            ?: throw EpubFailure("audio_transcode_unsupported")
-                        if (!caps.bitrateRange.contains(bitrate)) throw EpubFailure("audio_transcode_unsupported")
-                        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                        codec.start()
-                        Writer(codec, mp4, pcm, check).also { writer = it }
-                    }
+                    val stream = writer ?: open(output, pcm, bitrate, chapters, check).also { writer = it }
                     if (stream.pcm != pcm) throw EpubFailure("audio_transcode_unsupported")
                     stream.write(samples)
                 }
@@ -63,10 +38,9 @@ internal object AacM4aEncoder {
             }
             val stream = requireNotNull(writer)
             val timeline = Timeline(starts, stream.contentUs(if (chapters) SOFTWARE_AAC_DELAY_FRAMES else 0))
-            stream.finish(chapters)
-            mp4.stop()
-            mp4.release()
-            muxer = null
+            stream.finish()
+            writer = null
+            stream.close()
             check()
             if (!chapters) writeContentType(output)
             report(sources.lastIndex, 1000, decodedMs)
@@ -79,8 +53,39 @@ internal object AacM4aEncoder {
             check()
             throw EpubFailure("audio_transcode").also { it.initCause(e) }
         } finally {
-            encoder?.let { runCatching { it.release() } }
-            muxer?.release()
+            writer?.close()
+        }
+    }
+
+    fun open(output: File, pcm: LocalPcmDecoder.Pcm, bitrate: Int, chaptered: Boolean,
+        check: () -> Unit): Writer {
+        val mp4 = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var encoder: MediaCodec? = null
+        try {
+            val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, pcm.rate, pcm.channels)
+            format.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            format.setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            // Chapter positions depend on the encoder's PCM priming. Use the Android
+            // software AAC-LC family with known priming for chaptered output.
+            val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS)
+            val name = if (chaptered) codecs.codecInfos.firstOrNull {
+                it.isEncoder && it.name in softwareAac &&
+                    it.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).isFormatSupported(format)
+            }?.name else codecs.findEncoderForFormat(format)
+            if (name == null) throw EpubFailure("audio_transcode_unsupported")
+            Log.i("BookFetchAAC", "encoder=$name rate=${pcm.rate} channels=${pcm.channels} bitrate=$bitrate")
+            val codec = MediaCodec.createByCodecName(name)
+            encoder = codec
+            val caps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_AUDIO_AAC).audioCapabilities
+                ?: throw EpubFailure("audio_transcode_unsupported")
+            if (!caps.bitrateRange.contains(bitrate)) throw EpubFailure("audio_transcode_unsupported")
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            return Writer(codec, mp4, pcm, chaptered, check)
+        } catch (e: Throwable) {
+            runCatching { encoder?.release() }
+            runCatching { mp4.release() }
+            throw e
         }
     }
 
@@ -102,8 +107,8 @@ internal object AacM4aEncoder {
         }
     }
 
-    private class Writer(val codec: MediaCodec, val muxer: MediaMuxer, val pcm: LocalPcmDecoder.Pcm,
-        val check: () -> Unit) {
+    class Writer(private val codec: MediaCodec, private val muxer: MediaMuxer, val pcm: LocalPcmDecoder.Pcm,
+        private val chaptered: Boolean, private val check: () -> Unit) : PcmWriter {
         private val info = MediaCodec.BufferInfo()
         private var track = -1
         private var frames = 0L
@@ -127,7 +132,7 @@ internal object AacM4aEncoder {
             }
         }
 
-        fun write(samples: ShortArray) {
+        override fun write(samples: ShortArray) {
             var offset = 0
             while (offset < samples.size) {
                 val slot = inputSlot()
@@ -146,7 +151,7 @@ internal object AacM4aEncoder {
 
         fun contentUs(delayFrames: Int) = (frames + delayFrames) * 1_000_000L / pcm.rate
 
-        fun finish(chaptered: Boolean) {
+        override fun finish() {
             // Push two units of lookahead before EOS to drain the software encoder's delay.
             // Codec2 on Android 11 drops the last partial unit on this chaptered input.
             // Complete that unit explicitly; OMX already emits its final partial unit.
@@ -166,6 +171,12 @@ internal object AacM4aEncoder {
                 drain(10_000)
             }
             require(firstPacketUs != null)
+            muxer.stop()
+        }
+
+        override fun close() {
+            runCatching { codec.release() }
+            muxer.release()
         }
 
         private fun drain(timeoutUs: Long) {

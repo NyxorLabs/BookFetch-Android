@@ -13,6 +13,26 @@ def probe(path):
         "ffprobe", "-v", "error", "-show_format", "-show_streams", "-show_chapters", "-of", "json", path]))
 
 
+def compare_signals(reference, joined, cuts, report):
+    assert len(joined) == len(reference)
+    report["channels"] = []
+    for channel in range(2):
+        before, after = reference[channel::2], joined[channel::2]
+        original, actual = transitions(before), transitions(after)
+        assert [x[0] for x in original] == [x[0] for x in actual] == [0, 1, 2]
+        for (_, a, b), (_, c, d) in zip(original, actual):
+            assert max(abs(c-a), abs(d-b)) <= SIGNAL_TOLERANCE_MS
+        # Compare phase as well as tone identity on both sides of each join.
+        correlations = []
+        for cut in cuts[1:-1]:
+            for start in (cut - 882, cut):
+                x, y = before[start:start+882], after[start:start+882]
+                corr = sum(a*b for a, b in zip(x, y)) / math.sqrt(sum(a*a for a in x)*sum(b*b for b in y))
+                assert corr >= 0.95, corr
+                correlations.append(corr)
+        report["channels"].append(dict(reference_ms=original, output_ms=actual, join_correlations=correlations))
+
+
 def verify(directory):
     book = directory / "book.m4b"
     info = probe(book)
@@ -41,23 +61,7 @@ def verify(directory):
         report["chapters"].append(dict(name=path.name, title=tags["title"], frames=frames,
             decoded_ms=frames*1000/RATE, start_delay_ms=float(stream["start_time"])*1000,
             encoded_ms=float(stream["duration"])*1000, bitrate=int(stream["bit_rate"])))
-    assert len(joined) == len(reference)
-    report["channels"] = []
-    for channel in range(2):
-        before, after = reference[channel::2], joined[channel::2]
-        original, actual = transitions(before), transitions(after)
-        assert [x[0] for x in original] == [x[0] for x in actual] == [0, 1, 2]
-        for (_, a, b), (_, c, d) in zip(original, actual):
-            assert max(abs(c-a), abs(d-b)) <= SIGNAL_TOLERANCE_MS
-        # Compare phase as well as tone identity on both sides of each join.
-        correlations = []
-        for cut in cuts[1:-1]:
-            for start in (cut - 882, cut):
-                x, y = before[start:start+882], after[start:start+882]
-                corr = sum(a*b for a, b in zip(x, y)) / math.sqrt(sum(a*a for a in x)*sum(b*b for b in y))
-                assert corr >= 0.95, corr
-                correlations.append(corr)
-        report["channels"].append(dict(reference_ms=original, output_ms=actual, join_correlations=correlations))
+    compare_signals(reference, joined, cuts, report)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     print(payload)
     (directory / "measurements.json").write_text(payload + "\n")

@@ -151,6 +151,8 @@ AAC_TEST = {("ru.nyxor.bookfetch.AacM4aTest", "singleMp3UsesSnapshotBitrateAndRe
 EBOOK_TESTS |= AAC_TEST
 M4B_TEST = {("ru.nyxor.bookfetch.AacM4bTest", "chapteredBookPreservesOrderAndRejectsIncompatibleInputs")}
 EBOOK_TESTS |= M4B_TEST
+M4A_SPLIT_TEST = {("ru.nyxor.bookfetch.M4bM4aSplitTest", "splitAacChaptersFromSnapshotAndDiscardIncompleteSets")}
+EBOOK_TESTS |= M4A_SPLIT_TEST
 EXPECTED |= M4B_TEST
 M4B_QUEUE_TESTS = {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
     "savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources",
@@ -244,7 +246,7 @@ def main():
     elif len(sys.argv) == 4 and sys.argv[3] == "ebook-integration":
         report = parse(raw, EBOOK_TESTS, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "m4b-queue":
-        report = parse(raw, M4B_QUEUE_TESTS | {
+        report = parse(raw, M4B_QUEUE_TESTS | M4A_SPLIT_TEST | {
             ("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", "explicitSplitSurvivesCancelAndRetryWithoutDuplicates"),
             ("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", "invalidChaptersExplainFailureAndAllowWholeBook"),
             ("ru.nyxor.bookfetch.M4bSplitTest", "splitContinuousBookAndRejectUntrustedTables"),

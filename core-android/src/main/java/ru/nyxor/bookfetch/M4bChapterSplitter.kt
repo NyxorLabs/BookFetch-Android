@@ -6,40 +6,43 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import ru.nyxor.bookfetch.mp3.LameEncoder
 
+internal interface PcmWriter : java.io.Closeable {
+    fun write(samples: ShortArray)
+    fun finish()
+}
+
 /** Split one continuous decode. A boundary belongs to the next chapter, even inside a PCM buffer. */
 internal object M4bChapterSplitter {
-    suspend fun split(source: File, encoding: Mp3Encoding, directory: File,
-        progress: suspend (EpubProgress) -> Unit, validate: (File, () -> Unit) -> Unit,
+    suspend fun split(source: File, selection: AudioSelection, directory: File,
+        progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit,
         check: () -> Unit): ProcessedAudio {
+        val bitrate = selection.target.aacBitrateBps
+        val extension = when {
+            selection.target == AudioSaveMode.MP3_CHAPTERS.target -> "mp3"
+            selection.target.layout == AudioLayout.CHAPTERS && bitrate != null -> "m4a"
+            else -> throw EpubFailure("audio_transcode_unsupported")
+        }
         val markers = AudioTags.neroChapters(source, check)
-        val outputs = markers.indices.map { File(directory, AudioOutput.chapterName(it + 1, markers.size, "mp3")) }
-        val scratch = File(directory, "encoding.mp3")
+        val outputs = markers.indices.map { File(directory, AudioOutput.chapterName(it + 1, markers.size, extension)) }
+        val scratch = File(directory, "encoding.$extension")
         var starts = emptyList<Long>()
         var frame = 0L
         var index = 0
-        var encoder: LameEncoder? = null
-        var stream: RandomAccessFile? = null
-        fun close() {
-            try { encoder?.close() } finally { stream?.close() }
-            encoder = null
-            stream = null
-        }
-        fun finish() {
+        var writer: PcmWriter? = null
+        suspend fun finish() {
             check()
-            val active = encoder ?: throw EpubFailure("audio_chapters_missing_or_invalid")
-            val file = requireNotNull(stream)
-            file.write(active.finish())
-            val header = active.finalTag() // Xing/Info includes this chapter's own delay and padding.
-            require(header.size <= file.length())
-            file.seek(0)
-            file.write(header)
-            close()
+            val active = writer ?: throw EpubFailure("audio_chapters_missing_or_invalid")
+            writer = null
+            active.use { it.finish() }
             val fields = AudioTags.fields(JSONObject(), markers[index].title, index + 1, outputs.size)
             if (!AudioTags.write(scratch, outputs[index], fields, check = check) || !scratch.delete())
                 throw EpubFailure("audio_metadata")
-            validate(outputs[index], check)
-            check()
+            if (bitrate == null) validateMp3(outputs[index], check)
+            else AacM4aEncoder.writeContentType(outputs[index])
             index++
+            if (bitrate != null) progress(EpubProgress("audio_metadata", source.length(),
+                chaptersDone = index, chaptersTotal = outputs.size))
+            check()
         }
         if (!directory.mkdir()) throw EpubFailure("audio_metadata")
         var complete = false
@@ -60,15 +63,15 @@ internal object M4bChapterSplitter {
                 var offset = 0
                 while (offset < frames) {
                     check()
-                    if (encoder == null) {
-                        stream = RandomAccessFile(scratch, "rw")
-                        encoder = LameEncoder(pcm.rate, pcm.channels, encoding.kbps, encoding.vbr)
+                    if (writer == null) {
+                        writer = if (bitrate == null) Mp3Writer(scratch, pcm, selection.encoding)
+                        else AacM4aEncoder.open(scratch, pcm, bitrate, chaptered = true, check = check)
                     }
                     val end = starts.getOrNull(index + 1) ?: Long.MAX_VALUE
                     val take = minOf((frames - offset).toLong(), end - frame).toInt()
                     val block = if (take == frames) data else
                         data.copyOfRange(offset * pcm.channels, (offset + take) * pcm.channels)
-                    requireNotNull(stream).write(requireNotNull(encoder).encode(block, take))
+                    requireNotNull(writer).write(block)
                     frame += take
                     offset += take
                     if (frame == end) finish()
@@ -83,7 +86,33 @@ internal object M4bChapterSplitter {
         catch (e: LinkageError) { throw EpubFailure("audio_transcode").also { it.initCause(e) } }
         catch (e: Exception) { check(); throw EpubFailure("audio_transcode").also { it.initCause(e) } }
         finally {
-            try { close() } finally { if (!complete) directory.deleteRecursively() }
+            try { writer?.close() } finally { if (!complete) directory.deleteRecursively() }
+        }
+    }
+
+    private class Mp3Writer(scratch: File, private val pcm: LocalPcmDecoder.Pcm, encoding: Mp3Encoding) : PcmWriter {
+        private val file = RandomAccessFile(scratch, "rw")
+        private val encoder = try {
+            LameEncoder(pcm.rate, pcm.channels, encoding.kbps, encoding.vbr)
+        } catch (e: Throwable) {
+            file.close()
+            throw e
+        }
+
+        override fun write(samples: ShortArray) {
+            file.write(encoder.encode(samples, samples.size / pcm.channels))
+        }
+
+        override fun finish() {
+            file.write(encoder.finish())
+            val header = encoder.finalTag() // Xing/Info includes this chapter's own delay and padding.
+            require(header.size <= file.length())
+            file.seek(0)
+            file.write(header)
+        }
+
+        override fun close() {
+            try { encoder.close() } finally { file.close() }
         }
     }
 }

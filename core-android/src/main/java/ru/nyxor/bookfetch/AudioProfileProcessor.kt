@@ -45,6 +45,8 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
 
         val ctx = currentCoroutineContext()
         ctx.ensureActive()
+        if (target.layout == AudioLayout.CHAPTERS && files.single().extension.equals("m4b", true))
+            return M4bChapterSplitter.split(files.single(), selection, mergeDir, progress, validateMp3) { ctx.ensureActive() }
         val received = TransferBytes.sum(files.map { it.length() })
         if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
         val staging = File(mergeDir, "01.m4a")
@@ -108,7 +110,8 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
         }
         if (!mp3Native || encoding == null) throw EpubFailure("audio_transcode")
         if (mode == AudioSaveMode.MP3_CHAPTERS && files.singleOrNull()?.extension.equals("m4b", true))
-            return M4bChapterSplitter.split(files.single(), encoding, mergeDir, progress, validateMp3) { ctx.ensureActive() }
+            return M4bChapterSplitter.split(files.single(), AudioSelection(mode, encoding), mergeDir,
+                progress, validateMp3) { ctx.ensureActive() }
         val groups = if (mode.merge) listOf(files) else files.map { listOf(it) }
         val groupKeys = if (mode.merge) listOf(keys) else keys.map { listOf(it) }
         val names = groups.indices.map { AudioOutput.chapterName(it+1,groups.size,"mp3") }
