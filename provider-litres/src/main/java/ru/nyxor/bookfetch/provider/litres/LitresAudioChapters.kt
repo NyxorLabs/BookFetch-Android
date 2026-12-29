@@ -15,6 +15,7 @@ import ru.nyxor.bookfetch.AudioSaveMode
 import ru.nyxor.bookfetch.AudioTags
 import ru.nyxor.bookfetch.EpubFailure
 import ru.nyxor.bookfetch.EpubProgress
+import ru.nyxor.bookfetch.Mp3Encoding
 import ru.nyxor.bookfetch.ProviderDownloadRequest
 import ru.nyxor.bookfetch.retryAudioNetwork
 import ru.nyxor.bookfetch.provider.BookKind
@@ -104,9 +105,14 @@ internal class LitresAudioChapters(
             catch (_: IllegalArgumentException) { throw EpubFailure("audio_invalid") }
             val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
             val m4b = variant == FoundationAudioExport.M4B_VARIANT
-            val m4bOutputValid = job.mergeAudio &&
-                ((job.audioContainer == "m4b" && job.audioEncoding == null) ||
-                 (job.audioContainer == "mp3" && ru.nyxor.bookfetch.Mp3Encoding.fromStored(job.audioEncoding) != null))
+            val m4bOutputValid = when (job.audioContainer) {
+                "m4b" -> job.mergeAudio && job.audioEncoding == null
+                "mp3" -> if (job.mergeAudio) Mp3Encoding.fromStored(job.audioEncoding) != null
+                    else job.audioOutput?.let {
+                        it.supportedMode == AudioSaveMode.MP3_CHAPTERS && it.encoding.stored == job.audioEncoding
+                    } == true
+                else -> false
+            }
             if (m4b && (chapters.size != 1 || chapters.single().mime != "audio/m4b" || !m4bOutputValid))
                 throw EpubFailure("audio_manifest")
             if (zip) {

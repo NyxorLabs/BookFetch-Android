@@ -73,7 +73,9 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     for (id in m4bIds) {
         val selection = AudioProfiles.find(id,settings.audioProfiles) ?: continue
         val output = if (id == AudioProfiles.DEFAULT) stringResource(R.string.audio_source_m4b_keep)
-            else stringResource(R.string.audio_source_m4b_single_mp3,mp3EncodingLabel(selection.encoding))
+            else stringResource(if (selection.mode == AudioSaveMode.MP3_CHAPTERS)
+                R.string.audio_source_m4b_chapters else R.string.audio_source_m4b_single_mp3,
+                mp3EncodingLabel(selection.encoding))
         m4bLabels[id] = if (id in AudioProfiles.builtIn) output
             else stringResource(R.string.audio_source_custom_output,profileLabel(id,settings.audioProfiles),output)
     }
@@ -162,7 +164,9 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                         }
                         if (m4bSelection.mode.transcodes) {
                             AudioProfileSummary(m4bSelection)
-                            Text(stringResource(R.string.audio_source_m4b_mp3_note),style=MaterialTheme.typography.bodySmall)
+                            Text(stringResource(if (m4bSelection.mode == AudioSaveMode.MP3_CHAPTERS)
+                                R.string.audio_source_m4b_chapters_note else R.string.audio_source_m4b_mp3_note),
+                                style=MaterialTheme.typography.bodySmall)
                         } else Text(stringResource(R.string.audio_source_m4b_original))
                         Text(stringResource(R.string.audio_profile_settings_hint),style=MaterialTheme.typography.bodySmall)
                     } else {

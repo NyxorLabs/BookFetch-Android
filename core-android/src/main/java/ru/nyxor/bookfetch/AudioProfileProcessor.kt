@@ -15,7 +15,8 @@ data class ProcessedAudio(
     val files: List<File>,
     val merged: Boolean = false,
     val mergeSkipped: Boolean = false,
-    val proof: AudioMerge.Proof? = null
+    val proof: AudioMerge.Proof? = null,
+    val chapterTitles: List<String> = emptyList()
 )
 
 class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp3Native: Boolean) {

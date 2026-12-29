@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
@@ -18,13 +17,6 @@ import java.util.zip.ZipOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.first
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -237,76 +229,19 @@ class LitresZipProcessingTest {
 
     private suspend fun queueFixture(afterProgress: suspend (EpubProgress) -> Unit = {},
         verify: suspend (BookProvider, DownloadQueue, DownloadDao, BookReference, AudioChapterCache, ByteArray) -> Unit) {
-        val root = File(context.cacheDir, "zip-queue-" + UUID.randomUUID()).apply { check(mkdir()) }
-        val cache = AudioChapterCache(File(root, "chapters"))
-        val journal = PublicationJournal(File(root, "receipts"))
-        val storage = DownloadStorage(context, SettingsRepository(context), journal)
-        val db = Room.inMemoryDatabaseBuilder(context, BookFetchDatabase::class.java).build()
-        val dao = db.downloads()
-        try {
+        lateinit var rawZip: ByteArray
+        withSingleAudioQueue(ZIP, "zip", "application/zip", afterProgress, createSources = { root ->
             val titles = listOf("Увертюра", "Second chapter", "Финал")
             val tagged = titles.mapIndexed { i, title -> tag(root, i + 1, title) }
             val zip = File(root, "source.zip")
             writeZip(zip, tagged)
-            val rawZip = zip.readBytes()
+            rawZip = zip.readBytes()
             writeZip(zip, tagged, names = listOf("first.mp3", "second.mp3", "third.mp3"))
             val ambiguous = zip.readBytes()
             writeZip(zip, listOf(tagged[0], media(2), tagged[2]))
-            val archives = mapOf("10" to rawZip, "11" to ambiguous, "12" to zip.readBytes())
-            val session = FoundationSession("1", "", "", 1, emptyList())
-            val network = OkHttpClient.Builder().addInterceptor { chain ->
-                val request = chain.request()
-                assertNull(request.header("Cookie"))
-                val bytes = archives.getValue(requireNotNull(request.url.queryParameter("art_id")))
-                Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
-                    .body(bytes.toResponseBody("application/zip".toMediaType())).build()
-            }.build()
-            val resolver = LitresAudioResolver { id, chapter, variant ->
-                assertEquals(ZIP, variant)
-                val entry = FoundationAudioChapter("98", 1, "fixture.zip", archives.getValue(id).size.toLong(),
-                    "application/zip")
-                val url = chapter?.let {
-                    "https://content.litres.ru/download_book?art_id=$id&file_id=$it&mimetype=application%2Fzip&fname=fixture.zip"
-                        .toHttpUrl()
-                }
-                FoundationAudioResult(session, listOf(entry), url)
-            }
-            val transfer = LitresAudioFileTransfer(cache, network)
-            val fetcher = LitresChapterFetcher { job, id, chapter, grant, name, key, report ->
-                transfer.fetch(job, id, chapter, grant, name, key, report)
-            }
-            val downloader = LitresAudioDownloader(LitresAudioChapters(cache, resolver, fetcher), storage, cache,
-                mp3Native = false)
-            val catalog = object : BookProvider {
-                override val id = "litres"
-                override val downloadKinds = setOf(BookKind.AUDIO)
-                override val supportsAudioSourceVariants = true
-                override fun acceptsAudioSourceVariant(id: String) = id == ZIP
-                override suspend fun audioSourceVariants(bookId: String) =
-                    listOf(AudioSourceVariant(ZIP, 1, archives.getValue(bookId).size.toLong()))
-                override suspend fun search(query: String, cursor: String?) = SearchPage(emptyList())
-                override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
-            }
-            val modules = ProviderModuleRegistry(listOf(ProviderModule(catalog, transfer = downloader)))
-            val queue = DownloadQueue(dao, mapOf(catalog.id to DownloadHandler { job, report ->
-                modules.download(job.toProviderDownloadRequest(), null) { event ->
-                    report(event)
-                    afterProgress(event)
-                }
-            }), deleteOutput = storage::deleteSavedOutput, clearPartial = { cache.clear(it) },
-                readPartial = { 0L to null }, publicationJournal = journal, providers = modules.catalogs)
-            val book = BookReference("litres", "10", "BookFetch ZIP " + UUID.randomUUID(), kind = BookKind.AUDIO)
+            mapOf("10" to rawZip, "11" to ambiguous, "12" to zip.readBytes())
+        }) { catalog, queue, dao, book, cache ->
             verify(catalog, queue, dao, book, cache, rawZip)
-            assertFalse(queue.engineError.value)
-        } finally {
-            withContext(NonCancellable) {
-                for (row in dao.observeAll().first()) {
-                    row.outputUri?.let { storage.deleteSavedOutput(it, row.bytesDownloaded) }
-                    assertEquals(PublicationJournal.State.None, journal.read(row.id))
-                }
-                db.close()
-                root.deleteRecursively()
-            }
         }
     }
 

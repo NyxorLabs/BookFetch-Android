@@ -291,9 +291,9 @@ class DownloadQueue(private val dao: DownloadDao, private val handlers: Map<Stri
                 BuildConfig.MP3_NATIVE) != null)
         require(audioSourceVariant != "zip_with_mp3" || aacMode == AudioSaveMode.M4B ||
             (!mergeAudio && audioContainer == null && audioEncoding == null))
-        require(audioSourceVariant != "mobile_version_mp4" || (mergeAudio &&
-            ((audioContainer == "m4b" && audioEncoding == null) ||
-             (audioContainer == "mp3" && Mp3Encoding.fromStored(audioEncoding) != null && BuildConfig.MP3_NATIVE))))
+        if (audioSourceVariant == "mobile_version_mp4") {
+            require(AudioProfiles.singleM4bSelection(requireNotNull(output), BuildConfig.MP3_NATIVE) == output)
+        }
         val needsEbookFormat = book.kind == BookKind.TEXT && provider?.supportsEbookFormats == true
         val originalComic = book.kind == BookKind.COMIC && provider?.supportsOriginalComicFormats == true
         require(when {

@@ -43,12 +43,11 @@ object AudioProfiles {
         AudioSaveMode.M4A, AudioSaveMode.M4B, null -> null
     }
 
-    /** A single original M4B can be preserved or encoded as one MP3.
-     * Embedded chapter splitting is a separate capability, not a profile promise. */
+    /** Preserve explicit MP3 layout. Embedded chapters are validated after the authorized download. */
     fun singleM4bSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.supportedMode) {
         AudioSaveMode.CHAPTERS, AudioSaveMode.M4B -> AudioSelection(AudioSaveMode.M4B, selection.encoding)
         AudioSaveMode.MP3_CHAPTERS, AudioSaveMode.MP3_BOOK ->
-            if (native) AudioSelection(AudioSaveMode.MP3_BOOK, selection.encoding) else null
+            if (native) selection else null
         AudioSaveMode.M4A, null -> null
     }
 

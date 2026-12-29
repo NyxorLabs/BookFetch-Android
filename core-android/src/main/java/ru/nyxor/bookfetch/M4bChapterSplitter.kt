@@ -77,7 +77,7 @@ internal object M4bChapterSplitter {
             if (index != markers.lastIndex) throw EpubFailure("audio_chapters_missing_or_invalid")
             finish()
             complete = true
-            return ProcessedAudio(outputs)
+            return ProcessedAudio(outputs, chapterTitles = markers.map { it.title })
         } catch (e: CancellationException) { throw e }
         catch (e: EpubFailure) { throw e }
         catch (e: LinkageError) { throw EpubFailure("audio_transcode").also { it.initCause(e) } }

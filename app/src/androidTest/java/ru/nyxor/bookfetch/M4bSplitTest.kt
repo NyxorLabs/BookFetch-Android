@@ -9,6 +9,20 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
+internal suspend fun syntheticM4b(work: File, id: String, processor: AudioProfileProcessor, titles: List<String>): File {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val sources = (1..3).map { number ->
+        File(work, "0$number.mp3").also { file ->
+            instrumentation.context.assets.open("m4b-chapters/${file.name}").use { input ->
+                file.outputStream().use { input.copyTo(it) }
+            }
+        }
+    }
+    return processor.process(id, "fixture", sources, sources.map { it.name }, titles,
+        AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4B, AudioLayout.BOOK, 128000)),
+        File(work, "input"), {}, { _, _ -> error("unexpected MP3") }).files.single()
+}
+
 class M4bSplitTest {
     @Test fun splitContinuousBookAndRejectUntrustedTables() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -23,16 +37,7 @@ class M4bSplitTest {
             validate: (File, () -> Unit) -> Unit = { file, check -> check(); assertTrue(file.length() > 0) }) =
             processor.process(id, "a".repeat(64), listOf(book), listOf("b".repeat(64)), selection, dir, {}, validate)
         try {
-            val sources = (1..3).map { number ->
-                File(work, "0$number.mp3").also { file ->
-                    instrumentation.context.assets.open("m4b-chapters/${file.name}").use { input ->
-                        file.outputStream().use { input.copyTo(it) }
-                    }
-                }
-            }
-            val book = processor.process(id, "fixture", sources, sources.map { it.name }, titles,
-                AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4B, AudioLayout.BOOK, 128000)),
-                File(work, "input"), {}, { _, _ -> error("unexpected MP3") }).files.single()
+            val book = syntheticM4b(work, id, processor, titles)
             assertEquals(titles, AudioTags.neroChapters(book) {}.map { it.title })
             val original = book.readBytes()
             val type = original.toString(Charsets.ISO_8859_1).lastIndexOf("chpl")

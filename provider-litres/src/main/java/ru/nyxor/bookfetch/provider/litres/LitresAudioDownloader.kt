@@ -142,7 +142,7 @@ internal class LitresAudioDownloader(
                 progress(EpubProgress("audio_metadata",staged.bytes,chaptersDone=count,
                     chaptersTotal=count,currentChapter=i+1))
                 val fields = AudioTags.fields(tagData,if (processed.merged) tags.title
-                    else source.nameWithoutExtension,i+1,processed.files.size)
+                    else processed.chapterTitles.getOrNull(i) ?: source.nameWithoutExtension,i+1,processed.files.size)
                     .copy(audiobookContainer = processed.merged && mode == AudioSaveMode.M4B)
                 fun record(reason: String) {
                     val old = skipped[reason]
@@ -185,7 +185,7 @@ internal class LitresAudioDownloader(
             progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))
             val warning = if (skipped.isEmpty()) null else AudioTagDiagnostics.encode(outputs.size,skipped)
             storage.saveAudioFolder(folder,LitresAudioMetadata.path(tags,job.title),
-                outputs,cover,metadata,merged=processed.merged,jobId=job.id,
+                outputs,cover,metadata,merged=processed.merged,jobId=job.id,chapterTitles=processed.chapterTitles,
                 warning=if (processed.mergeSkipped) "audio_merge_skipped|" + warning.orEmpty() else warning
             ) { ctx.ensureActive() }
         } finally {

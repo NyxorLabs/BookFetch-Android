@@ -47,12 +47,11 @@ class AudioProfilesTest {
         }
     }
 
-    @Test fun originalM4bUsesCommonEncodingProfilesButAlwaysOneOutput() {
+    @Test fun originalM4bPreservesExplicitMp3LayoutAndEncoding() {
         for (encoding in Mp3Encoding.entries) {
             for (mode in listOf(AudioSaveMode.MP3_CHAPTERS,AudioSaveMode.MP3_BOOK)) {
                 val input = AudioSelection(mode,encoding)
-                assertEquals(AudioSelection(AudioSaveMode.MP3_BOOK,encoding),
-                    AudioProfiles.singleM4bSelection(input,true))
+                assertEquals(input,AudioProfiles.singleM4bSelection(input,true))
                 assertNull(AudioProfiles.singleM4bSelection(input,false))
                 assertEquals(mode,input.mode)
             }
