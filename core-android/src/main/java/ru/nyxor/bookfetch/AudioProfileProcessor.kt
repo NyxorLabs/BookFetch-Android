@@ -20,6 +20,16 @@ data class ProcessedAudio(
 )
 
 class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp3Native: Boolean) {
+    /** Opt in only for a verified single MP3 book. An ordinary MP3 input may itself be one chapter. */
+    suspend fun splitId3Chapters(source: File, selection: AudioSelection, directory: File,
+        progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
+        val ctx = currentCoroutineContext()
+        ctx.ensureActive()
+        if (!mp3Native || !source.extension.equals("mp3", true) || selection.supportedMode != AudioSaveMode.MP3_CHAPTERS)
+            throw EpubFailure("audio_transcode_unsupported")
+        return EmbeddedChapterSplitter.split(source, selection, directory, progress, validateMp3) { ctx.ensureActive() }
+    }
+
     /** Entry point for an immutable output selection. Existing callers can still use the mode overload. */
     suspend fun process(jobId: String, owner: String, files: List<File>, keys: List<String>,
         selection: AudioSelection, mergeDir: File, progress: suspend (EpubProgress) -> Unit,
@@ -46,7 +56,7 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
         val ctx = currentCoroutineContext()
         ctx.ensureActive()
         if (target.layout == AudioLayout.CHAPTERS && files.single().extension.equals("m4b", true))
-            return M4bChapterSplitter.split(files.single(), selection, mergeDir, progress, validateMp3) { ctx.ensureActive() }
+            return EmbeddedChapterSplitter.split(files.single(), selection, mergeDir, progress, validateMp3) { ctx.ensureActive() }
         val received = TransferBytes.sum(files.map { it.length() })
         if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
         val staging = File(mergeDir, "01.m4a")
@@ -110,7 +120,7 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
         }
         if (!mp3Native || encoding == null) throw EpubFailure("audio_transcode")
         if (mode == AudioSaveMode.MP3_CHAPTERS && files.singleOrNull()?.extension.equals("m4b", true))
-            return M4bChapterSplitter.split(files.single(), AudioSelection(mode, encoding), mergeDir,
+            return EmbeddedChapterSplitter.split(files.single(), AudioSelection(mode, encoding), mergeDir,
                 progress, validateMp3) { ctx.ensureActive() }
         val groups = if (mode.merge) listOf(files) else files.map { listOf(it) }
         val groupKeys = if (mode.merge) listOf(keys) else keys.map { listOf(it) }

@@ -253,6 +253,7 @@ def main():
         report = parse(raw, M4B_QUEUE_TESTS | M4A_SPLIT_TEST | {
             ("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", "explicitSplitSurvivesCancelAndRetryWithoutDuplicates"),
             ("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", "invalidChaptersExplainFailureAndAllowWholeBook"),
+            ("ru.nyxor.bookfetch.Id3SplitTest", "splitOrderedMp3AndDiscardIncompleteSets"),
             ("ru.nyxor.bookfetch.M4bSplitTest", "splitContinuousBookAndRejectUntrustedTables"),
         }, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "audio":

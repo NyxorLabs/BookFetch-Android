@@ -12,7 +12,7 @@ internal interface PcmWriter : java.io.Closeable {
 }
 
 /** Split one continuous decode. A boundary belongs to the next chapter, even inside a PCM buffer. */
-internal object M4bChapterSplitter {
+internal object EmbeddedChapterSplitter {
     suspend fun split(source: File, selection: AudioSelection, directory: File,
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit,
         check: () -> Unit): ProcessedAudio {
@@ -22,7 +22,8 @@ internal object M4bChapterSplitter {
             selection.target.layout == AudioLayout.CHAPTERS && bitrate != null -> "m4a"
             else -> throw EpubFailure("audio_transcode_unsupported")
         }
-        val markers = AudioTags.neroChapters(source, check)
+        val id3 = if (source.extension.equals("mp3", true)) Id3Chapters.read(source, check) else null
+        val markers = id3?.markers ?: AudioTags.neroChapters(source, check)
         val outputs = markers.indices.map { File(directory, AudioOutput.chapterName(it + 1, markers.size, extension)) }
         val scratch = File(directory, "encoding.$extension")
         var starts = emptyList<Long>()
@@ -44,22 +45,27 @@ internal object M4bChapterSplitter {
                 chaptersDone = index, chaptersTotal = outputs.size))
             check()
         }
+        var sampleRate = 0
+        fun prepare(pcm: LocalPcmDecoder.Pcm, durationUs: Long) {
+            sampleRate = pcm.rate
+            starts = markers.map {
+                if (it.startUs >= durationUs || it.startUs > (Long.MAX_VALUE - 500000) / pcm.rate)
+                    throw EpubFailure("audio_chapters_missing_or_invalid")
+                (it.startUs * pcm.rate + 500000) / 1000000
+            }
+            if (starts.zipWithNext().any { (a, b) -> a >= b })
+                throw EpubFailure("audio_chapters_missing_or_invalid")
+        }
         if (!directory.mkdir()) throw EpubFailure("audio_metadata")
         var complete = false
         try {
-            LocalPcmDecoder.decode(source, check, prepareAacBook = { pcm, durationUs ->
-                starts = markers.map {
-                    if (it.startUs >= durationUs || it.startUs > (Long.MAX_VALUE - 500000) / pcm.rate)
-                        throw EpubFailure("audio_chapters_missing_or_invalid")
-                    (it.startUs * pcm.rate + 500000) / 1000000
-                }
-                if (starts.zipWithNext().any { (a, b) -> a >= b })
-                    throw EpubFailure("audio_chapters_missing_or_invalid")
-            }, report = { part, ms ->
+            LocalPcmDecoder.decode(source, check, mp3InputOnly = id3 != null,
+                prepareAacBook = if (id3 == null) ::prepare else null, report = { part, ms ->
                 progress(EpubProgress("audio_transcode", source.length(), chaptersDone = index,
                     chaptersTotal = outputs.size, currentChapter = index + 1,
                     chapterBytes = part?.toLong() ?: 0L, chapterTotalBytes = 1000, transcodeAudioMs = ms))
             }) { pcm, data, frames ->
+                if (id3 != null && starts.isEmpty()) prepare(pcm, id3.endMs * 1000)
                 var offset = 0
                 while (offset < frames) {
                     check()
@@ -77,7 +83,11 @@ internal object M4bChapterSplitter {
                     if (frame == end) finish()
                 }
             }
-            if (index != markers.lastIndex) throw EpubFailure("audio_chapters_missing_or_invalid")
+            // ID3 millisecond timestamps describe playable PCM. MediaCodec already receives
+            // the extractor's gapless metadata. Never trim a second time or cut off the tail.
+            if (index != markers.lastIndex || (id3 != null &&
+                    kotlin.math.abs(frame * 1000 - id3.endMs * sampleRate) > sampleRate))
+                throw EpubFailure("audio_chapters_missing_or_invalid")
             finish()
             complete = true
             return ProcessedAudio(outputs, chapterTitles = markers.map { it.title })
