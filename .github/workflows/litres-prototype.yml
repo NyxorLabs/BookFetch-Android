@@ -237,6 +237,7 @@ jobs:
           python3 scripts/verify_m4b_split.py "$RUNNER_TEMP/bookfetch-emulator/split-m4b"
           python3 scripts/verify_m4b_split.py "$RUNNER_TEMP/bookfetch-emulator/queue-split-m4b"
           python3 scripts/verify_id3_split.py "$RUNNER_TEMP/bookfetch-emulator/split-id3"
+          python3 scripts/verify_id3_split.py "$RUNNER_TEMP/bookfetch-emulator/queue-split-id3"
       - name: Upload synthetic audio and measurements
         if: matrix.api == 29
         uses: actions/upload-artifact@v4

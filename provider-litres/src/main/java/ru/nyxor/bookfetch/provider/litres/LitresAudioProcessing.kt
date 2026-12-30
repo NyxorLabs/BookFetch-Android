@@ -27,6 +27,12 @@ internal class LitresAudioProcessing(private val cache: AudioChapterCache, priva
         val output = job.audioOutput
         if (output != null) {
             try {
+                if (output.splitId3) {
+                    // stage() checks the current grant and validates the transfer, including cache identity.
+                    val source = staged.files.singleOrNull()?.takeIf { it.name == "01.mp3" }
+                        ?: throw EpubFailure("audio_invalid")
+                    return processor.splitId3Chapters(source, output, dir, progress, validator::verifyMp3)
+                }
                 val titles = if (output.mp3ToAacBookMode == AudioSaveMode.M4B) staged.files.map { file ->
                     currentCoroutineContext().ensureActive()
                     chapterTitle(file) ?: throw EpubFailure("audio_chapter_title")
@@ -34,6 +40,8 @@ internal class LitresAudioProcessing(private val cache: AudioChapterCache, priva
                 return processor.process(job.id, staged.owner, staged.files, staged.keys,
                     titles, output, dir, progress, validator::verifyMp3)
             } catch (e: EpubFailure) {
+                if (output.splitId3 && e.code == "audio_chapters_missing_or_invalid")
+                    throw EpubFailure("audio_id3_chapters_invalid").also { it.initCause(e) }
                 if (output.target.aacBitrateBps != null && e.code == "audio_transcode")
                     throw EpubFailure("audio_aac_conversion").also { it.initCause(e) }
                 throw e

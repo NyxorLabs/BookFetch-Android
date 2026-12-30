@@ -21,6 +21,8 @@ import ru.nyxor.bookfetch.provider.litres.*
 
 internal suspend fun withSingleAudioQueue(variant: String, extension: String, mime: String,
     afterProgress: suspend (EpubProgress) -> Unit = {},
+    fileCount: Int = 1,
+    grantAllowed: (String) -> Boolean = { true },
     createSources: suspend (File) -> Map<String, ByteArray>,
     verify: suspend (BookProvider, DownloadQueue, DownloadDao, BookReference, AudioChapterCache) -> Unit) {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -44,11 +46,12 @@ internal suspend fun withSingleAudioQueue(variant: String, extension: String, mi
             assertEquals(variant, requested)
             val entry = FoundationAudioChapter("98", 1, "fixture.$extension", sources.getValue(id).size.toLong(),
                 mime)
-            val url = chapter?.let {
+            val entries = List(fileCount) { i -> entry.copy(id = (98 + i).toString(), position = i + 1) }
+            val url = chapter?.takeIf { grantAllowed(id) }?.let {
                 "https://content.litres.ru/download_book?art_id=$id&file_id=$it&mimetype=${mime.replace("/","%2F")}&fname=fixture.$extension"
                     .toHttpUrl()
             }
-            FoundationAudioResult(session, listOf(entry), url)
+            FoundationAudioResult(session, entries, url)
         }
         val transfer = LitresAudioFileTransfer(cache, network)
         val fetcher = LitresChapterFetcher { job, id, chapter, grant, name, key, report ->
@@ -62,7 +65,7 @@ internal suspend fun withSingleAudioQueue(variant: String, extension: String, mi
             override val supportsAudioSourceVariants = true
             override fun acceptsAudioSourceVariant(id: String) = id == variant
             override suspend fun audioSourceVariants(bookId: String) =
-                listOf(AudioSourceVariant(variant, 1, sources.getValue(bookId).size.toLong()))
+                listOf(AudioSourceVariant(variant, fileCount, sources.getValue(bookId).size.toLong() * fileCount))
             override suspend fun search(query: String, cursor: String?) = SearchPage(emptyList())
             override suspend fun acquisitions(bookId: String): List<Acquisition> = error("Unexpected acquisition")
         }

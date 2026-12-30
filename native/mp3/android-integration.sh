@@ -243,13 +243,13 @@ pull_m4b_queue_book() {
 }
 if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.Id3SplitTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest,ru.nyxor.bookfetch.M4bM4aSplitTest' \
+        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.Id3SplitTest,ru.nyxor.bookfetch.LitresId3QueueTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest,ru.nyxor.bookfetch.M4bM4aSplitTest' \
         "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/m4b-queue-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
         "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
-    for fixture in split-m4b queue-split-m4b split-id3; do
+    for fixture in split-m4b queue-split-m4b split-id3 queue-split-id3; do
         input=book.m4b
-        if [[ "$fixture" == split-id3 ]]; then input=book.mp3; fi
+        if [[ "$fixture" == *split-id3 ]]; then input=book.mp3; fi
         mkdir -p "$OUT/$fixture"
         for file in "$input" 01.mp3 02.mp3 03.mp3; do
             timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/$fixture/$file" > "$OUT/$fixture/$file"

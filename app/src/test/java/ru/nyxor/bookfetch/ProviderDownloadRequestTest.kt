@@ -35,6 +35,33 @@ class ProviderDownloadRequestTest {
         }
     }
 
+    @Test fun id3IsAnExplicitJobChoiceDistinctFromAnExistingMp3Chapter() {
+        val existing = AudioSelection(AudioSaveMode.MP3_CHAPTERS, Mp3Encoding.CBR96)
+        val split = existing.copy(splitId3 = true)
+        val row = DownloadJobEntity("job","litres","10","Book",createdAt=1, bookKind=BookKind.AUDIO,
+            audioQuality="standard_quality_mp3", audioContainer="mp3", audioEncoding="cbr96",
+            audioSnapshot=split.toJson().toString())
+        val old = row.copy(audioSnapshot=null)
+        assertEquals(existing, old.audioOutput())
+        assertEquals(DownloadVariant.of(old), DownloadVariant.of(row.copy(audioSnapshot=existing.toJson().toString())))
+        assertNotEquals(DownloadVariant.of(old), DownloadVariant.of(row))
+        for (variant in listOf("standard_quality_mp3","standard_quality_mp3_64kbps")) {
+            val request = QueueStates.reset(row.copy(audioQuality=variant, audioEncoding="cbr64")).toProviderDownloadRequest()
+            assertEquals(split, request.audioOutput)
+            assertEquals("cbr96", request.audioEncoding)
+        }
+        for (bad in listOf(row.copy(providerId="yandex"),row.copy(audioQuality="mobile_version_mp4"),
+            row.copy(audioQuality="zip_with_mp3"),row.copy(audioQuality=null))) {
+            assertThrows(EpubFailure::class.java) { bad.toProviderDownloadRequest() }
+        }
+        assertThrows(IllegalArgumentException::class.java) { AudioSelection().copy(splitId3=true) }
+        assertThrows(IllegalArgumentException::class.java) { AudioSelection.fromJson(split.toJson().put("version",1)) }
+        assertThrows(IllegalArgumentException::class.java) { AudioSelection.fromJson(split.toJson().put("chapterSource","unknown")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            AudioProfiles.upsert(emptyList(), AudioProfile("split","Split",split))
+        }
+    }
+
     @Test fun preservesAllTransferInputs() {
         val row = DownloadJobEntity("job","another","opaque","Title",createdAt=1,
             state="PAUSED", bytesDownloaded=123, exportAuthorized=true, coverUrl="https://example.org/cover",

@@ -91,11 +91,16 @@ internal class LitresAudioChapters(
             if (variant != null && variant !in FoundationAudioExport.variantIds) throw EpubFailure("audio_manifest")
             val plan = retryAudioNetwork { resolve(job.bookId, null, variant) }
             val chapters = plan.chapters
-            val aacMode = job.audioOutput?.mp3ToAacBookMode
+            val output = job.audioOutput
+            if (output?.splitId3 == true && (!AudioProfiles.isLitresMp3(job.providerId, variant) ||
+                    chapters.singleOrNull()?.mime != "audio/mpeg" || job.mergeAudio ||
+                    job.audioContainer != "mp3" || job.audioEncoding != output.encoding.stored))
+                throw EpubFailure("audio_transcode_unsupported")
+            val aacMode = output?.mp3ToAacBookMode
             val zip = variant == FoundationAudioExport.ZIP_VARIANT
             if (aacMode != null && !zip) {
                 val count = if (aacMode == AudioSaveMode.M4A) 1..1 else 2..AudioTags.MAX_EMBEDDED_CHAPTERS
-                if (!AudioProfiles.allowsMp3ToAacBook(job.providerId, variant) ||
+                if (!AudioProfiles.isLitresMp3(job.providerId, variant) ||
                     chapters.size !in count || chapters.any { it.mime != "audio/mpeg" })
                     throw EpubFailure("audio_transcode_unsupported")
             }

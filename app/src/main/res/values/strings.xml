@@ -475,6 +475,10 @@
     <string name="audio_source_m4b_chapters">MP3 by chapter · %1$s</string>
     <string name="audio_source_m4b_chapters_note">One MP3 per chapter. Requires an embedded Nero chpl version 1 chapter list.</string>
     <string name="audio_m4b_split_unsupported">This M4B cannot be split into MP3 chapters. Choose the original M4B or one MP3 in book details.</string>
+    <string name="audio_id3_chapters">MP3 by embedded ID3 chapters</string>
+    <string name="audio_id3_chapters_note">Each chapter will be saved as a separate MP3. Requires embedded CHAP frames and an ordered CTOC table.</string>
+    <string name="audio_id3_split_unsupported">Splitting by ID3 chapters requires a single compatible MP3. Choose another format in book details.</string>
+    <string name="audio_id3_chapters_invalid">Could not verify the ID3 chapters in this MP3. In book details, choose “Download another format” and select the original or a single MP3.</string>
     <string name="audio_m4b_chapters_invalid">Could not verify the embedded M4B chapters. In book details, choose “Download another format” and select the original M4B or one MP3.</string>
     <string name="audio_source_m4b_single_mp3">One MP3 · %1$s</string>
     <string name="audio_source_custom_output">%1$s (%2$s)</string>

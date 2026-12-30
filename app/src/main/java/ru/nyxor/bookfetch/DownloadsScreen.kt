@@ -1401,11 +1401,15 @@ internal fun DownloadJobSummary(job: DownloadJobEntity, compact: Boolean = false
         "audio_invalid" -> R.string.audio_invalid
         "audio_cache" -> R.string.audio_cache_error
         "audio_metadata" -> R.string.audio_metadata_error
+        "audio_id3_chapters_invalid" -> R.string.audio_id3_chapters_invalid
         "audio_chapters_missing_or_invalid" -> R.string.audio_m4b_chapters_invalid
         "audio_zip_order" -> R.string.audio_zip_order_error
         "audio_chapter_title" -> R.string.audio_chapter_title_missing
-        "audio_transcode_unsupported" -> if (outputMode == AudioSaveMode.MP3_CHAPTERS)
-            R.string.audio_m4b_split_unsupported else R.string.audio_aac_unsupported
+        "audio_transcode_unsupported" -> when {
+            runCatching { job.audioOutput()?.splitId3 }.getOrNull() == true -> R.string.audio_id3_split_unsupported
+            outputMode == AudioSaveMode.MP3_CHAPTERS -> R.string.audio_m4b_split_unsupported
+            else -> R.string.audio_aac_unsupported
+        }
         "audio_aac_conversion" -> R.string.audio_aac_conversion
         "audio_transcode" -> R.string.audio_transcode_error
         "audio_transcode_limit" -> R.string.audio_limit

@@ -253,6 +253,9 @@ def main():
         report = parse(raw, M4B_QUEUE_TESTS | M4A_SPLIT_TEST | {
             ("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", "explicitSplitSurvivesCancelAndRetryWithoutDuplicates"),
             ("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", "invalidChaptersExplainFailureAndAllowWholeBook"),
+            ("ru.nyxor.bookfetch.LitresId3QueueTest", "explicitId3ChaptersKeepSnapshotAcrossCancelEditAndRetry"),
+            ("ru.nyxor.bookfetch.LitresId3QueueTest", "invalidId3AllowsOriginalWholeAndOrdinaryChapter"),
+            ("ru.nyxor.bookfetch.LitresId3QueueTest", "multipleMp3InputsKeepTheirOwnChaptersAndRejectId3Request"),
             ("ru.nyxor.bookfetch.Id3SplitTest", "splitOrderedMp3AndDiscardIncompleteSets"),
             ("ru.nyxor.bookfetch.M4bSplitTest", "splitContinuousBookAndRejectUntrustedTables"),
         }, exact=True)

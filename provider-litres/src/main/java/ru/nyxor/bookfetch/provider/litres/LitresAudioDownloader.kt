@@ -137,11 +137,12 @@ internal class LitresAudioDownloader(
                 ?.readBytes()?.takeIf(AudioTags::supportsArtwork)
             val skipped = linkedMapOf<String,Pair<Int,Int>>()
             val mode = AudioSaveMode.fromStored(job.mergeAudio,job.audioContainer)
+            val outputCount = if (job.audioOutput?.splitId3 == true) processed.files.size else count
             val outputs = processed.files.mapIndexed { i, source ->
                 ctx.ensureActive()
                 val target = File(taggedDir,source.name)
-                progress(EpubProgress("audio_metadata",staged.bytes,chaptersDone=count,
-                    chaptersTotal=count,currentChapter=i+1))
+                progress(EpubProgress("audio_metadata",staged.bytes,chaptersDone=outputCount,
+                    chaptersTotal=outputCount,currentChapter=i+1))
                 val fields = AudioTags.fields(tagData,if (processed.merged) tags.title
                     else processed.chapterTitles.getOrNull(i) ?: source.nameWithoutExtension,i+1,processed.files.size)
                     .copy(audiobookContainer = processed.merged && mode == AudioSaveMode.M4B)
@@ -183,7 +184,7 @@ internal class LitresAudioDownloader(
                 }
             }
             ctx.ensureActive()
-            progress(EpubProgress("save",staged.bytes,chaptersDone=count,chaptersTotal=count))
+            progress(EpubProgress("save",staged.bytes,chaptersDone=outputCount,chaptersTotal=outputCount))
             val warning = if (skipped.isEmpty()) null else AudioTagDiagnostics.encode(outputs.size,skipped)
             storage.saveAudioFolder(folder,LitresAudioMetadata.path(tags,job.title),
                 outputs,cover,metadata,merged=processed.merged,jobId=job.id,chapterTitles=processed.chapterTitles,

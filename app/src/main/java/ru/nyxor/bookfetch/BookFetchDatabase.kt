@@ -61,6 +61,7 @@ internal fun DownloadJobEntity.audioOutput(): AudioSelection? {
 internal data class AudioJobFields(val merge: Boolean, val container: String?, val encoding: String?)
 
 internal fun AudioSelection.jobFields(provider: String, variant: String?): AudioJobFields? {
+    if (splitId3 && !AudioProfiles.isLitresMp3(provider, variant)) return null
     if (m4aChapterBitrate != null) {
         if (!AudioProfiles.allowsM4aChapters(provider, variant) || target !in AudioProfiles.m4aChapterTargets)
             return null

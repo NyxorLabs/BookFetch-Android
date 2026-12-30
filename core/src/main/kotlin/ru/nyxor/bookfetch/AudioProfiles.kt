@@ -27,7 +27,7 @@ object AudioProfiles {
         else AudioProfileChoice(DEFAULT,requireNotNull(builtIn[DEFAULT]))
     }
 
-    fun allowsMp3ToAacBook(providerId: String, variant: String?): Boolean =
+    fun isLitresMp3(providerId: String, variant: String?): Boolean =
         providerId == "litres" && variant in setOf("standard_quality_mp3", "standard_quality_mp3_64kbps")
 
     val m4aChapterTargets = listOf(64000, 96000, 128000).map {
@@ -41,7 +41,7 @@ object AudioProfiles {
         providerId == "litres" && variant == "zip_with_mp3"
 
     fun allowsAacBook(providerId: String, variant: String?, mode: AudioSaveMode): Boolean =
-        allowsMp3ToAacBook(providerId, variant) || (mode == AudioSaveMode.M4B && allowsZipToM4b(providerId, variant))
+        isLitresMp3(providerId, variant) || (mode == AudioSaveMode.M4B && allowsZipToM4b(providerId, variant))
 
     /** MP3 cannot be losslessly merged into the AAC-only M4A/M4B pipeline. */
     fun mp3SourceSelection(selection: AudioSelection, native: Boolean): AudioSelection? = when (selection.supportedMode) {
@@ -66,7 +66,7 @@ object AudioProfiles {
         name.none { it.isISOControl() }
 
     private fun valid(profile: AudioProfile) = idPattern.matches(profile.id) &&
-        profile.id !in builtIn && validName(profile.name)
+        !profile.selection.splitId3 && profile.id !in builtIn && validName(profile.name)
 
     fun upsert(list: List<AudioProfile>, profile: AudioProfile): List<AudioProfile> {
         require(valid(profile))

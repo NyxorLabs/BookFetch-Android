@@ -475,6 +475,10 @@
     <string name="audio_source_m4b_chapters">MP3 по главам · %1$s</string>
     <string name="audio_source_m4b_chapters_note">Отдельный MP3 для каждой главы. Требуется встроенное оглавление Nero chpl версии 1.</string>
     <string name="audio_m4b_split_unsupported">Не удалось разделить этот M4B на MP3. Выберите оригинальный M4B или один MP3 в карточке книги.</string>
+    <string name="audio_id3_chapters">MP3 по встроенным главам ID3</string>
+    <string name="audio_id3_chapters_note">Каждая глава будет сохранена отдельным MP3. Нужны встроенные метки CHAP и упорядоченная таблица CTOC.</string>
+    <string name="audio_id3_split_unsupported">Разбиение по главам ID3 доступно для одного совместимого MP3. Выберите другой вариант сохранения в карточке книги.</string>
+    <string name="audio_id3_chapters_invalid">Не удалось проверить главы ID3 в MP3. В карточке книги нажмите «Скачать в другом формате» и выберите оригинал или один MP3.</string>
     <string name="audio_m4b_chapters_invalid">Не удалось проверить встроенные главы M4B. В карточке книги нажмите «Скачать в другом формате» и выберите оригинальный M4B или один MP3.</string>
     <string name="audio_source_m4b_single_mp3">Один MP3 · %1$s</string>
     <string name="audio_source_custom_output">%1$s (%2$s)</string>
