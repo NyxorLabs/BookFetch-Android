@@ -1,10 +1,11 @@
 """Measure standalone AAC priming/padding, then compare the aligned content on both sides of each cut."""
+import argparse
 import json
 from pathlib import Path
-import sys
 
 from verify_aac_m4b import RATE, SIGNAL_TOLERANCE_MS, TITLES, decode, transitions
 from verify_m4b_split import compare_signals, probe
+from verify_id3_split import compare_edges, id3_source
 
 BLOCK = 1024
 PRIMING = 2 * BLOCK
@@ -23,18 +24,27 @@ def aac_stream(meta):
     return stream
 
 
-def verify(directory):
-    book = directory / "book.m4b"
+def m4b_source(book):
     info = probe(book)
     aac_stream(info)
     assert [row["tags"]["title"] for row in info["chapters"]] == list(TITLES)
     reference = decode(book)
     cuts = [round(float(row["start_time"]) * RATE) for row in info["chapters"]] + [len(reference) // 2]
     assert cuts[0] == 0 and all(a < b for a, b in zip(cuts, cuts[1:]))
+    return reference, cuts
+
+
+def verify(directory, id3=False):
+    if id3:
+        reference, source, times, cuts = id3_source(directory / "book.mp3")
+    else:
+        reference, cuts = m4b_source(directory / "book.m4b")
     files = sorted(directory.glob("*.m4a"))
     assert [p.name for p in files] == ["01.m4a", "02.m4a", "03.m4a"]
     report = dict(rate=RATE, cuts_frames=cuts, tolerance_ms=SIGNAL_TOLERANCE_MS, bitrate_target=BITRATE,
                   priming_frames=PRIMING, priming_ms=ms(PRIMING), padding_limit_frames=BLOCK-1, chapters=[])
+    if id3:
+        report.update(source=source, cuts_ms=times)
     joined = reference[:0]
     for i, path in enumerate(files):
         meta = probe(path)
@@ -51,7 +61,13 @@ def verify(directory):
         assert frames % BLOCK == 0 and 0 <= padding < BLOCK, (frames, expected, padding)
         assert abs(container_ms - ms(frames)) <= 1, (container_ms, ms(frames))
         # Measure the raw file too. Trimming for the comparison must not hide a repeated tone.
-        runs = [transitions(pcm[channel::2]) for channel in range(2)]
+        # A final partial analysis window can still include the last tone. Let the
+        # detector see silence past EOF instead of counting all AAC padding as sound.
+        raw = pcm
+        if id3:
+            raw = pcm[:]
+            raw.extend([0] * (2 * (RATE // 100)))
+        runs = [transitions(raw[channel::2]) for channel in range(2)]
         for channel in runs:
             assert [tone for tone, _, _ in channel] == [i], channel
             _, start, end = channel[0]
@@ -63,10 +79,16 @@ def verify(directory):
             padding_ms=ms(padding), raw_tones_ms=runs))
         joined.extend(pcm[2*PRIMING:2*(PRIMING+expected)])
     compare_signals(reference, joined, cuts, report)
+    if id3:
+        compare_edges(reference, joined, report)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     print(payload)
     (directory / "measurements.json").write_text(payload + "\n")
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--id3", action="store_true", help="use the gapless ID3 MP3 timeline")
+    args = parser.parse_args()
+    verify(args.directory, args.id3)

@@ -28,8 +28,7 @@ def measure(path, metadata, bitrate, expected_frames):
                      encoded_ms=coded*1000/RATE, skip_samples=skip, discard_padding=padding)
 
 
-def verify(directory):
-    book = directory / "book.mp3"
+def id3_source(book):
     info = probe(book)
     times = [0, 777, 1696, 3000]
     assert [row["tags"]["title"] for row in info["chapters"]] == list(TITLES)
@@ -37,6 +36,24 @@ def verify(directory):
         assert row["time_base"] == "1/1000" and [row["start"], row["end"]] == times[i:i+2]
     cuts = [(ms * RATE + 500) // 1000 for ms in times]
     reference, source = measure(book, info, 128000, cuts[-1])
+    return reference, source, times, cuts
+
+
+def compare_edges(reference, joined, report):
+    for channel, row in enumerate(report["channels"]):
+        edges = []
+        for start in (0, len(reference) // 2 - 882):
+            x = reference[start*2+channel:(start+882)*2:2]
+            y = joined[start*2+channel:(start+882)*2:2]
+            corr = sum(a*b for a, b in zip(x, y)) / math.sqrt(sum(a*a for a in x)*sum(b*b for b in y))
+            assert corr >= 0.95, corr
+            edges.append(corr)
+        row["edge_correlations"] = edges
+
+
+def verify(directory):
+    book = directory / "book.mp3"
+    reference, source, times, cuts = id3_source(book)
     files = sorted(p for p in directory.glob("*.mp3") if p != book)
     assert [p.name for p in files] == ["01.mp3", "02.mp3", "03.mp3"]
     report = dict(rate=RATE, source=source, cuts_ms=times, cuts_frames=cuts,
@@ -50,15 +67,7 @@ def verify(directory):
         joined.extend(pcm)
         report["chapters"].append(dict(row, title=tags["title"], track=tags["track"]))
     compare_signals(reference, joined, cuts, report)
-    for channel, row in enumerate(report["channels"]):
-        edges = []
-        for start in (0, cuts[-1] - 882):
-            x = reference[start*2+channel:(start+882)*2:2]
-            y = joined[start*2+channel:(start+882)*2:2]
-            corr = sum(a*b for a, b in zip(x, y)) / math.sqrt(sum(a*a for a in x)*sum(b*b for b in y))
-            assert corr >= 0.95, corr
-            edges.append(corr)
-        row["edge_correlations"] = edges
+    compare_edges(reference, joined, report)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     print(payload)
     (directory / "measurements.json").write_text(payload + "\n")

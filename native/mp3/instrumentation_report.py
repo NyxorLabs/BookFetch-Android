@@ -152,6 +152,7 @@ EBOOK_TESTS |= AAC_TEST
 M4B_TEST = {("ru.nyxor.bookfetch.AacM4bTest", "chapteredBookPreservesOrderAndRejectsIncompatibleInputs")}
 EBOOK_TESTS |= M4B_TEST
 M4A_SPLIT_TEST = {("ru.nyxor.bookfetch.M4bM4aSplitTest", "splitAacChaptersFromSnapshotAndDiscardIncompleteSets")}
+M4A_SPLIT_TEST.add(("ru.nyxor.bookfetch.Id3M4aSplitTest", "splitMp3IntoAacChaptersAndDiscardIncompleteSets"))
 M4A_SPLIT_TEST |= {("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", name) for name in (
     "m4aChaptersKeepSnapshotAcrossProfileEditAndRetry",
     "untrustedM4aChaptersLeaveOriginalAvailable",

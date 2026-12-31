@@ -25,7 +25,8 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
         val ctx = currentCoroutineContext()
         ctx.ensureActive()
-        if (!mp3Native || !source.extension.equals("mp3", true) || selection.supportedMode != AudioSaveMode.MP3_CHAPTERS)
+        val mp3Output = mp3Native && selection.supportedMode == AudioSaveMode.MP3_CHAPTERS
+        if (!source.extension.equals("mp3", true) || (!mp3Output && selection.m4aChapterBitrate == null))
             throw EpubFailure("audio_transcode_unsupported")
         return EmbeddedChapterSplitter.split(source, selection, directory, progress, validateMp3) { ctx.ensureActive() }
     }
@@ -55,8 +56,17 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
 
         val ctx = currentCoroutineContext()
         ctx.ensureActive()
-        if (target.layout == AudioLayout.CHAPTERS && files.single().extension.equals("m4b", true))
-            return EmbeddedChapterSplitter.split(files.single(), selection, mergeDir, progress, validateMp3) { ctx.ensureActive() }
+        if (target.layout == AudioLayout.CHAPTERS) {
+            // A chapter request must never fall through to whole-book conversion.
+            val source = files.single()
+            return when {
+                source.extension.equals("mp3", true) ->
+                    splitId3Chapters(source, selection, mergeDir, progress, validateMp3)
+                source.extension.equals("m4b", true) ->
+                    EmbeddedChapterSplitter.split(source, selection, mergeDir, progress, validateMp3) { ctx.ensureActive() }
+                else -> throw EpubFailure("audio_transcode_unsupported")
+            }
+        }
         val received = TransferBytes.sum(files.map { it.length() })
         if (!mergeDir.mkdir()) throw EpubFailure("audio_metadata")
         val staging = File(mergeDir, "01.m4a")
