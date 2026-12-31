@@ -13,7 +13,9 @@ internal interface PcmWriter : java.io.Closeable {
 
 /** Split one continuous decode. A boundary belongs to the next chapter, even inside a PCM buffer. */
 internal object EmbeddedChapterSplitter {
-    suspend fun split(source: File, selection: AudioSelection, directory: File,
+    enum class Table { NERO, ID3 }
+
+    suspend fun split(source: File, table: Table, selection: AudioSelection, directory: File,
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit,
         check: () -> Unit): ProcessedAudio {
         val bitrate = selection.target.aacBitrateBps
@@ -22,7 +24,7 @@ internal object EmbeddedChapterSplitter {
             selection.target.layout == AudioLayout.CHAPTERS && bitrate != null -> "m4a"
             else -> throw EpubFailure("audio_transcode_unsupported")
         }
-        val id3 = if (source.extension.equals("mp3", true)) Id3Chapters.read(source, check) else null
+        val id3 = if (table == Table.ID3) Id3Chapters.read(source, check) else null
         val markers = id3?.markers ?: AudioTags.neroChapters(source, check)
         val outputs = markers.indices.map { File(directory, AudioOutput.chapterName(it + 1, markers.size, extension)) }
         val scratch = File(directory, "encoding.$extension")

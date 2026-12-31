@@ -49,6 +49,32 @@ class AudioTagsTest {
         }
     }
 
+    @Test fun neroTableRequiresOneUnambiguousMovieAndMediaData() {
+        val source = File("src/androidTest/assets/nero-chapters.m4a").readBytes()
+        val text = source.toString(Charsets.ISO_8859_1)
+        val file = temp.newFile("verified.bin")
+        file.writeBytes(source)
+        val markers = AudioTags.neroChapters(file) {}
+        assertEquals(listOf(0L, 777006L, 1696009L), markers.map { it.startUs })
+        assertEquals(listOf("Увертюра", "Second chapter", "Финал"), markers.map { it.title })
+        val chpl = text.lastIndexOf("chpl") - 4
+        val duplicate = source + source.copyOfRange(chpl, source.size)
+        val data = ByteBuffer.wrap(duplicate)
+        for (box in listOf("moov", "udta")) {
+            val pos = text.lastIndexOf(box) - 4
+            data.putInt(pos, data.getInt(pos) + source.size - chpl)
+        }
+        fun without(box: String) = source.clone().apply {
+            ByteBuffer.wrap(this).putInt(text.lastIndexOf(box), 0x66726565) // free
+        }
+        for (bytes in listOf(duplicate, without("ftyp"), without("mdat"), without("trak"), without("chpl"))) {
+            file.writeBytes(bytes)
+            assertEquals("audio_chapters_missing_or_invalid", assertThrows(EpubFailure::class.java) {
+                AudioTags.neroChapters(file) {}
+            }.code)
+        }
+    }
+
     @Test fun realM4bChapterTableMatchesTimelineAndPreservesAudio() {
         // Mandatory host fixture: no credentials or provider media.
         val source = File(temp.newFolder(),"01.m4a")

@@ -25,10 +25,9 @@ internal object LocalPcmDecoder {
     /** Original M4B containers may also contain cover or chapter tracks.
      * Select exactly one AAC track; never decode an encrypted or ambiguous source.
      * Other input formats retain their existing single-track requirement. */
-    private fun audioTrack(extractor: MediaExtractor, source: File): Int {
+    private fun audioTrack(extractor: MediaExtractor, allowAuxiliaryTracks: Boolean): Int {
         if (extractor.drmInitData != null) throw EpubFailure("protected")
-        val m4b = source.extension.equals("m4b", ignoreCase = true)
-        if (!m4b) {
+        if (!allowAuxiliaryTracks) {
             require(extractor.trackCount == 1)
             if (extractor.getCasInfo(0) != null) throw EpubFailure("protected")
             return 0
@@ -44,12 +43,12 @@ internal object LocalPcmDecoder {
 
     /** Walk packet timestamps without decoding or buffering the entire source.
      * Use a separate extractor so the actual decode always begins at the start. */
-    private fun packetDurationUs(source: File, check: () -> Unit): Long? {
+    private fun packetDurationUs(source: File, allowAuxiliaryTracks: Boolean, check: () -> Unit): Long? {
         val scan = MediaExtractor()
         try {
             check()
             scan.setDataSource(source.absolutePath)
-            val track = audioTrack(scan, source)
+            val track = audioTrack(scan, allowAuxiliaryTracks)
             scan.selectTrack(track)
             val timeline = Mp3PacketTimeline()
             var packets = 0
@@ -71,7 +70,9 @@ internal object LocalPcmDecoder {
         var codec: MediaCodec? = null
         try {
             extractor.setDataSource(source.absolutePath)
-            val track = audioTrack(extractor, source)
+            // Embedded Nero timelines require exactly one track even when the file is named .m4b.
+            val allowAuxiliaryTracks = prepareAacBook == null && !mp3InputOnly && source.extension.equals("m4b", true)
+            val track = audioTrack(extractor, allowAuxiliaryTracks)
             val input = extractor.getTrackFormat(track)
             val mime = requireNotNull(input.getString(MediaFormat.KEY_MIME))
             if (mp3InputOnly && mime != MediaFormat.MIMETYPE_AUDIO_MPEG) throw EpubFailure("audio_transcode_unsupported")
@@ -89,7 +90,7 @@ internal object LocalPcmDecoder {
                     }) throw EpubFailure("audio_transcode_unsupported")
                 prepareAacBook(requireNotNull(sourcePcm), declaredDuration)
             }
-            val measuredDuration = try { packetDurationUs(source,check) }
+            val measuredDuration = try { packetDurationUs(source, allowAuxiliaryTracks, check) }
                 catch (e: CancellationException) { throw e }
                 catch (e: EpubFailure) { throw e }
                 catch (_: Exception) { check(); null }

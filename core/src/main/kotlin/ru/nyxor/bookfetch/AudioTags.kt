@@ -489,6 +489,8 @@ object AudioTags {
             fun Top.children() = childHeaders(input, this, check)
             fun List<Top>.one(kind: String) = singleOrNull { it.kind == kind } ?: throw Unsupported()
             val top = topHeaders(input, check, readingChapters = true)
+            val type = top.one("ftyp")
+            valid(type.size - type.header >= 8 && top.any { it.kind == "mdat" && it.size > it.header })
             valid(top.none { it.kind == "moof" || it.kind == "sidx" })
             val movie = top.one("moov").children()
             valid(movie.none { it.kind == "mvex" })

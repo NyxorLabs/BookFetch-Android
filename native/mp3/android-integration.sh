@@ -235,6 +235,26 @@ pull_m4a_chapters() {
         done
     done
 }
+pull_nero_m4a() {
+    local profile file ext
+    local profiles=(aac64000 aac96000 aac128000)
+    if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
+        profiles+=(cbr64 cbr96 cbr128 vbr2 vbr4 vbr6 vbr8)
+    fi
+    mkdir -p "$OUT/nero-m4a"
+    timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat files/nero-m4a/book.m4a > "$OUT/nero-m4a/book.m4a"
+    cmp app/src/androidTest/assets/nero-chapters.m4a "$OUT/nero-m4a/book.m4a"
+    for profile in "${profiles[@]}"; do
+        ext=mp3
+        if [[ "$profile" == aac* ]]; then ext=m4a; fi
+        mkdir -p "$OUT/nero-m4a/$profile"
+        for file in 01 02 03; do
+            timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/nero-m4a/$profile/$file.$ext" \
+                > "$OUT/nero-m4a/$profile/$file.$ext"
+            test -s "$OUT/nero-m4a/$profile/$file.$ext"
+        done
+    done
+}
 pull_m4b_queue_book() {
     # The fixture is owned by the debug app. Android 11 restricts adb shell access
     # to app-specific external storage, so stream only this synthetic file as the app.
@@ -245,7 +265,7 @@ pull_m4b_queue_book() {
 }
 if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.Id3SplitTest,ru.nyxor.bookfetch.LitresId3QueueTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest,ru.nyxor.bookfetch.Id3M4aSplitTest,ru.nyxor.bookfetch.M4bM4aSplitTest' \
+        -e class 'ru.nyxor.bookfetch.LitresAacQueueTest#savesChapteredM4bAndRejectsUnnamedOrIncompatibleSources,ru.nyxor.bookfetch.LitresAacQueueTest#cancelChapteredM4bAfterEncodingDoesNotPublish,ru.nyxor.bookfetch.M4bSplitTest,ru.nyxor.bookfetch.Id3SplitTest,ru.nyxor.bookfetch.LitresId3QueueTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest,ru.nyxor.bookfetch.Id3M4aSplitTest,ru.nyxor.bookfetch.M4bM4aSplitTest,ru.nyxor.bookfetch.NeroM4aSplitTest' \
         "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/m4b-queue-instrumentation.txt"
     python3 native/mp3/instrumentation_report.py "$OUT/m4b-queue-instrumentation.txt" \
         "$OUT/m4b-queue-instrumentation-summary.json" m4b-queue
@@ -260,12 +280,13 @@ if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     done
     pull_m4b_queue_book
     pull_m4a_chapters
+    pull_nero_m4a
     "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-m4b-queue/encoder.txt"
     exit 0
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.AacM4bTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.LitresZipProcessingTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.AudioSourceExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest,ru.nyxor.bookfetch.Id3M4aSplitTest,ru.nyxor.bookfetch.M4bM4aSplitTest,ru.nyxor.bookfetch.LitresId3QueueTest#id3M4aRetainsBitrateAcrossCancelEditAndRetry,ru.nyxor.bookfetch.LitresId3QueueTest#untrustedId3M4aRejectsBeforePublication,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#m4aChaptersKeepSnapshotAcrossProfileEditAndRetry,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#untrustedM4aChaptersLeaveOriginalAvailable' \
+        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.AacM4bTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.LitresZipProcessingTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.AudioSourceExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest,ru.nyxor.bookfetch.Id3M4aSplitTest,ru.nyxor.bookfetch.M4bM4aSplitTest,ru.nyxor.bookfetch.NeroM4aSplitTest#splitAacFromNeroM4a,ru.nyxor.bookfetch.LitresId3QueueTest#id3M4aRetainsBitrateAcrossCancelEditAndRetry,ru.nyxor.bookfetch.LitresId3QueueTest#untrustedId3M4aRejectsBeforePublication,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#m4aChaptersKeepSnapshotAcrossProfileEditAndRetry,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#untrustedM4aChaptersLeaveOriginalAvailable' \
         ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
         | tee "$OUT/ebook-instrumentation.txt"
     # Controlled layout fixtures emit only synthetic geometry, never account data.
@@ -277,6 +298,7 @@ if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 60 "$ADB" pull "/sdcard/Android/data/$PACKAGE/files/aac-m4b" "$OUT/aac-m4b"
     pull_m4b_queue_book
     pull_m4a_chapters
+    pull_nero_m4a
     for fixture in zip-m4b zip-queue-m4b; do
         mkdir -p "$OUT/$fixture"
         timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/$fixture/book.m4b" > "$OUT/$fixture/book.m4b"

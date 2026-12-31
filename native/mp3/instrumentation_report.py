@@ -161,6 +161,7 @@ M4A_SPLIT_TEST |= {("ru.nyxor.bookfetch.LitresId3QueueTest", name) for name in (
     "id3M4aRetainsBitrateAcrossCancelEditAndRetry",
     "untrustedId3M4aRejectsBeforePublication",
 )}
+M4A_SPLIT_TEST.add(("ru.nyxor.bookfetch.NeroM4aSplitTest", "splitAacFromNeroM4a"))
 EBOOK_TESTS |= M4A_SPLIT_TEST
 EXPECTED |= M4B_TEST
 M4B_QUEUE_TESTS = {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (
@@ -263,6 +264,7 @@ def main():
             ("ru.nyxor.bookfetch.LitresId3QueueTest", "multipleMp3InputsKeepTheirOwnChaptersAndRejectId3Request"),
             ("ru.nyxor.bookfetch.Id3SplitTest", "splitOrderedMp3AndDiscardIncompleteSets"),
             ("ru.nyxor.bookfetch.M4bSplitTest", "splitContinuousBookAndRejectUntrustedTables"),
+            ("ru.nyxor.bookfetch.NeroM4aSplitTest", "splitCbrAndVbrFromNeroM4a"),
         }, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "audio":
         audio = {
