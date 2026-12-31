@@ -97,7 +97,7 @@ internal fun AudioProfileFields(value: AudioSelection, onChange: (AudioSelection
         onChange(value.copy(target=it))
     }
     if (value.m4aChapterBitrate != null) {
-        Text(stringResource(R.string.audio_m4a_chapters_note),style=MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.audio_m4a_profile_note),style=MaterialTheme.typography.bodySmall)
     } else if (value.mode.transcodes) {
         Text(stringResource(R.string.audio_encoding),style=MaterialTheme.typography.titleSmall)
         AudioChoice(mp3EncodingLabel(value.encoding),Mp3Encoding.entries.toList(),{mp3EncodingLabel(it)},selected=value.encoding) {

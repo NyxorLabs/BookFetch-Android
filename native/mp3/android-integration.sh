@@ -225,9 +225,9 @@ if [[ "${BOOKFETCH_MIGRATION_ONLY:-0}" == 1 ]]; then
 fi
 pull_m4a_chapters() {
     local fixture file input
-    for fixture in split-m4a queue-split-m4a split-id3-m4a; do
+    for fixture in split-m4a queue-split-m4a split-id3-m4a queue-split-id3-m4a; do
         input=book.m4b
-        if [[ "$fixture" == split-id3-m4a ]]; then input=book.mp3; fi
+        if [[ "$fixture" == *split-id3-m4a ]]; then input=book.mp3; fi
         mkdir -p "$OUT/$fixture"
         for file in "$input" 01.m4a 02.m4a 03.m4a; do
             timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat "files/$fixture/$file" > "$OUT/$fixture/$file"
@@ -265,7 +265,7 @@ if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then
     timeout 240 "$ADB" shell am instrument -w -r \
-        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.AacM4bTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.LitresZipProcessingTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.AudioSourceExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest,ru.nyxor.bookfetch.Id3M4aSplitTest,ru.nyxor.bookfetch.M4bM4aSplitTest,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#m4aChaptersKeepSnapshotAcrossProfileEditAndRetry,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#untrustedM4aChaptersLeaveOriginalAvailable' \
+        -e class 'ru.nyxor.bookfetch.AacM4aTest,ru.nyxor.bookfetch.AacM4bTest,ru.nyxor.bookfetch.LitresAacQueueTest,ru.nyxor.bookfetch.LitresZipProcessingTest,ru.nyxor.bookfetch.AudioIntegrationTest#actualRoomVersion8DatabaseMigratesWithoutLosingJobs,ru.nyxor.bookfetch.OriginalEbookIntegrationTest,ru.nyxor.bookfetch.EbookExportDialogTest,ru.nyxor.bookfetch.AudioSourceExportDialogTest,ru.nyxor.bookfetch.EbookFormatMigrationTest,ru.nyxor.bookfetch.SingleFileStorageTest#customSingleFilePathsPreserveBytesAndCollisionSuffix,ru.nyxor.bookfetch.SingleFileStorageTest#customAudioGroupsPreserveOrderedBytesAndUniqueNames,ru.nyxor.bookfetch.SavedBookAccessTest,ru.nyxor.bookfetch.LibraryDownloadActionsTest,ru.nyxor.bookfetch.DownloadCardTest,ru.nyxor.bookfetch.SavedOutputPresenceTest,ru.nyxor.bookfetch.CompactSettingsTest,ru.nyxor.bookfetch.UnifiedSearchD07Test,ru.nyxor.bookfetch.DownloadFailureTest,ru.nyxor.bookfetch.Id3M4aSplitTest,ru.nyxor.bookfetch.M4bM4aSplitTest,ru.nyxor.bookfetch.LitresId3QueueTest#id3M4aRetainsBitrateAcrossCancelEditAndRetry,ru.nyxor.bookfetch.LitresId3QueueTest#untrustedId3M4aRejectsBeforePublication,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#m4aChaptersKeepSnapshotAcrossProfileEditAndRetry,ru.nyxor.bookfetch.LitresM4bSplitQueueTest#untrustedM4aChaptersLeaveOriginalAvailable' \
         ru.nyxor.bookfetch.test/androidx.test.runner.AndroidJUnitRunner \
         | tee "$OUT/ebook-instrumentation.txt"
     # Controlled layout fixtures emit only synthetic geometry, never account data.

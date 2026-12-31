@@ -207,6 +207,7 @@ jobs:
       - name: Decode M4A chapters and compare with the M4B and ID3 MP3 timelines
         run: |
           python3 scripts/verify_m4a_split.py --id3 "$RUNNER_TEMP/bookfetch-emulator/split-id3-m4a"
+          python3 scripts/verify_m4a_split.py --id3 "$RUNNER_TEMP/bookfetch-emulator/queue-split-id3-m4a"
           python3 scripts/verify_m4a_split.py "$RUNNER_TEMP/bookfetch-emulator/split-m4a"
           python3 scripts/verify_m4a_split.py "$RUNNER_TEMP/bookfetch-emulator/queue-split-m4a"
       - name: Fully decode and measure the synthetic AAC-LC outputs
@@ -249,6 +250,7 @@ jobs:
             ${{ runner.temp }}/bookfetch-emulator/aac-queue/
             ${{ runner.temp }}/bookfetch-emulator/aac-m4b/
             ${{ runner.temp }}/bookfetch-emulator/split-id3-m4a/
+            ${{ runner.temp }}/bookfetch-emulator/queue-split-id3-m4a/
             ${{ runner.temp }}/bookfetch-emulator/split-m4a/
             ${{ runner.temp }}/bookfetch-emulator/queue-split-m4a/
             ${{ runner.temp }}/bookfetch-emulator/aac-m4b-queue/

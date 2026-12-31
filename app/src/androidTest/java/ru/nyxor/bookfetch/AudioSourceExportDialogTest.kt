@@ -56,6 +56,23 @@ class AudioSourceExportDialogTest {
         confirm.performClick()
         assertEquals(single to AudioSelection(), selection.get())
 
+        val original = context.getString(R.string.audio_profile_original)
+        compose.onNodeWithText(original).performScrollTo().performClick()
+        compose.onNodeWithText(context.getString(R.string.audio_id3_m4a_chapters, 128)).performScrollTo().performClick()
+        confirm.performClick()
+        assertEquals(single to AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.CHAPTERS, 128000),
+            splitId3 = true), selection.get())
+        compose.onNodeWithTag("audio-aac-64").performScrollTo().performClick()
+        confirm.performClick()
+        assertEquals(single to AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.BOOK, 64000)),
+            selection.get())
+        compose.onNodeWithTag("audio-source-$multi").performScrollTo().performClick()
+        confirm.performClick()
+        assertEquals(multi to AudioSelection(), selection.get())
+        compose.onNodeWithTag("audio-source-$single").performScrollTo().performClick()
+        confirm.performClick()
+        assertEquals(single to AudioSelection(), selection.get())
+
         compose.onNodeWithTag("audio-source-$book").performScrollTo().performClick()
         compose.onNodeWithText(context.getString(R.string.audio_source_m4b_keep)).performScrollTo().performClick()
         val byChapter = context.getString(R.string.audio_m4a_chapters_bitrate, 128)

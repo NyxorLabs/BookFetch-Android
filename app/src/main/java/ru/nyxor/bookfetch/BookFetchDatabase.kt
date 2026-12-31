@@ -63,7 +63,7 @@ internal data class AudioJobFields(val merge: Boolean, val container: String?, v
 internal fun AudioSelection.jobFields(provider: String, variant: String?): AudioJobFields? {
     if (splitId3 && !AudioProfiles.isLitresMp3(provider, variant)) return null
     if (m4aChapterBitrate != null) {
-        if (!AudioProfiles.allowsM4aChapters(provider, variant) || target !in AudioProfiles.m4aChapterTargets)
+        if (target !in AudioProfiles.m4aChapterTargets || (!splitId3 && !AudioProfiles.allowsM4aChapters(provider, variant)))
             return null
         return AudioJobFields(false, "m4a", null)
     }

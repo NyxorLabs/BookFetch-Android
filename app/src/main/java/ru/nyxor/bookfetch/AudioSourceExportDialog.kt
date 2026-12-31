@@ -54,7 +54,7 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
     val allProfileIds = AudioProfiles.builtIn.keys + settings.audioProfiles.map { it.id }
     // Keep an explicit ID3 action separate from the profile for already split files.
     var id3Choice by remember(provider, book.id, selected) { mutableStateOf<String?>(null) }
-    val canSplitId3 = BuildConfig.MP3_NATIVE && AudioProfiles.isLitresMp3(provider.id, selected) &&
+    val canSplitId3 = AudioProfiles.isLitresMp3(provider.id, selected) &&
         options.singleOrNull { it.id == selected }?.chapters == 1
     val mp3Choices = linkedMapOf<String, AudioSelection>()
     val mp3Labels = linkedMapOf<String, String>()
@@ -71,9 +71,24 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                 else stringResource(R.string.audio_source_custom_output, mp3Labels.getValue(id), label)
         }
     }
+    if (canSplitId3) {
+        for (target in AudioProfiles.m4aChapterTargets) {
+            val key = "id3:m4a:${target.aacBitrateBps}"
+            val output = AudioSelection(target, splitId3 = true)
+            mp3Choices[key] = output
+            mp3Labels[key] = id3M4aLabel(output)
+        }
+        for (profile in settings.audioProfiles) {
+            if (profile.selection.target !in AudioProfiles.m4aChapterTargets) continue
+            val key = "id3:${profile.id}"
+            val output = profile.selection.copy(splitId3 = true).forJob()
+            mp3Choices[key] = output
+            mp3Labels[key] = stringResource(R.string.audio_source_custom_output, profile.name, id3M4aLabel(output))
+        }
+    }
     val mp3Id = id3Choice?.takeIf { it in mp3Choices } ?: profileId.takeIf { it in mp3Choices } ?: AudioProfiles.DEFAULT
     val mp3Selection = mp3Choices.getValue(mp3Id)
-    // Source-specific presets never appear as global defaults or for MP3 / ZIP sources.
+    // M4B inputs use their own chapter table and keep the original by default.
     val splitM4a = AudioProfiles.allowsM4aChapters(provider.id, selected) &&
         options.singleOrNull { it.id == selected }?.chapters == 1
     val m4bChoices = linkedMapOf(AudioProfiles.DEFAULT to AudioSelection(AudioSaveMode.M4B))
@@ -200,9 +215,11 @@ internal fun AudioSourceExportDialog(provider: BookProvider, book: BookReference
                                 aacBitrate = null
                             }
                             if (aacOutput == null) {
-                                if (mp3Selection.splitId3)
-                                    Text(stringResource(R.string.audio_id3_chapters_note), style=MaterialTheme.typography.bodySmall)
-                                else AudioProfileSummary(mp3Selection)
+                                if (mp3Selection.splitId3) {
+                                    val note = if (mp3Selection.m4aChapterBitrate != null) R.string.audio_id3_m4a_note
+                                        else R.string.audio_id3_chapters_note
+                                    Text(stringResource(note), style=MaterialTheme.typography.bodySmall)
+                                } else AudioProfileSummary(mp3Selection)
                             }
                         } else if (!canConvertZip) {
                             Text(stringResource(R.string.audio_source_zip_original))

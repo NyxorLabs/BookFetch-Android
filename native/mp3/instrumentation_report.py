@@ -157,6 +157,10 @@ M4A_SPLIT_TEST |= {("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", name) for name
     "m4aChaptersKeepSnapshotAcrossProfileEditAndRetry",
     "untrustedM4aChaptersLeaveOriginalAvailable",
 )}
+M4A_SPLIT_TEST |= {("ru.nyxor.bookfetch.LitresId3QueueTest", name) for name in (
+    "id3M4aRetainsBitrateAcrossCancelEditAndRetry",
+    "untrustedId3M4aRejectsBeforePublication",
+)}
 EBOOK_TESTS |= M4A_SPLIT_TEST
 EXPECTED |= M4B_TEST
 M4B_QUEUE_TESTS = {("ru.nyxor.bookfetch.LitresAacQueueTest", name) for name in (

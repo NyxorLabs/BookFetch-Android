@@ -62,6 +62,38 @@ class ProviderDownloadRequestTest {
         }
     }
 
+    @Test fun id3SnapshotsRetainSourceCodecAndBitrateOnRetry() {
+        val old = """{"version":2,"chapterSource":"ID3","codec":"MP3","container":"MP3","layout":"CHAPTERS","mp3Encoding":"cbr64"}"""
+        val row = DownloadJobEntity("job","litres","10","Book",createdAt=1, bookKind=BookKind.AUDIO,
+            audioQuality="standard_quality_mp3", audioContainer="mp3", audioEncoding="cbr64", audioSnapshot=old)
+        assertEquals(AudioSelection(AudioSaveMode.MP3_CHAPTERS, Mp3Encoding.CBR64).copy(splitId3=true),
+            row.toProviderDownloadRequest().audioOutput)
+        val profile = AudioSelection(AudioTarget(AudioCodec.AAC, AudioContainer.M4A, AudioLayout.CHAPTERS, 96000))
+        val split = profile.copy(splitId3=true)
+        val json = split.copy(encoding=Mp3Encoding.CBR64).forJob().toJson()
+        assertEquals("ID3", json.getString("chapterSource"))
+        assertEquals(96000, json.getInt("aacBitrateBps"))
+        assertFalse(json.has("mp3Encoding"))
+        val queued = row.copy(audioSnapshot=json.toString())
+        assertNotEquals(DownloadVariant.of(row), DownloadVariant.of(queued))
+        for (variant in listOf("standard_quality_mp3","standard_quality_mp3_64kbps")) {
+            val request = QueueStates.reset(queued.copy(audioQuality=variant)).toProviderDownloadRequest()
+            assertEquals(split, request.audioOutput)
+            assertFalse(request.mergeAudio)
+            assertEquals("m4a", request.audioContainer)
+            assertNull(request.audioEncoding)
+        }
+        for (invalid in listOf(queued.copy(audioQuality="mobile_version_mp4"), queued.copy(audioQuality="zip_with_mp3"),
+            queued.copy(providerId="yandex"), queued.copy(audioSnapshot=profile.toJson().toString()),
+            queued.copy(audioSnapshot=split.toJson().put("aacBitrateBps",1).toString()))) {
+            assertThrows(EpubFailure::class.java) { invalid.toProviderDownloadRequest() }
+        }
+        assertThrows(IllegalArgumentException::class.java) { AudioSelection.fromJson(split.toJson().put("layout","BOOK")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            AudioSelection.fromJson(split.toJson().apply { remove("aacBitrateBps") })
+        }
+    }
+
     @Test fun preservesAllTransferInputs() {
         val row = DownloadJobEntity("job","another","opaque","Title",createdAt=1,
             state="PAUSED", bytesDownloaded=123, exportAuthorized=true, coverUrl="https://example.org/cover",

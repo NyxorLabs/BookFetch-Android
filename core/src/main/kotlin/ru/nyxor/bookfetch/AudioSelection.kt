@@ -25,7 +25,7 @@ data class AudioTarget(val codec: AudioCodec, val container: AudioContainer, val
  * A queue snapshot contains only settings which affect the selected output. */
 data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = Mp3Encoding.CBR96,
     val splitId3: Boolean = false) {
-    init { require(!splitId3 || target == AudioSaveMode.MP3_CHAPTERS.target) }
+    init { require(!splitId3 || target == AudioSaveMode.MP3_CHAPTERS.target || m4aChapterBitrate != null) }
 
     constructor(mode: AudioSaveMode = AudioSaveMode.CHAPTERS, encoding: Mp3Encoding = Mp3Encoding.CBR96)
         : this(mode.target, encoding)
@@ -47,7 +47,7 @@ data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = M
 
     fun available(native: Boolean) = supportedMode?.let { !it.transcodes || native } == true
 
-    fun forJob() = if (target.codec == AudioCodec.MP3) this else AudioSelection(target)
+    fun forJob() = if (target.codec == AudioCodec.MP3) this else AudioSelection(target, splitId3 = splitId3)
 
     fun toJson(): JSONObject = JSONObject().apply {
         // Old readers must not silently process a book as a single pre-split chapter.
@@ -71,10 +71,9 @@ data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = M
                 ?: throw IllegalArgumentException("Invalid AAC bitrate") else null
             val target = AudioTarget(codec, AudioContainer.valueOf(json.getString("container")),
                 AudioLayout.valueOf(json.getString("layout")), bitrate)
-            require(!splitId3 || codec == AudioCodec.MP3)
             return if (codec == AudioCodec.MP3)
                 AudioSelection(target, requireNotNull(Mp3Encoding.fromStored(json.getString("mp3Encoding"))), splitId3)
-            else AudioSelection(target)
+            else AudioSelection(target, splitId3 = splitId3)
         }
 
         fun fromLegacyJob(merge: Boolean, container: String?, encoding: String?): AudioSelection? {

@@ -92,10 +92,15 @@ internal class LitresAudioChapters(
             val plan = retryAudioNetwork { resolve(job.bookId, null, variant) }
             val chapters = plan.chapters
             val output = job.audioOutput
-            if (output?.splitId3 == true && (!AudioProfiles.isLitresMp3(job.providerId, variant) ||
-                    chapters.singleOrNull()?.mime != "audio/mpeg" || job.mergeAudio ||
-                    job.audioContainer != "mp3" || job.audioEncoding != output.encoding.stored))
-                throw EpubFailure("audio_transcode_unsupported")
+            val splitAac = output?.m4aChapterBitrate != null
+            if (output?.splitId3 == true) {
+                val validOutput = if (splitAac)
+                    output.target in AudioProfiles.m4aChapterTargets && job.audioContainer == "m4a" && job.audioEncoding == null
+                else job.audioContainer == "mp3" && job.audioEncoding == output.encoding.stored
+                if (!AudioProfiles.isLitresMp3(job.providerId, variant) ||
+                    chapters.singleOrNull()?.mime != "audio/mpeg" || job.mergeAudio || !validOutput)
+                    throw EpubFailure("audio_transcode_unsupported")
+            }
             val aacMode = output?.mp3ToAacBookMode
             val zip = variant == FoundationAudioExport.ZIP_VARIANT
             if (aacMode != null && !zip) {
@@ -110,8 +115,8 @@ internal class LitresAudioChapters(
             catch (_: IllegalArgumentException) { throw EpubFailure("audio_invalid") }
             val owner = LitresAudioCacheIdentity.owner(plan.session.accountId, job.bookId)
             val m4b = variant == FoundationAudioExport.M4B_VARIANT
-            val splitAac = job.audioOutput?.m4aChapterBitrate != null
-            if (splitAac && (!m4b || job.audioContainer != "m4a")) throw EpubFailure("audio_manifest")
+            if (splitAac && output?.splitId3 != true && (!m4b || job.audioContainer != "m4a"))
+                throw EpubFailure("audio_manifest")
             val m4bOutputValid = when (job.audioContainer) {
                 "m4a" -> splitAac && !job.mergeAudio && job.audioEncoding == null
                 "m4b" -> job.mergeAudio && job.audioEncoding == null

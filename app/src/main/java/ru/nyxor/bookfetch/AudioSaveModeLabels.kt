@@ -10,9 +10,14 @@ internal val DownloadJobEntity.transcodeProgressLabel: Int get() =
     if (isM4aChapters) R.string.audio_aac_progress else R.string.audio_transcode_progress
 
 @Composable
+internal fun id3M4aLabel(output: AudioSelection) =
+    stringResource(R.string.audio_id3_m4a_chapters, requireNotNull(output.m4aChapterBitrate) / 1000)
+
+@Composable
 internal fun audioJobOutputLabel(job: DownloadJobEntity): String {
     val output = runCatching { job.audioOutput() }.getOrNull()
-    if (output?.splitId3 == true) return stringResource(R.string.audio_id3_chapters)
+    if (output?.splitId3 == true) return if (output.m4aChapterBitrate != null) id3M4aLabel(output)
+        else stringResource(R.string.audio_id3_chapters)
     val rate = output?.m4aChapterBitrate
     return if (rate != null) stringResource(R.string.audio_m4a_chapters_bitrate, rate / 1000)
     else stringResource(audioSaveModeLabel(AudioSaveMode.fromStored(job.mergeAudio, job.audioContainer)))
