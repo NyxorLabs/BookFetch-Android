@@ -16,10 +16,9 @@ import okhttp3.*
 import org.json.JSONObject
 
 /** Authorized original chapter files; no stream reconstruction or decryption. */
-internal class YandexAudioDownloader(context: Context, private val account: YandexIdAccount,
-    private val storage: DownloadStorage, private val cache: AudioChapterCache, private val mp3Native: Boolean) {
-    private val app = context.applicationContext
-    private val client = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
+internal class YandexAudioDownloader(context: Context, private val bookToken: suspend () -> String?,
+    private val storage: DownloadStorage, private val cache: AudioChapterCache, private val mp3Native: Boolean,
+    private val client: OkHttpClient = OkHttpClient.Builder().proxy(Proxy.NO_PROXY)
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> =
                 Dns.SYSTEM.lookup(hostname).filter(AudioExport::publicAddress)
@@ -28,6 +27,8 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.MINUTES).build()
+) {
+    private val app = context.applicationContext
 
     private fun request(url: HttpUrl, token: String, json: Boolean): Request = Request.Builder().url(url)
         .header("Accept-Encoding", "identity")
@@ -238,7 +239,7 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
             if (job.providerId != "yandex" || !job.bookId.startsWith("AudioBook:") ||
                 !uid.matches(Regex("[A-Za-z0-9_-]{1,160}"))) throw EpubFailure("unavailable")
             if (!storage.hasAccess(folder)) throw EpubFailure("folder")
-            val token = account.bookToken() ?: throw EpubFailure("auth")
+            val token = bookToken() ?: throw EpubFailure("auth")
             val staged = mutableListOf<File>()
             try {
                 progress(EpubProgress("metadata", job.bytesDownloaded, chaptersDone = job.chaptersDone,
@@ -258,6 +259,9 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 val playlist = if (book.optJSONObject("export")?.opt("allowed") == true) null
                     else fetch("audiobooks/$uid/playlists.json",16 * 1048576)
                 val chapters = AudioExport.chapters(book, playlist, AudioQuality.fromStored(job.audioQuality))
+                val nero = job.audioOutput?.takeIf { it.splitNero }
+                if (nero != null && chapters.singleOrNull()?.extension != "m4a")
+                    throw EpubFailure("audio_nero_source")
                 val owner = cache.prepare(job.id, YandexAudioCacheIdentity.owner(uid, token), chapters.size)
                 progress(EpubProgress("audio_cache_check", job.bytesDownloaded, chaptersDone = job.chaptersDone,
                     chaptersTotal = chapters.size, coverUrl = YandexCoverPolicy.sourceCover(root)))
@@ -329,6 +333,25 @@ internal class YandexAudioDownloader(context: Context, private val account: Yand
                 // The only new artwork is the already normalized provider cover.
                 val artwork = cover?.takeIf { it.length() in 4..AudioTags.MAX_ARTWORK.toLong() }
                     ?.readBytes()?.takeIf(AudioTags::supportsArtwork)
+                if (nero != null) {
+                    val directory = File(cache.partialFile(job.id).parentFile, "merged")
+                    try {
+                        val fields = AudioTags.fields(tagData, job.title, 1, 1).copy(artwork = artwork)
+                        val result = AudioProfileProcessor(cache, mp3Native).splitNeroChapters(
+                            staged.single(), nero, directory, fields, progress
+                        ) { file, check -> validateAudio(file, "mp3", check) }
+                        progress(EpubProgress("audio_metadata", received, chaptersDone = result.files.size,
+                            chaptersTotal = result.files.size, currentChapter = result.files.size))
+                        if (nero.m4aChapterBitrate != null) result.files.forEach { file ->
+                            validateAudio(file, "m4a") { ctx.ensureActive() }
+                        }
+                        progress(EpubProgress("save", received, chaptersDone = result.files.size,
+                            chaptersTotal = result.files.size))
+                        ctx.ensureActive()
+                        return@withContext storage.saveAudioFolder(folder, path, result.files, cover, tags,
+                            jobId = job.id, chapterTitles = result.chapterTitles) { ctx.ensureActive() }
+                    } finally { directory.deleteRecursively() }
+                }
                 val taggedDir = File(cache.partialFile(job.id).parentFile,"tagged")
                 if (!taggedDir.mkdir()) throw EpubFailure("audio_metadata")
                 val mergeDir = File(taggedDir.parentFile,"merged")

@@ -16,6 +16,9 @@ internal fun id3M4aLabel(output: AudioSelection) =
 @Composable
 internal fun audioJobOutputLabel(job: DownloadJobEntity): String {
     val output = runCatching { job.audioOutput() }.getOrNull()
+    if (output?.splitNero == true) return output.m4aChapterBitrate?.let {
+        stringResource(R.string.audio_nero_m4a, it / 1000)
+    } ?: stringResource(R.string.audio_nero_mp3)
     if (output?.splitId3 == true) return if (output.m4aChapterBitrate != null) id3M4aLabel(output)
         else stringResource(R.string.audio_id3_chapters)
     val rate = output?.m4aChapterBitrate

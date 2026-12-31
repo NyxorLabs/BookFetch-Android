@@ -17,7 +17,7 @@ internal object EmbeddedChapterSplitter {
 
     suspend fun split(source: File, table: Table, selection: AudioSelection, directory: File,
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit,
-        check: () -> Unit): ProcessedAudio {
+        tags: AudioTags.Fields?, check: () -> Unit): ProcessedAudio {
         val bitrate = selection.target.aacBitrateBps
         val extension = when {
             selection.target == AudioSaveMode.MP3_CHAPTERS.target -> "mp3"
@@ -37,7 +37,8 @@ internal object EmbeddedChapterSplitter {
             val active = writer ?: throw EpubFailure("audio_chapters_missing_or_invalid")
             writer = null
             active.use { it.finish() }
-            val fields = AudioTags.fields(JSONObject(), markers[index].title, index + 1, outputs.size)
+            val fields = tags?.copy(title = markers[index].title, track = index + 1, count = outputs.size)
+                ?: AudioTags.fields(JSONObject(), markers[index].title, index + 1, outputs.size)
             if (!AudioTags.write(scratch, outputs[index], fields, check = check) || !scratch.delete())
                 throw EpubFailure("audio_metadata")
             if (bitrate == null) validateMp3(outputs[index], check)

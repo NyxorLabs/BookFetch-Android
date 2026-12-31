@@ -155,6 +155,7 @@ interface BookProvider {
     val downloadKinds: Set<String> get() = emptySet()
     /** Whether the source offers more than one original audio quality. */
     val supportsAudioQualitySelection: Boolean get() = true
+    val supportsNeroChapterExport: Boolean get() = false
     val supportsAudioSourceVariants: Boolean get() = false
     fun acceptsAudioSourceVariant(id: String): Boolean = false
     suspend fun audioSourceVariants(bookId: String): List<AudioSourceVariant> = throw CatalogFailure("unavailable")

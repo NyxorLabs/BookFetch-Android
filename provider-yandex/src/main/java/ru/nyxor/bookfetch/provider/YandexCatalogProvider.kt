@@ -14,6 +14,7 @@ class YandexCatalogProvider(private val client: OkHttpClient,
     private val libraryEnabled: Boolean = false,
     private val bookToken: suspend () -> String? = { null }) : BookProvider {
     override val id = "yandex"
+    override val supportsNeroChapterExport = true
     override fun displayName(language: String) = if (language == "ru") "Яндекс Книги" else "Yandex Books"
     override val publicSearch = true
     override val supportsAccountLibrary get()=libraryEnabled

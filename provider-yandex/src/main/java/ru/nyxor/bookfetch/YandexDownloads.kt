@@ -12,7 +12,7 @@ class YandexDownloads(
     metadataHttp: OkHttpClient, mp3Native: Boolean
 ) {
     private val epub by lazy { YandexEpubDownloader(context, account, storage, partials) }
-    private val audio by lazy { YandexAudioDownloader(context, account, storage, audioCache, mp3Native) }
+    private val audio by lazy { YandexAudioDownloader(context, account::bookToken, storage, audioCache, mp3Native) }
     private val serial by lazy { YandexSerialDownloader(account, storage, serialCache, metadataHttp) }
 
     suspend fun download(job: ProviderDownloadRequest, folder: String?, progress: suspend (EpubProgress) -> Unit): SavedEpub {

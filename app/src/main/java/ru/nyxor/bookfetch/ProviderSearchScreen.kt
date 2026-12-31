@@ -471,6 +471,12 @@ internal fun ProviderSearchScreen(provider: BookProvider, imageLoader: ImageLoad
                     pending = null
                     startDownload(book, profile, AudioQuality.MAX, selectedComicFormat, audioSourceVariant = variant)
                 })
+        } else if (book.kind == BookKind.AUDIO && provider.supportsNeroChapterExport) {
+            SingleAudioExportDialog(book, settings.audioProfiles, selectedProfile, selectedQuality,
+                jobsByBook[book.providerId to book.id].orEmpty(), onClose = { pending = null }) { output, quality ->
+                pending = null
+                startDownload(book, output, quality, selectedComicFormat)
+            }
         } else {
             val existing=jobsByBook[book.providerId to book.id].orEmpty()
             val duplicate=pendingAlternate && existing.any { row ->

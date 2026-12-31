@@ -1,6 +1,6 @@
 import unittest
 
-from instrumentation_report import EXPECTED, SWITCH_TEST, EBOOK_TESTS, SAVED_ACCESS_TESTS, parse
+from instrumentation_report import YANDEX_NERO, EXPECTED, SWITCH_TEST, EBOOK_TESTS, SAVED_ACCESS_TESTS, parse
 
 
 def sample(items=None, fail=None, skip=None, omit=None, finish=True):
@@ -54,6 +54,11 @@ class InstrumentationReportTest(unittest.TestCase):
         self.assertIn(("ru.nyxor.bookfetch.SavedBookAccessTest", "originalZipUsesReadOnlyContentIntent"), EBOOK_TESTS)
         self.assertTrue(parse(sample(EBOOK_TESTS), EBOOK_TESTS, exact=True)["ok"])
         self.assertFalse(parse(sample(EBOOK_TESTS - SAVED_ACCESS_TESTS), EBOOK_TESTS, exact=True)["ok"])
+
+    def test_yandex_queue_requires_every_profile_and_failure_case(self):
+        self.assertTrue(parse(sample(YANDEX_NERO), YANDEX_NERO, exact=True)["ok"])
+        self.assertFalse(parse(sample(YANDEX_NERO, omit="vbrRetry"), YANDEX_NERO, exact=True)["ok"])
+        self.assertFalse(parse(sample(YANDEX_NERO, skip="invalidInputsNeverPublish"), YANDEX_NERO, exact=True)["ok"])
 
     def test_abort(self):
         self.assertFalse(parse(sample() + "\nINSTRUMENTATION_ABORTED: crash")["ok"])

@@ -475,7 +475,12 @@
     <string name="audio_source_m4b_chapters">MP3 по главам · %1$s</string>
     <string name="audio_source_m4b_chapters_note">Отдельный MP3 для каждой главы. Требуется встроенное оглавление Nero chpl версии 1.</string>
     <string name="audio_m4b_split_unsupported">Не удалось разделить этот M4B на MP3. Выберите оригинальный M4B или один MP3 в карточке книги.</string>
-    <string name="audio_m4a_profile_note">Для одной книги ЛитРес в M4B с оглавлением Nero chpl версии 1 или в MP3 с главами ID3 CHAP/CTOC. Для MP3 выберите разбиение по ID3 при скачивании.</string>
+    <string name="audio_nero_mp3">MP3 по встроенным главам M4A</string>
+    <string name="audio_nero_m4a">M4A по встроенным главам · AAC-LC, %1$d кбит/с</string>
+    <string name="audio_nero_note">Для разбиения по встроенным главам нужен один файл M4A (AAC-LC) с оглавлением Nero chpl v1. Проверим после загрузки. Если файл не подходит, разбиение остановится.</string>
+    <string name="audio_nero_source">Для разбиения нужен один M4A с дорожкой AAC-LC. Выберите оригинал или обработку по исходным файлам.</string>
+    <string name="audio_nero_invalid">В M4A нет достоверного оглавления Nero chpl v1. Можно скачать оригинал или сохранить книгу целиком.</string>
+    <string name="audio_m4a_profile_note">Для одного M4A Яндекс Книг или M4B ЛитРес с Nero chpl v1 либо MP3 ЛитРес с ID3 CHAP/CTOC. Выберите встроенные главы при скачивании.</string>
     <string name="audio_id3_m4a_chapters">M4A по встроенным главам ID3 · AAC-LC, %1$d кбит/с</string>
     <string name="audio_id3_m4a_note">Каждая глава будет сохранена отдельным M4A. Нужны метки CHAP и упорядоченная таблица CTOC. Между файлами возможны короткие паузы.</string>
     <string name="audio_id3_chapters">MP3 по встроенным главам ID3</string>

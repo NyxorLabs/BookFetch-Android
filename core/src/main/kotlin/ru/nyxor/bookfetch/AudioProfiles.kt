@@ -66,7 +66,7 @@ object AudioProfiles {
         name.none { it.isISOControl() }
 
     private fun valid(profile: AudioProfile) = idPattern.matches(profile.id) &&
-        !profile.selection.splitId3 && profile.id !in builtIn && validName(profile.name)
+        !profile.selection.splitId3 && !profile.selection.splitNero && profile.id !in builtIn && validName(profile.name)
 
     fun upsert(list: List<AudioProfile>, profile: AudioProfile): List<AudioProfile> {
         require(valid(profile))

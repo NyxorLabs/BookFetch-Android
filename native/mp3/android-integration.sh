@@ -282,6 +282,24 @@ if [[ "${BOOKFETCH_M4B_QUEUE_ONLY:-0}" == 1 ]]; then
     pull_m4a_chapters
     pull_nero_m4a
     "$ADB" logcat -d -s BookFetchAAC:I '*:S' > "$OUT/aac-m4b-queue/encoder.txt"
+    timeout 240 "$ADB" shell am instrument -w -r -e class ru.nyxor.bookfetch.YandexNeroQueueTest \
+        "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "$OUT/yandex-instrumentation.txt"
+    python3 native/mp3/instrumentation_report.py "$OUT/yandex-instrumentation.txt" \
+        "$OUT/yandex-instrumentation-summary.json" yandex-nero
+    book="$OUT/yandex-nero"
+    mkdir -p "$book"
+    timeout 60 "$ADB" exec-out run-as "$PACKAGE" cat files/yandex-nero/book.m4a > "$book/book.m4a"
+    cmp app/src/androidTest/assets/nero-chapters.m4a "$book/book.m4a"
+    for profile in aac64000 aac96000 aac128000 cbr96 vbr4; do
+        ext=mp3
+        if [[ "$profile" == aac* ]]; then ext=m4a; fi
+        mkdir -p "$book/$profile"
+        for name in '01 - Увертюра' '02 - Second chapter' '03 - Финал'; do
+            timeout 60 "$ADB" shell -T "run-as $PACKAGE cat 'files/yandex-nero/$profile/$name.$ext'" \
+                > "$book/$profile/$name.$ext"
+            test -s "$book/$profile/$name.$ext"
+        done
+    done
     exit 0
 fi
 if [[ "${BOOKFETCH_EBOOK_INTEGRATION:-0}" == 1 ]]; then

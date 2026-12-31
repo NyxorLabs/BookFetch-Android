@@ -26,6 +26,12 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio =
         splitBook(source, EmbeddedChapterSplitter.Table.NERO, selection, directory, progress, validateMp3)
 
+    /** Add book metadata during the single tagging pass, before finalizing the M4A content type. */
+    suspend fun splitNeroChapters(source: File, selection: AudioSelection, directory: File,
+        tags: AudioTags.Fields, progress: suspend (EpubProgress) -> Unit,
+        validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio =
+        splitBook(source, EmbeddedChapterSplitter.Table.NERO, selection, directory, progress, validateMp3, tags)
+
     /** Opt in only for a verified single MP3 book. An ordinary MP3 input may itself be one chapter. */
     suspend fun splitId3Chapters(source: File, selection: AudioSelection, directory: File,
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio =
@@ -33,14 +39,15 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
 
     private suspend fun splitBook(source: File, table: EmbeddedChapterSplitter.Table, selection: AudioSelection,
         directory: File, progress: suspend (EpubProgress) -> Unit,
-        validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
+        validateMp3: (File, () -> Unit) -> Unit, tags: AudioTags.Fields? = null): ProcessedAudio {
         val ctx = currentCoroutineContext()
         ctx.ensureActive()
         val mp3Output = mp3Native && selection.supportedMode == AudioSaveMode.MP3_CHAPTERS
         if ((!mp3Output && selection.m4aChapterBitrate == null) ||
+            (selection.splitNero && table != EmbeddedChapterSplitter.Table.NERO) ||
             (selection.splitId3 && table != EmbeddedChapterSplitter.Table.ID3))
             throw EpubFailure("audio_transcode_unsupported")
-        return EmbeddedChapterSplitter.split(source, table, selection, directory, progress, validateMp3) { ctx.ensureActive() }
+        return EmbeddedChapterSplitter.split(source, table, selection, directory, progress, validateMp3, tags) { ctx.ensureActive() }
     }
 
     /** Entry point for an immutable output selection. Existing callers can still use the mode overload. */
@@ -53,6 +60,10 @@ class AudioProfileProcessor(private val cache: AudioChapterCache, private val mp
     suspend fun process(jobId: String, owner: String, files: List<File>, keys: List<String>,
         chapterTitles: List<String>, selection: AudioSelection, mergeDir: File,
         progress: suspend (EpubProgress) -> Unit, validateMp3: (File, () -> Unit) -> Unit): ProcessedAudio {
+        if (selection.splitNero) {
+            if (files.size != 1 || keys.size != 1) throw EpubFailure("audio_transcode_unsupported")
+            return splitNeroChapters(files.single(), selection, mergeDir, progress, validateMp3)
+        }
         selection.supportedMode?.let { mode ->
             return process(jobId, owner, files, keys, mode, selection.encoding, mergeDir, progress, validateMp3)
         }

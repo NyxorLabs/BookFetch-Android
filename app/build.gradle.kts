@@ -35,6 +35,7 @@ android {
     sourceSets.getByName("main").java.srcDir("src/providers/$providerSet/java")
     sourceSets.getByName("main").res.srcDir("src/providers/$providerResources/res")
     if (withLitres) sourceSets.getByName("androidTest").java.srcDir("src/providers/litres/androidTest")
+    if (withYandex) sourceSets.getByName("androidTest").java.srcDir("src/providers/yandex/androidTest")
     if (withYandex) sourceSets.getByName("test").java.srcDir("src/providers/yandex/test")
     if (mp3NativeDir != null) {
         sourceSets.getByName("main").jniLibs.srcDir(mp3NativeDir)
@@ -58,8 +59,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Reserve ten codes per candidate; use the next decade for every new build.
-        versionCode = if (qaBuild) 2750 else 1190
-        versionName = if (qaBuild) "1.2.0-alpha.107-qa" else "1.1.1"
+        versionCode = if (qaBuild) 2760 else 1190
+        versionName = if (qaBuild) "1.2.0-alpha.108-qa" else "1.1.1"
         manifestPlaceholders["bookfetchAppLabel"] = "@string/app_name"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean","MP3_NATIVE",(mp3NativeDir != null).toString())

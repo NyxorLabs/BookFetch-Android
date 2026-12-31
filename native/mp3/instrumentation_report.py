@@ -249,12 +249,19 @@ def parse(raw, expected=EXPECTED, exact=False):
             "expected": sorted(expected), "failures": failures}
 
 
+YANDEX_NERO = {("ru.nyxor.bookfetch.YandexNeroQueueTest", name) for name in (
+    "cbrRetry", "vbrRetry", "aac64Retry", "aac96Retry", "aac128Retry",
+    "invalidInputsNeverPublish", "ordinaryFilesKeepTheirLayout")}
+
+
 def main():
     raw = Path(sys.argv[1]).read_text(errors="replace")
     if len(sys.argv) == 4 and sys.argv[3] == "provider-switch":
         report = parse(raw, SWITCH_TEST, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "ebook-integration":
         report = parse(raw, EBOOK_TESTS, exact=True)
+    elif len(sys.argv) == 4 and sys.argv[3] == "yandex-nero":
+        report = parse(raw, YANDEX_NERO, exact=True)
     elif len(sys.argv) == 4 and sys.argv[3] == "m4b-queue":
         report = parse(raw, M4B_QUEUE_TESTS | M4A_SPLIT_TEST | {
             ("ru.nyxor.bookfetch.LitresM4bSplitQueueTest", "explicitSplitSurvivesCancelAndRetryWithoutDuplicates"),

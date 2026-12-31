@@ -94,6 +94,38 @@ class ProviderDownloadRequestTest {
         }
     }
 
+    @Test fun neroSnapshotsAreDistinctFromOrdinaryFilesAndKeepQualityAcrossRetry() {
+        val ordinary = AudioSelection(AudioSaveMode.MP3_CHAPTERS, Mp3Encoding.VBR6)
+        val old = DownloadJobEntity("job","yandex","AudioBook:abc","Title",createdAt=1,
+            audioQuality="min", audioContainer="mp3", audioEncoding="vbr6")
+        assertEquals(DownloadVariant.of(old), DownloadVariant.of(old.copy(audioSnapshot=ordinary.toJson().toString())))
+        val choices = Mp3Encoding.entries.map { ordinary.copy(encoding=it, splitNero=true) } +
+            AudioProfiles.m4aChapterTargets.map { AudioSelection(it, splitNero=true) }
+        val variants = choices.map { choice ->
+            val json = choice.toJson()
+            assertEquals("NERO", json.getString("chapterSource"))
+            val row = old.copy(audioSnapshot=json.toString())
+            val request = QueueStates.reset(row).toProviderDownloadRequest()
+            assertEquals(choice, request.audioOutput)
+            assertEquals("min", request.audioQuality)
+            assertEquals(choice.encoding.stored.takeIf { choice.m4aChapterBitrate == null }, request.audioEncoding)
+            assertNotEquals(DownloadVariant.of(old), DownloadVariant.of(row))
+            assertNotEquals(DownloadVariant.of(row.copy(audioQuality="max")), DownloadVariant.of(row))
+            assertThrows(EpubFailure::class.java) { row.copy(providerId="litres").toProviderDownloadRequest() }
+            assertThrows(IllegalArgumentException::class.java) { AudioSelection.fromJson(json.put("version",1)) }
+            DownloadVariant.of(row)
+        }
+        assertEquals(choices.size, variants.distinct().size)
+        assertThrows(IllegalArgumentException::class.java) { ordinary.copy(splitId3=true,splitNero=true) }
+        assertThrows(IllegalArgumentException::class.java) { AudioSelection().copy(splitNero=true) }
+        assertThrows(IllegalArgumentException::class.java) {
+            AudioProfiles.upsert(emptyList(), AudioProfile("nero","Nero",choices.first()))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AudioSelection(AudioProfiles.m4aChapterTargets.first().copy(aacBitrateBps=1), splitNero=true)
+        }
+    }
+
     @Test fun preservesAllTransferInputs() {
         val row = DownloadJobEntity("job","another","opaque","Title",createdAt=1,
             state="PAUSED", bytesDownloaded=123, exportAuthorized=true, coverUrl="https://example.org/cover",

@@ -475,7 +475,12 @@
     <string name="audio_source_m4b_chapters">MP3 by chapter · %1$s</string>
     <string name="audio_source_m4b_chapters_note">One MP3 per chapter. Requires an embedded Nero chpl version 1 chapter list.</string>
     <string name="audio_m4b_split_unsupported">This M4B cannot be split into MP3 chapters. Choose the original M4B or one MP3 in book details.</string>
-    <string name="audio_m4a_profile_note">For a single LitRes M4B with Nero chpl version 1 chapters or MP3 with ID3 CHAP/CTOC chapters. For MP3, choose the ID3 option when downloading.</string>
+    <string name="audio_nero_mp3">MP3 by embedded M4A chapters</string>
+    <string name="audio_nero_m4a">M4A by embedded chapters · AAC-LC, %1$d kbps</string>
+    <string name="audio_nero_note">Splitting by embedded chapters requires one AAC-LC M4A with a Nero chpl v1 table. We will check the file after download and stop if it does not qualify.</string>
+    <string name="audio_nero_source">Splitting requires one M4A with an AAC-LC track. Choose the original or process the source files separately.</string>
+    <string name="audio_nero_invalid">This M4A has no reliable Nero chpl v1 table. You can download the original or save the whole book.</string>
+    <string name="audio_m4a_profile_note">For one Yandex Books M4A or LitRes M4B with Nero chpl v1, or one LitRes MP3 with ID3 CHAP/CTOC. Choose embedded chapters when downloading.</string>
     <string name="audio_id3_m4a_chapters">M4A by embedded ID3 chapters · AAC-LC, %1$d kbps</string>
     <string name="audio_id3_m4a_note">Each chapter will be saved as a separate M4A. Requires CHAP frames and an ordered CTOC table. Short gaps between files are possible.</string>
     <string name="audio_id3_chapters">MP3 by embedded ID3 chapters</string>

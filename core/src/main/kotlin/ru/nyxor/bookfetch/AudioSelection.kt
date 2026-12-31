@@ -24,8 +24,12 @@ data class AudioTarget(val codec: AudioCodec, val container: AudioContainer, val
 /** The editor remembers the last MP3 preset even when another codec is selected.
  * A queue snapshot contains only settings which affect the selected output. */
 data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = Mp3Encoding.CBR96,
-    val splitId3: Boolean = false) {
-    init { require(!splitId3 || target == AudioSaveMode.MP3_CHAPTERS.target || m4aChapterBitrate != null) }
+    val splitId3: Boolean = false, val splitNero: Boolean = false) {
+    init {
+        require(!splitId3 || target == AudioSaveMode.MP3_CHAPTERS.target || m4aChapterBitrate != null)
+        require(!splitNero || (!splitId3 && (target == AudioSaveMode.MP3_CHAPTERS.target ||
+            target in AudioProfiles.m4aChapterTargets)))
+    }
 
     constructor(mode: AudioSaveMode = AudioSaveMode.CHAPTERS, encoding: Mp3Encoding = Mp3Encoding.CBR96)
         : this(mode.target, encoding)
@@ -47,11 +51,12 @@ data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = M
 
     fun available(native: Boolean) = supportedMode?.let { !it.transcodes || native } == true
 
-    fun forJob() = if (target.codec == AudioCodec.MP3) this else AudioSelection(target, splitId3 = splitId3)
+    fun forJob() = if (target.codec == AudioCodec.MP3) this else AudioSelection(target, splitId3 = splitId3, splitNero = splitNero)
 
     fun toJson(): JSONObject = JSONObject().apply {
         // Old readers must not silently process a book as a single pre-split chapter.
-        put("version", if (splitId3) 2 else 1)
+        put("version", if (splitNero) 3 else if (splitId3) 2 else 1)
+        if (splitNero) put("chapterSource", "NERO")
         if (splitId3) put("chapterSource", "ID3")
         put("codec", target.codec.name)
         put("container", target.container.name)
@@ -62,9 +67,15 @@ data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = M
 
     companion object {
         fun fromJson(json: JSONObject): AudioSelection {
-            val splitId3 = json.has("chapterSource")
-            if (splitId3) require(json.get("version") == 2 && json.get("chapterSource") == "ID3")
-            else require(json.get("version") == 1)
+            val version = json.get("version")
+            when (version) {
+                1 -> require(!json.has("chapterSource"))
+                2 -> require(json.opt("chapterSource") == "ID3")
+                3 -> require(json.opt("chapterSource") == "NERO")
+                else -> throw IllegalArgumentException("Invalid audio snapshot")
+            }
+            val splitId3 = version == 2
+            val splitNero = version == 3
             val codec = AudioCodec.valueOf(json.getString("codec"))
             require(json.has("mp3Encoding") == (codec == AudioCodec.MP3))
             val bitrate = if (json.has("aacBitrateBps")) json.get("aacBitrateBps") as? Int
@@ -72,8 +83,8 @@ data class AudioSelection(val target: AudioTarget, val encoding: Mp3Encoding = M
             val target = AudioTarget(codec, AudioContainer.valueOf(json.getString("container")),
                 AudioLayout.valueOf(json.getString("layout")), bitrate)
             return if (codec == AudioCodec.MP3)
-                AudioSelection(target, requireNotNull(Mp3Encoding.fromStored(json.getString("mp3Encoding"))), splitId3)
-            else AudioSelection(target, splitId3 = splitId3)
+                AudioSelection(target, requireNotNull(Mp3Encoding.fromStored(json.getString("mp3Encoding"))), splitId3, splitNero)
+            else AudioSelection(target, splitId3 = splitId3, splitNero = splitNero)
         }
 
         fun fromLegacyJob(merge: Boolean, container: String?, encoding: String?): AudioSelection? {
